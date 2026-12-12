@@ -173,9 +173,20 @@ class ConnectionService {
     await _lan.startServer();
   }
 
-  static Future<void> stopDiscovery() async {
-    _lan.stopService();
-  }
+  static Future<void> stopDiscovery() => _lan.stopDiscovery();
+
+  /// Connects to a device by IP address and port; completes with its
+  /// userId. See [LanConnectionService.connectToAddress].
+  static Future<String> connectToAddress(String host, int port) =>
+      _lan.connectToAddress(host, port);
+
+  /// This device's addresses and port, to tell someone who wants to
+  /// connect by address.
+  static Future<List<String>> localAddresses() => _lan.localAddresses();
+
+  static int get tcpPort =>
+      HiveBoxes.settingsBox.get(SettingsKeys.tcpPort, defaultValue: 40402)
+          as int;
 
   // Advertising is not needed for LAN, but keep for UI compatibility
   static Future<void> startAdvertising() async {

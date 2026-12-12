@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:airchat/core/crypto/device_identity.dart';
+import 'package:airchat/transport/lan/discovery/peer_directory.dart';
 import 'package:airchat/transport/lan/frame_codec.dart';
 import 'package:airchat/transport/lan/lan_connection_service.dart';
 import 'package:airchat/transport/lan/lan_peer.dart';
@@ -52,6 +53,52 @@ void main() {
     peer.socket.add(await peer.chatFrame({'message': 'over v2'}));
     expect((await received)['message'], 'over v2');
     await peer.close();
+  });
+
+  test('v2 is ready only after both sides confirm (READY)', () async {
+    final id = nextId();
+    final peer = await FakePeer.connectV2(
+      service.tcpPort,
+      id,
+      await DeviceIdentity.generate(),
+      sendReady: false,
+    );
+    // The service accepted us and says so...
+    expect(
+      await peer.frames.moveNext().timeout(const Duration(seconds: 5)),
+      isTrue,
+    );
+    expect(peer.frames.current.type, FrameType.ready);
+    // ...but isn't connected until we confirm too.
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(service.connectedPeerIds.value, isNot(contains(id)));
+
+    // Messages before READY are a protocol violation.
+    peer.socket.add(await peer.chatFrame({'message': 'too early'}));
+    await peer.closedByServer();
+    expect(service.connectedPeerIds.value, isNot(contains(id)));
+  });
+
+  test('a READY that does not decrypt is refused', () async {
+    final id = nextId();
+    final peer = await FakePeer.connectV2(
+      service.tcpPort,
+      id,
+      await DeviceIdentity.generate(),
+      sendReady: false,
+    );
+    peer.send(
+      FrameType.ready,
+      utf8.encode(
+        jsonEncode({
+          'nonce': base64Encode(List.filled(12, 0)),
+          'cipherText': [1, 2, 3],
+          'mac': base64Encode(List.filled(16, 0)),
+        }),
+      ),
+    );
+    await peer.closedByServer();
+    expect(service.connectedPeerIds.value, isNot(contains(id)));
   });
 
   test('a forged handshake signature is refused', () async {
@@ -208,17 +255,101 @@ void main() {
     );
   });
 
+  test(
+    'connect by address: completes with the id and lists the peer',
+    () async {
+      final remote = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final accepted = remote.first;
+      final connecting = service.connectToAddress('127.0.0.1', remote.port);
+      final peer = await FakePeer.handshakeV2(
+        await accepted,
+        'typed-peer',
+        await DeviceIdentity.generate(),
+      );
+      expect(await connecting, 'typed-peer');
+      final listed = service.discoveredPeers.value.singleWhere(
+        (p) => p.userId == 'typed-peer',
+      );
+      expect(listed.name, 'Fake');
+      expect(listed.port, remote.port);
+      await peer.close();
+      await remote.close();
+    },
+  );
+
+  test('connect by address fails cleanly when nobody answers', () async {
+    final port = await freePort();
+    await expectLater(
+      service.connectToAddress('127.0.0.1', port),
+      throwsA(isA<SocketException>()),
+    );
+  });
+
+  test('connect by address fails when the handshake is refused', () async {
+    final remote = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final accepted = remote.first;
+    final connecting = service.connectToAddress('127.0.0.1', remote.port);
+    final peer = await FakePeer.handshakeV2(
+      await accepted,
+      'forger',
+      await DeviceIdentity.generate(),
+      forgeSignature: true,
+    );
+    await expectLater(connecting, throwsA(isA<StateError>()));
+    await peer.close();
+    await remote.close();
+  });
+
+  test('an incoming v2 peer is listed at the port it announces', () async {
+    final id = nextId();
+    final peer = await FakePeer.connectV2(
+      service.tcpPort,
+      id,
+      await DeviceIdentity.generate(),
+      announcePort: 4321,
+    );
+    await waitForConnected(service, id);
+    final listed = service.discoveredPeers.value.singleWhere(
+      (p) => p.userId == id,
+    );
+    expect((listed.ip, listed.port), ('127.0.0.1', 4321));
+    await peer.close();
+  });
+
+  test('a wanted peer that left is retried at its last address', () async {
+    final remote = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final accepted = remote.first;
+    service.directory
+      ..add(
+        PeerSighting(
+          userId: 'gone-peer',
+          name: 'Gone',
+          host: '127.0.0.1',
+          port: remote.port,
+          source: SightingSource.broadcast,
+        ),
+      )
+      ..remove('gone-peer');
+    expect(service.directory.find('gone-peer'), isNull);
+    service.setWanted('gone-peer', wanted: true);
+    final socket = await accepted.timeout(const Duration(seconds: 5));
+    socket.destroy();
+    service.setWanted('gone-peer', wanted: false);
+    await remote.close();
+  });
+
   test('a discovered peer is connected to once it is wanted', () async {
     final remote = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     final accepted = remote.first;
-    service.discoveredPeers.value = [
-      LanPeer(
+    service.directory.add(
+      PeerSighting(
         userId: 'far-peer',
         name: 'Far',
-        ip: '127.0.0.1',
+        host: '127.0.0.1',
         port: remote.port,
+        source: SightingSource.broadcast,
       ),
-    ];
+    );
     service.setWanted('far-peer', wanted: true);
     final socket = await accepted.timeout(const Duration(seconds: 5));
     socket.destroy();

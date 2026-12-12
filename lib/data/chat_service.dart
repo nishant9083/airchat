@@ -1,7 +1,7 @@
 import 'dart:async';
-import 'dart:developer';
 import 'dart:io';
 
+import 'package:airchat/core/logging/log.dart';
 import 'package:airchat/core/utils/file_names.dart';
 import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/repositories/message_repository.dart';

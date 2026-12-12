@@ -32,6 +32,7 @@ airchat/
 | File | Purpose |
 |---|---|
 | `core/crypto/peer_crypto_session.dart` | X25519 + HKDF + AES-GCM encryption for one connection ([docs](../security/encryption.md)) |
+| `core/logging/log.dart` | `log()`: DevTools log, plus console (so `adb logcat` / `flutter logs`) in debug builds |
 | `core/crypto/device_identity.dart` | This install's Ed25519 identity key, and `safetyNumber` ([docs](../security/encryption.md#identity-keys)) |
 | `core/notifications/notification_util.dart` | Local notifications for messages and incoming calls |
 | `core/storage/hive_boxes.dart` | Settings box and keys; opening the v1 history box for the import |
@@ -64,7 +65,10 @@ airchat/
 | `transport/connection_service.dart` | Static facade used by the UI; call signalling |
 | `transport/transfer_progress.dart` | `TransferStatus` codes |
 | `transport/peer_trust.dart` | `PeerTrust` interface, and the in-memory version used in tests |
-| `transport/lan/lan_connection_service.dart` | UDP discovery, TCP connections, messages, file transfer |
+| `transport/lan/lan_connection_service.dart` | TCP connections, handshake, messages, receipts, file transfer; runs discovery |
+| `transport/lan/discovery/peer_directory.dart` | Merges sightings into one list per device; expiry and last known addresses ([docs](../transport/discovery.md)) |
+| `transport/lan/discovery/udp_discovery.dart` | UDP broadcast announce on every interface; this device's addresses |
+| `transport/lan/discovery/mdns_discovery.dart` | mDNS (`_airchat._tcp`) through `bonsoir` |
 | `transport/lan/frame_codec.dart` | Frame encoding/decoding for the TCP stream |
 | `transport/lan/lan_peer.dart` | A discovered device (id, name, IP, port) |
 | `transport/calls/lan_call_service.dart` | Voice call audio over UDP (replaced in M4) |
@@ -73,7 +77,7 @@ airchat/
 
 | Folder | Contents |
 |---|---|
-| `features/home/` | `home_screen.dart` (discovery, lifecycle), `home_screen_mobile.dart`, `home_screen_desktop.dart`, `widgets/exit_popup.dart` |
+| `features/home/` | `home_screen.dart` (discovery, lifecycle), `home_screen_mobile.dart`, `home_screen_desktop.dart`, `widgets/exit_popup.dart`, `widgets/connect_by_address_dialog.dart` |
 | `features/chat/` | `chat_screen.dart` (mobile), `desktop_chat_section.dart` (desktop), `media_selection.dart` (attach and send), `widgets/` (bubbles, audio recorder, security code dialog) |
 | `features/calls/` | `calling_screen.dart`, `call_state_provider.dart`, `call_event_listener.dart`, `call_peer.dart` (who a call is with), `call_overlay_service.dart` (draggable desktop call window), `widgets/call_overlay_widget.dart` |
 | `features/settings/` | `settings_screen.dart` (mobile), `desktop_settings.dart`, `widgets/theme_mode_picker.dart` |

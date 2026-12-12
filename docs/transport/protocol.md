@@ -12,7 +12,10 @@ All JSON is UTF-8. All integers in frame headers are big-endian.
 
 ## 1. Discovery (UDP, port 40401)
 
-Each datagram is one JSON object, sent to the subnet broadcast address.
+Each datagram is one JSON object, sent to the broadcast address of every
+network interface and to `255.255.255.255`. Devices are also found by mDNS
+(`_airchat._tcp`, see [discovery](discovery.md#mdns)); that is standard
+DNS-SD, so it isn't repeated here.
 
 **Announce** (every 2 seconds while discovering):
 ```json
@@ -54,6 +57,7 @@ The TCP stream is a sequence of frames:
 | `0x05` | `FILE_END` | empty | n/a |
 | `0x07` | `PING` | empty (v2 only) | n/a |
 | `0x08` | `PONG` | empty (v2 only) | n/a |
+| `0x09` | `READY` | JSON envelope like 2.3, plaintext `airchat-v2-ready` (v2 only) | yes |
 
 Receivers reject payloads larger than **16 MiB** (`maxFramePayload`) and
 close the connection. Unknown frame types are ignored.
@@ -171,7 +175,8 @@ fields.
 ```json
 {"type": "connection-init", "userId": "<uuid>", "connectionId": "<uuid v4>",
  "timestamp": 1734000000000,
- "protocol": 2, "identityKey": "<base64 Ed25519 public key>", "name": "<display name>"}
+ "protocol": 2, "identityKey": "<base64 Ed25519 public key>", "name": "<display name>",
+ "port": 40402}
 ```
 
 | Field | Meaning |
@@ -180,6 +185,7 @@ fields.
 | `identityKey` | The device's long-term Ed25519 public key (32 bytes), see [encryption](../security/encryption.md#identity-keys) |
 | `connectionId` | Fresh random id for this connection. Already sent by v1, now used in the signature |
 | `name` | Display name, so a notice can name the peer even before discovery |
+| `port` | The TCP port the sender's server listens on, so the receiver can list it and reconnect later even if discovery never finds it |
 
 If the peer's `CONN_INIT` has `protocol ≥ 2`, an `identityKey` and a
 `connectionId`, and this device has an identity, the connection uses v2.
@@ -211,7 +217,23 @@ The receiver then:
 2. Asks its trust store whether that key belongs to this `userId`
    ([trust on first use](../security/encryption.md#trust-on-first-use)).
    Refused: close the connection.
-3. Derives the session key (4.3).
+3. Derives the session key (4.3) and sends `READY` (4.3a).
+
+### 4.3a Key confirmation (`READY`)
+
+Each side sends `READY` once it has accepted the peer and derived the key.
+The payload is the plaintext `airchat-v2-ready` encrypted under the session
+key, in the same envelope as a `CHAT_MSG`. A connection becomes ready only
+when the peer's `READY` arrives and decrypts to that text, so:
+
+- neither side treats the connection as open until **both** have accepted
+  each other. Without this, the side that decided first would send
+  messages that the other side, still refusing the key, drops;
+- it proves both sides derived the same key.
+
+Rules: `READY` before `KEY_HANDSHAKE`, a second `READY`, or one that
+doesn't decrypt closes the connection. So does a `CHAT_MSG` or
+`FILE_HEADER` before the connection is ready.
 
 ### 4.3 Key derivation (v2)
 

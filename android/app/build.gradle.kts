@@ -19,7 +19,10 @@ if (hasReleaseKeystore) {
 
 android {
     namespace = "com.airchat.app"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications, permission_handler and androidx.core
+    // 1.19 need API 37; Flutter 3.50's default is 36. Compiling against a
+    // newer SDK doesn't change runtime behaviour (that's targetSdk).
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

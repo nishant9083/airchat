@@ -1,23 +1,27 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:developer';
 import 'dart:io';
 
 import 'package:airchat/core/crypto/device_identity.dart';
 import 'package:airchat/core/crypto/peer_crypto_session.dart';
+import 'package:airchat/core/logging/log.dart';
 import 'package:airchat/core/storage/storage_paths.dart';
 import 'package:airchat/core/utils/file_names.dart';
 import 'package:airchat/transport/base_connection_service.dart';
+import 'package:airchat/transport/lan/discovery/mdns_discovery.dart';
+import 'package:airchat/transport/lan/discovery/peer_directory.dart';
+import 'package:airchat/transport/lan/discovery/udp_discovery.dart';
 import 'package:airchat/transport/lan/frame_codec.dart';
 import 'package:airchat/transport/lan/lan_peer.dart';
 import 'package:airchat/transport/peer_trust.dart';
 import 'package:airchat/transport/transfer_progress.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
 
-/// Peer discovery (UDP broadcast) and encrypted messaging / file transfer
-/// (TCP) on the local network.
+/// Peer discovery (UDP broadcast and mDNS) and encrypted messaging / file
+/// transfer (TCP) on the local network.
 ///
 /// See `docs/transport/overview.md` for the lifecycle and
 /// `docs/transport/protocol.md` for the wire format.
@@ -32,7 +36,6 @@ class LanConnectionService implements BaseConnectionService {
   // ---------------------------------------------------------------------------
 
   static const int udpPort = 40401;
-  static const Duration broadcastInterval = Duration(seconds: 2);
   static const int fileChunkSize = 64 * 1024;
 
   /// Files above this size are encrypted/decrypted on a background isolate.
@@ -76,13 +79,21 @@ class LanConnectionService implements BaseConnectionService {
   /// Remembers peers' identity keys and refuses changed keys.
   PeerTrust trust = MemoryPeerTrust();
 
-  RawDatagramSocket? _udpSocket;
-  Timer? _broadcastTimer;
+  final UdpDiscovery _udp = UdpDiscovery(port: udpPort);
+  final MdnsDiscovery _mdns = MdnsDiscovery();
+  final PeerDirectory _directory = PeerDirectory();
+  final List<StreamSubscription<Object>> _discoverySubs = [];
+  StreamSubscription<Object>? _networkSub;
+  Timer? _networkDebounce;
   bool _isDiscovering = false;
   ServerSocket? _serverSocket;
 
-  /// Peers seen through discovery (connected or not).
-  final ValueNotifier<List<LanPeer>> discoveredPeers = ValueNotifier([]);
+  /// Peers found by any discovery source or by a direct connection, one
+  /// entry per device (connected or not).
+  ValueNotifier<List<LanPeer>> get discoveredPeers => _directory.peers;
+
+  @visibleForTesting
+  PeerDirectory get directory => _directory;
 
   /// Connections whose handshake has completed, by peer userId.
   final Map<String, _PeerConnection> _established = {};
@@ -106,6 +117,10 @@ class LanConnectionService implements BaseConnectionService {
   final Set<String> _wanted = {};
   final Set<String> _connecting = {};
   final Map<String, DateTime> _lastAttempt = {};
+
+  /// Retries wanted peers at their last known address, for networks where
+  /// discovery doesn't get through.
+  Timer? _reconnectTimer;
 
   /// Delivery and read receipts from v2 peers:
   /// `{"from", "status": "delivered" | "read", "ids": [...]}`.
@@ -138,141 +153,106 @@ class LanConnectionService implements BaseConnectionService {
         ..removeAll(_established.keys);
 
   // ---------------------------------------------------------------------------
-  // Discovery (UDP)
+  // Discovery
   // ---------------------------------------------------------------------------
 
-  String? _cachedLocalIp;
-  String? _cachedBroadcastIp;
-
-  Future<String?> _getLocalIp() async {
-    if (_cachedLocalIp != null) return _cachedLocalIp;
-    final interfaces = await NetworkInterface.list(
-      type: InternetAddressType.IPv4,
-    );
-    for (final interface in interfaces) {
-      for (final addr in interface.addresses) {
-        if (!addr.isLoopback) return _cachedLocalIp = addr.address;
-      }
-    }
-    return null;
-  }
-
-  /// Broadcast address of the local network. Assumes a /24 subnet; M2
-  /// replaces this with mDNS and per-interface broadcast addresses.
-  Future<String> _getBroadcastAddress() async {
-    if (_cachedBroadcastIp != null) return _cachedBroadcastIp!;
-    final parts = (await _getLocalIp())?.split('.');
-    _cachedBroadcastIp = (parts == null || parts.length != 4)
-        ? '255.255.255.255'
-        : '${parts[0]}.${parts[1]}.${parts[2]}.255';
-    log('Broadcast address: $_cachedBroadcastIp');
-    return _cachedBroadcastIp!;
-  }
-
+  /// Starts every discovery source (UDP broadcast and mDNS) and restarts
+  /// them when the network changes. See `docs/transport/discovery.md`.
   Future<void> startDiscovery({
     required String userId,
     required String name,
     required int tcpPort,
-  }) async {
+  }) => _serial(() => _startDiscovery(userId, name, tcpPort));
+
+  Future<void> stopDiscovery() => _serial(_stopDiscovery);
+
+  /// Start and stop run one after another, so a quick stop-then-start (app
+  /// resumed) can't interleave and leave a source half closed.
+  Future<void> _discoveryOp = Future.value();
+  Future<void> _serial(Future<void> Function() op) =>
+      _discoveryOp = _discoveryOp.then((_) => op()).catchError((Object e) {
+        log('Discovery start/stop failed: $e');
+      });
+
+  Future<void> _startDiscovery(String userId, String name, int tcpPort) async {
     if (_isDiscovering) return;
     this.userId = userId;
     this.name = name;
     this.tcpPort = tcpPort;
     _isDiscovering = true;
-    _cachedLocalIp = null;
-    _cachedBroadcastIp = null;
+    final me = Announcement(userId: userId, name: name, tcpPort: tcpPort);
 
-    _udpSocket = await RawDatagramSocket.bind(
-      InternetAddress.anyIPv4,
-      udpPort,
-      reuseAddress: true,
-    );
-    _udpSocket!
-      ..broadcastEnabled = true
-      ..listen(_onUdpEvent);
-    _broadcastTimer = Timer.periodic(
-      broadcastInterval,
-      (_) => _broadcast('discovery'),
-    );
+    _discoverySubs.addAll([
+      for (final source in [_udp.sightings, _mdns.sightings])
+        source.listen(_onSighting),
+      for (final source in [_udp.departures, _mdns.departures])
+        source.listen(_directory.remove),
+    ]);
+    try {
+      await _udp.start(me);
+    } catch (e) {
+      log('UDP discovery unavailable: $e');
+    }
+    await _mdns.start(me);
+    _watchNetwork();
     log('Started discovery');
   }
 
-  Future<void> stopDiscovery() async {
-    await _broadcast('off');
+  Future<void> _stopDiscovery() async {
+    if (!_isDiscovering) return;
     _isDiscovering = false;
-    _broadcastTimer?.cancel();
-    _broadcastTimer = null;
-    _udpSocket?.close();
-    _udpSocket = null;
-    discoveredPeers.value = [];
+    await _networkSub?.cancel();
+    _networkSub = null;
+    _networkDebounce?.cancel();
+    for (final s in _discoverySubs) {
+      await s.cancel();
+    }
+    _discoverySubs.clear();
+    await _udp.stop();
+    await _mdns.stop();
+    _directory.clear();
     log('Stopped discovery');
   }
 
-  Future<void> _broadcast(String type) async {
-    final socket = _udpSocket;
-    if (socket == null) return;
+  void _onSighting(PeerSighting s) {
+    _directory.add(s);
+    _tryAutoConnect(s.userId);
+  }
+
+  /// On a network change (Wi-Fi joined or switched, hotspot on), interfaces
+  /// and addresses change: re-read the broadcast targets and restart mDNS
+  /// so it registers on the new network.
+  void _watchNetwork() {
     try {
-      final bytes = utf8.encode(
-        jsonEncode({
-          'type': type,
-          'userId': userId,
-          'name': name,
-          'port': tcpPort,
-        }),
-      );
-      socket.send(
-        bytes,
-        InternetAddress(await _getBroadcastAddress()),
-        udpPort,
-      );
+      String? previous;
+      _networkSub = Connectivity().onConnectivityChanged.listen((results) {
+        // The first event is the current state, not a change.
+        final now = (results.map((r) => r.name).toList()..sort()).join(',');
+        final changed = previous != null && previous != now;
+        previous = now;
+        if (!changed) return;
+        _networkDebounce?.cancel();
+        _networkDebounce = Timer(const Duration(seconds: 1), () {
+          unawaited(
+            _serial(() async {
+              if (!_isDiscovering) return;
+              log('Network changed; refreshing discovery');
+              await _udp.refreshTargets();
+              await _mdns.stop();
+              await _mdns.start(
+                Announcement(userId: userId, name: name, tcpPort: tcpPort),
+              );
+            }),
+          );
+        });
+      }, onError: (Object e) => log('Network change events unavailable: $e'));
     } catch (e) {
-      log('Broadcast "$type" failed: $e');
+      log('Network change events unavailable: $e');
     }
   }
 
-  Future<void> _onUdpEvent(RawSocketEvent event) async {
-    if (event != RawSocketEvent.read) return;
-    final datagram = _udpSocket?.receive();
-    if (datagram == null) return;
-    try {
-      final map =
-          jsonDecode(utf8.decode(datagram.data)) as Map<String, dynamic>;
-      final peerUserId = map['userId'] as String;
-      final peers = List<LanPeer>.of(discoveredPeers.value);
-
-      if (map['type'] == 'off') {
-        peers.removeWhere((p) => p.userId == peerUserId);
-        discoveredPeers.value = peers;
-        return;
-      }
-      if (map['type'] != 'discovery') return;
-
-      final peerIp = datagram.address.address;
-      if (peerUserId == userId && peerIp == await _getLocalIp()) return;
-      final peer = LanPeer(
-        userId: peerUserId,
-        name: map['name'] as String,
-        ip: peerIp,
-        port: map['port'] as int,
-      );
-      final i = peers.indexWhere(
-        (p) => p.userId == peerUserId && p.ip == peerIp,
-      );
-      if (i >= 0) {
-        if (peers[i].name == peer.name && peers[i].port == peer.port) {
-          _tryAutoConnect(peerUserId);
-          return;
-        }
-        peers[i] = peer;
-      } else {
-        peers.add(peer);
-      }
-      discoveredPeers.value = peers;
-      _tryAutoConnect(peerUserId);
-    } catch (e) {
-      log('Ignoring malformed discovery packet from ${datagram.address}: $e');
-    }
-  }
+  /// This device's IPv4 addresses, for "connect by address".
+  Future<List<String>> localAddresses() => listLocalAddresses();
 
   // ---------------------------------------------------------------------------
   // Connections (TCP)
@@ -303,11 +283,20 @@ class LanConnectionService implements BaseConnectionService {
     if (wanted) {
       _wanted.add(peerId);
       _tryAutoConnect(peerId);
+      _reconnectTimer ??= Timer.periodic(reconnectInterval, (_) {
+        _wanted.forEach(_tryAutoConnect);
+      });
     } else {
       _wanted.remove(peerId);
+      if (_wanted.isEmpty) {
+        _reconnectTimer?.cancel();
+        _reconnectTimer = null;
+      }
     }
   }
 
+  /// Connects to a wanted peer at its current address, or the last address
+  /// it was seen at, at most once per [reconnectInterval].
   void _tryAutoConnect(String peerId) {
     if (!_wanted.contains(peerId) ||
         _established.containsKey(peerId) ||
@@ -317,12 +306,33 @@ class LanConnectionService implements BaseConnectionService {
     final now = DateTime.now();
     final last = _lastAttempt[peerId];
     if (last != null && now.difference(last) < reconnectInterval) return;
-    final peer = discoveredPeers.value
-        .where((p) => p.userId == peerId)
-        .firstOrNull;
+    final peer = _directory.find(peerId) ?? _directory.lastKnown(peerId);
     if (peer == null) return;
     _lastAttempt[peerId] = now;
     unawaited(connectToPeer(peer));
+  }
+
+  /// Connects to a device by address (the user typed it, or scanned it) and
+  /// completes with its userId once the handshake is done.
+  ///
+  /// Throws if the device can't be reached, isn't AirChat, or is refused
+  /// (e.g. its identity key changed).
+  Future<String> connectToAddress(
+    String host,
+    int port, {
+    Duration timeout = const Duration(seconds: 10),
+  }) async {
+    final socket = await Socket.connect(host, port, timeout: timeout);
+    final conn = _PeerConnection(socket, isOutgoing: true)
+      ..announcedPort = port;
+    unawaited(_run(conn));
+    return conn.ready.future.timeout(
+      timeout,
+      onTimeout: () {
+        socket.destroy();
+        throw TimeoutException('No AirChat handshake from $host:$port');
+      },
+    );
   }
 
   /// Opens a connection to [peer] unless one is already established.
@@ -337,7 +347,11 @@ class LanConnectionService implements BaseConnectionService {
         peer.port,
         timeout: const Duration(seconds: 5),
       );
-      unawaited(_run(_PeerConnection(socket, isOutgoing: true)));
+      unawaited(
+        _run(
+          _PeerConnection(socket, isOutgoing: true)..announcedPort = peer.port,
+        ),
+      );
     } catch (e) {
       log('Could not connect to $peer: $e');
     } finally {
@@ -370,6 +384,7 @@ class LanConnectionService implements BaseConnectionService {
               'protocol': protocolVersion,
               'identityKey': id.publicKeyBase64,
               'name': name,
+              'port': tcpPort,
             },
           }),
         ),
@@ -397,6 +412,9 @@ class LanConnectionService implements BaseConnectionService {
         final map = _json(frame.payload);
         conn.peerId = map['userId'] as String;
         conn.peerName = map['name'] as String?;
+        if (map['port'] case final int port when port > 0 && port <= 65535) {
+          conn.announcedPort = port;
+        }
         final id = identity;
         final peerProtocol = map['protocol'];
         final peerKey = map['identityKey'];
@@ -459,8 +477,36 @@ class LanConnectionService implements BaseConnectionService {
         );
         if (!trusted) return false;
         await conn.crypto!.establish(peerEphemeral, protocol: conn.protocol);
+        if (conn.protocol < 2) return _register(conn);
+        // v2: we accept the peer; tell it, and wait for it to accept us.
+        final proof = await conn.crypto!.encrypt(utf8.encode(_readyText));
+        conn.sendFrame(
+          FrameType.ready,
+          utf8.encode(
+            jsonEncode({
+              'nonce': proof.nonce,
+              'cipherText': proof.cipherText,
+              'mac': proof.mac,
+            }),
+          ),
+        );
+
+      case FrameType.ready:
+        // Only after our own KEY_HANDSHAKE processing, once, and v2 only.
+        if (conn.protocol < 2 ||
+            !(conn.crypto?.isEstablished ?? false) ||
+            conn.registered) {
+          return false;
+        }
+        final enc = _json(frame.payload);
+        final plain = await conn.crypto!.decrypt(
+          nonce: enc['nonce'] as String,
+          cipherText: List<int>.from(enc['cipherText'] as List),
+          mac: enc['mac'] as String,
+        );
+        if (utf8.decode(plain) != _readyText) return false;
         final registered = _register(conn);
-        if (registered && conn.protocol >= 2) _startKeepAlive(conn);
+        if (registered) _startKeepAlive(conn);
         return registered;
 
       case FrameType.ping:
@@ -470,6 +516,7 @@ class LanConnectionService implements BaseConnectionService {
         break; // lastReceived is already updated
 
       case FrameType.chatMessage:
+        if (!conn.registered) return false; // before the handshake finished
         final enc = _json(frame.payload);
         final plain = await conn.crypto!.decrypt(
           nonce: enc['nonce'] as String,
@@ -487,6 +534,7 @@ class LanConnectionService implements BaseConnectionService {
         }
 
       case FrameType.fileHeader:
+        if (!conn.registered) return false;
         await conn.incoming?.abort();
         conn.incoming = await _IncomingFile.start(
           _json(frame.payload),
@@ -544,7 +592,10 @@ class LanConnectionService implements BaseConnectionService {
       existing.socket.destroy();
     }
     _established[peerId] = conn;
+    conn.registered = true;
     connectedPeerIds.value = Set.unmodifiable(_established.keys);
+    _rememberAddress(conn);
+    if (!conn.ready.isCompleted) conn.ready.complete(peerId);
     _connectedController.add(peerId);
     log('Secure connection established with $peerId (v${conn.protocol})');
     return true;
@@ -563,6 +614,25 @@ class LanConnectionService implements BaseConnectionService {
         log('Ping to ${conn.peerId} failed: $e');
       }
     });
+  }
+
+  /// Lists a directly connected peer (typed address, or it connected to
+  /// us), so it shows up and can be reconnected to even if discovery
+  /// never finds it.
+  void _rememberAddress(_PeerConnection conn) {
+    final port = conn.announcedPort;
+    if (port == null) return; // incoming v1: its server port is unknown
+    final peerId = conn.peerId!;
+    final known = _directory.find(peerId);
+    _directory.add(
+      PeerSighting(
+        userId: peerId,
+        name: conn.peerName ?? known?.name ?? conn.remoteAddress,
+        host: known?.ip ?? conn.remoteAddress,
+        port: known?.port ?? port,
+        source: SightingSource.direct,
+      ),
+    );
   }
 
   String? _discoveredName(String peerId) =>
@@ -591,11 +661,23 @@ class LanConnectionService implements BaseConnectionService {
 
   Future<void> _close(_PeerConnection conn) async {
     _all.remove(conn);
+    if (!conn.ready.isCompleted) {
+      conn.ready.completeError(
+        StateError(
+          'Connection to ${conn.remoteAddress} closed during handshake',
+        ),
+      );
+      // Nobody may be listening (auto-connect); don't report it as unhandled.
+      unawaited(conn.ready.future.catchError((Object _) => ''));
+    }
     conn.keepAlive?.cancel();
     await conn.incoming?.abort();
     final peerId = conn.peerId;
     if (peerId != null && _established[peerId] == conn) {
       _established.remove(peerId);
+      // A direct entry stays only while connected; then it ages out like
+      // any other sighting unless discovery keeps seeing the peer.
+      _directory.expireDirect(peerId);
       connectedPeerIds.value = Set.unmodifiable(_established.keys);
     }
     conn.socket.destroy();
@@ -822,6 +904,17 @@ class _PeerConnection {
   String? peerName;
   PeerCryptoSession? crypto;
 
+  /// The port the peer's server listens on: the one we dialled, or the one
+  /// it announced in CONN_INIT (v2). Null for an incoming v1 connection.
+  int? announcedPort;
+
+  /// Set once this connection is the active one for its peer.
+  bool registered = false;
+
+  /// Completes with the peer's id when the handshake is done, or with an
+  /// error if the connection closes first.
+  final Completer<String> ready = Completer<String>();
+
   /// 1 until both sides announce v2 in CONN_INIT.
   int protocol = 1;
   List<int>? peerIdentityKey;
@@ -836,9 +929,9 @@ class _PeerConnection {
 
   LanPeer asPeer() => LanPeer(
     userId: peerId!,
-    name: peerId!,
+    name: peerName ?? peerId!,
     ip: remoteAddress,
-    port: remotePort,
+    port: announcedPort ?? remotePort,
   );
 }
 
@@ -929,6 +1022,10 @@ class _IncomingFile {
 /// own userId and the connectionId the other side sent in CONN_INIT. The
 /// connectionId is fresh for every connection, so a recorded signature
 /// cannot be replayed.
+/// Plaintext of the v2 READY frame. Decrypting it proves the peer derived
+/// the same key.
+const String _readyText = 'airchat-v2-ready';
+
 @visibleForTesting
 List<int> handshakeTranscript(
   List<int> ephemeralKey,

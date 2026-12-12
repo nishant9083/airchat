@@ -26,6 +26,10 @@
 		<true/>
 		<key>NSLocalNetworkUsageDescription</key>
 		<string>AirChat finds and talks to nearby devices on your Wi-Fi network.</string>
+		<key>NSBonjourServices</key>
+		<array>
+			<string>_airchat._tcp</string>
+		</array>
 		<key>NSMicrophoneUsageDescription</key>
 		<string>AirChat uses the microphone for voice messages and calls.</string>
 		<key>NSCameraUsageDescription</key>

@@ -2,8 +2,8 @@
 
 | Platform | Minimum | Status | Notes |
 |---|---|---|---|
-| Android | 7.0 (API 24), targets API 36 | Supported | [android.md](android.md) |
-| iOS | 15.0 | Builds; discovery limited | Broadcast needs an Apple entitlement. [ios.md](ios.md) |
+| Android | 7.0 (API 24), targets API 36 | Supported; debug build verified locally | [android.md](android.md) |
+| iOS | 15.0 | Builds | Discovery by mDNS and by address (broadcast needs an Apple entitlement). [ios.md](ios.md) |
 | macOS | 12.0 | Supported | [macos.md](macos.md) |
 | Windows | 10 | Supported | Firewall prompt on first run. [windows.md](windows.md) |
 | Linux | x64, GTK 3 | Supported | Needs `libmpv`. [linux.md](linux.md) |
@@ -18,6 +18,7 @@ All platforms must allow these on the local network:
 | Port | Protocol | Use |
 |---|---|---|
 | 40401 | UDP | Discovery broadcast |
+| 5353 | UDP (multicast) | mDNS discovery (system service on most platforms) |
 | 40402 | TCP | Messages and files |
 | 5555 | UDP | Call audio |
 

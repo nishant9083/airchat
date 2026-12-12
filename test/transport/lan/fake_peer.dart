@@ -51,8 +51,27 @@ class FakePeer {
     String userId,
     DeviceIdentity identity, {
     bool forgeSignature = false,
+    int? announcePort,
+    bool sendReady = true,
+  }) async => handshakeV2(
+    await Socket.connect(InternetAddress.loopbackIPv4, port),
+    userId,
+    identity,
+    forgeSignature: forgeSignature,
+    announcePort: announcePort,
+    sendReady: sendReady,
+  );
+
+  /// Runs the v2 handshake on an open [socket], either side: the protocol
+  /// is symmetric, so this also answers a connection the service opened.
+  static Future<FakePeer> handshakeV2(
+    Socket socket,
+    String userId,
+    DeviceIdentity identity, {
+    bool forgeSignature = false,
+    int? announcePort,
+    bool sendReady = true,
   }) async {
-    final socket = await Socket.connect(InternetAddress.loopbackIPv4, port);
     final peer = FakePeer._(
       userId,
       socket,
@@ -69,6 +88,7 @@ class FakePeer {
           'protocol': 2,
           'identityKey': identity.publicKeyBase64,
           'name': 'Fake',
+          'port': ?announcePort,
         }),
       ),
     );
@@ -110,6 +130,19 @@ class FakePeer {
         jsonEncode({'key': base64Encode(myEph), 'sig': base64Encode(sig)}),
       ),
     );
+    if (sendReady) {
+      final proof = await peer.crypto.encrypt(utf8.encode('airchat-v2-ready'));
+      peer.send(
+        FrameType.ready,
+        utf8.encode(
+          jsonEncode({
+            'nonce': proof.nonce,
+            'cipherText': proof.cipherText,
+            'mac': proof.mac,
+          }),
+        ),
+      );
+    }
     return peer;
   }
 
@@ -137,11 +170,21 @@ class FakePeer {
   void send(int type, List<int> payload) =>
       socket.add(encodeFrame(type, payload));
 
+  /// The next frame from the service. READY frames are recorded in
+  /// [gotReady] and skipped, so tests can read what follows the handshake.
   Future<Frame> next() async {
-    final hasNext = await frames.moveNext().timeout(const Duration(seconds: 5));
-    if (!hasNext) throw StateError('connection closed');
-    return frames.current;
+    while (true) {
+      final hasNext = await frames.moveNext().timeout(
+        const Duration(seconds: 5),
+      );
+      if (!hasNext) throw StateError('connection closed');
+      if (frames.current.type != FrameType.ready) return frames.current;
+      gotReady = true;
+    }
   }
+
+  /// Whether the service sent READY (it accepted us, protocol v2).
+  bool gotReady = false;
 
   Future<Uint8List> chatFrame(Map<String, dynamic> message) async {
     final enc = await crypto.encrypt(utf8.encode(jsonEncode(message)));

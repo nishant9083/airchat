@@ -16,6 +16,9 @@ and video.
 - If a firewall such as `ufw` is active, allow the [ports](README.md#ports-used),
   for example `sudo ufw allow 40401/udp && sudo ufw allow 40402/tcp`.
 - Notifications use the desktop's notification service over D-Bus.
+- mDNS discovery talks to the **Avahi** daemon over D-Bus. It runs on most
+  desktops; if it doesn't (`systemctl status avahi-daemon`), UDP broadcast
+  discovery still works. See [discovery](../transport/discovery.md).
 
 ## Planned (M5)
 

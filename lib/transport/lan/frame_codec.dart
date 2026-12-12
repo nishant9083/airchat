@@ -16,6 +16,11 @@ abstract final class FrameType {
   /// Protocol v2 keepalive. Only sent to peers that announced v2.
   static const int ping = 0x07;
   static const int pong = 0x08;
+
+  /// Protocol v2 key confirmation: sent after a side has accepted the
+  /// peer's identity and derived the key. A connection is ready only once
+  /// both sides have received the other's READY.
+  static const int ready = 0x09;
 }
 
 const int frameHeaderLength = 5;

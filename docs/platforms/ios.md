@@ -13,20 +13,22 @@ its string.
 | Key | Used for |
 |---|---|
 | `NSLocalNetworkUsageDescription` | The local-network permission prompt (iOS 14+) |
+| `NSBonjourServices` | Lists `_airchat._tcp`; without it iOS blocks mDNS discovery |
 | `NSMicrophoneUsageDescription` | Voice notes and calls |
 | `NSCameraUsageDescription` | Taking photos to send |
 | `NSPhotoLibraryUsageDescription` | Choosing photos and videos to send |
 
-## Discovery limitation
+## Discovery
 
-iOS 14+ only allows sending or receiving UDP **broadcast** and multicast
-with the `com.apple.developer.networking.multicast` entitlement, which
-Apple must grant on request. Without it, an iPhone can't discover others by
-broadcast, though TCP connections to a known address still work.
+iOS 14+ only allows UDP **broadcast** with the
+`com.apple.developer.networking.multicast` entitlement, which Apple must
+grant on request. So iPhones find others, and are found, through
+**Bonjour/mDNS** (`_airchat._tcp`, allowed with the `NSBonjourServices`
+entry) and **Connect by address**. Other devices run mDNS too, so an
+iPhone and an Android phone or a PC find each other. See
+[discovery](../transport/discovery.md).
 
-Plan (M2): discover with Bonjour/mDNS (`_airchat._tcp`), which iOS allows
-with an `NSBonjourServices` entry and no special entitlement, and add
-connect-by-IP/QR as a fallback.
+Not yet tested on a real iPhone.
 
 ## Not yet done
 

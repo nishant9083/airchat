@@ -1,10 +1,10 @@
 import 'dart:convert';
-import 'dart:developer';
 import 'dart:io';
 
 import 'package:airchat/app/navigation.dart';
 import 'package:airchat/app/providers/connection_state_provider.dart';
 import 'package:airchat/core/crypto/device_identity.dart';
+import 'package:airchat/core/logging/log.dart';
 import 'package:airchat/core/notifications/notification_util.dart';
 import 'package:airchat/core/storage/hive_boxes.dart';
 import 'package:airchat/core/storage/storage_paths.dart';

@@ -1,8 +1,8 @@
 import 'dart:async';
-import 'dart:developer';
 import 'dart:io';
 
 import 'package:airchat/app/providers/connection_state_provider.dart';
+import 'package:airchat/core/logging/log.dart';
 import 'package:airchat/core/notifications/notification_util.dart';
 import 'package:airchat/features/home/home_screen_desktop.dart';
 import 'package:airchat/features/home/home_screen_mobile.dart';

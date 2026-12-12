@@ -6,7 +6,7 @@ uses `dart:io` sockets directly, so it is identical on every platform.
 
 | Concern | Mechanism | Port |
 |---|---|---|
-| Discovery | UDP broadcast every 2 s | **40401/udp** |
+| Discovery | UDP broadcast every 2 s on every interface, and mDNS (`_airchat._tcp`); see [discovery](discovery.md) | **40401/udp**, 5353/udp (mDNS) |
 | Messages and files | One TCP connection per peer | **40402/tcp** (setting `tcpPort`) |
 | Voice calls | Raw UDP audio, see [calls](calls.md) | **5555/udp** |
 
@@ -27,22 +27,10 @@ The exact bytes on the wire are specified in [protocol.md](protocol.md).
 
 ## Discovery
 
-`startDiscovery()` binds UDP port 40401 with broadcast enabled, then every
-2 seconds sends `{"type":"discovery","userId","name","port"}` to the
-subnet broadcast address. When it stops, it sends `{"type":"off",…}` so other
-devices remove it immediately.
-
-Received packets update `discoveredPeers` (a `ValueNotifier<List<LanPeer>>`).
-Packets from our own `userId` and IP are ignored, as are malformed packets.
-
-**Current limitations** (fixed in M2):
-- The broadcast address assumes a `/24` subnet (`a.b.c.255`).
-- Only the first non-loopback IPv4 interface is used. A VPN or virtual
-  adapter can be picked instead of Wi-Fi.
-- No IPv6, no mDNS, and no reaction to network changes beyond restarting
-  discovery when the app resumes.
-- On Android, broadcast reception can be unreliable without a
-  `WifiManager.MulticastLock`.
+UDP broadcast, mDNS and direct connections all feed one list,
+`discoveredPeers`, with one entry per device; devices that stop announcing
+expire after 10 seconds. Details, platform notes and troubleshooting are on
+the [discovery](discovery.md) page.
 
 ## Connections
 
@@ -58,8 +46,9 @@ _run(conn) ── create PeerCryptoSession, send CONN_INIT
 CONN_INIT received ─▶ remember peerId, pick v1 or v2, send KEY_HANDSHAKE
                       (v2: ephemeral key signed with the identity key)
 KEY_HANDSHAKE recv ─▶ v2: verify signature ─▶ trust.check ─▶ derive key
-                   ─▶ _register(conn) ─▶ connectedPeerIds + peerConnectedStream
-                   ─▶ v2: start keepalive
+                   ─▶ v1: _register(conn)   v2: send READY, wait for the peer's
+READY recv (v2)    ─▶ decrypt check ─▶ _register(conn) ─▶ start keepalive
+_register          ─▶ connectedPeerIds + peerConnectedStream
         │
         ▼
 CHAT_MSG / FILE_* / PING / PONG handled until the socket closes or errors
@@ -74,7 +63,9 @@ Security setup happens once at startup:
 the identity key and the trust store. Without an identity (as in most
 transport tests) the service speaks only v1.
 
-A chat opens a connection with `ConnectionService.connectToDevice(userId)`.
+A chat opens a connection with `ConnectionService.connectToDevice(userId)`;
+**Connect by address** uses `connectToAddress(host, port)` (see
+[discovery](discovery.md#direct)).
 The other device accepts it on its TCP server (`startServer()`, called once
 from the home screen).
 
@@ -106,9 +97,11 @@ be "sent" into a dead socket.
 `setWanted(peerId, wanted: true)` asks the service to keep a peer
 connected. `ChatService` does this while the peer has queued messages
 (see [storage](../data/storage.md#writing-chatservice)). Whenever a wanted
-peer appears in discovery (every announce counts) and isn't connected or
-connecting, the service connects to it, at most once every 5 seconds
-(`reconnectInterval`). `peerConnectedStream` then tells `ChatService` to
+peer is sighted (every announce counts), and every 5 seconds through a
+timer, the service connects to it if it isn't connected or connecting, at
+most once every 5 seconds (`reconnectInterval`). The timer uses the peer's
+last known address when discovery doesn't currently list it (see
+[discovery](discovery.md#reconnecting)). `peerConnectedStream` then tells `ChatService` to
 flush the outbox.
 
 ### Duplicate connections
@@ -192,6 +185,7 @@ Both test files run the real service on loopback against a fake peer
 
 ## Related
 
+- [Discovery](discovery.md)
 - [Wire protocol](protocol.md)
 - [Encryption](../security/encryption.md)
 - [Threat model](../security/threat-model.md)

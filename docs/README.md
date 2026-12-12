@@ -18,8 +18,9 @@ to work on it.
 - [Project structure](architecture/project-structure.md): every folder and file
 
 **Transport (networking)**
-- [Transport overview](transport/overview.md): discovery, connections, sending, file transfer
-- [Wire protocol v1](transport/protocol.md): exact byte format of every message
+- [Transport overview](transport/overview.md): connections, keepalive, reconnecting, sending, file transfer
+- [Discovery](transport/discovery.md): broadcast, mDNS, connect by address, network changes, troubleshooting
+- [Wire protocol](transport/protocol.md): exact byte format of every message, v1 and v2
 - [Calls](transport/calls.md): voice call signalling and audio
 
 **Security**

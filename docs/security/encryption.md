@@ -37,6 +37,12 @@ wiped.
   can't swap in their own ephemeral key without also presenting a different
   identity key.
 
+After deriving the key, each side sends an encrypted `READY` frame, and a
+connection counts as open only when the peer's `READY` decrypts. This
+confirms both sides hold the same key and that **both** accepted each
+other, so nothing is sent to a peer that is still refusing the connection.
+See [protocol.md](../transport/protocol.md#43a-key-confirmation-ready).
+
 ```dart
 final identity = await DeviceIdentity.generate();      // or fromSeed(seed)
 final sig = await identity.sign(bytes);

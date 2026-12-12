@@ -5,7 +5,9 @@ import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/providers.dart';
 import 'package:airchat/data/repositories/message_repository.dart';
 import 'package:airchat/features/chat/chat_screen.dart';
+import 'package:airchat/features/home/widgets/connect_by_address_dialog.dart';
 import 'package:airchat/features/home/widgets/exit_popup.dart';
+import 'package:airchat/shared/widgets/snackbar_util.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -248,6 +250,15 @@ class _HomeScreenMobile extends ConsumerState<HomeScreenMobile> {
                                     },
                                     tooltip: 'Search',
                                   ),
+                                IconButton(
+                                  icon: Icon(
+                                    Icons.add_link_rounded,
+                                    color: Colors.white,
+                                    size: 26,
+                                  ),
+                                  onPressed: () => _connectByAddress(context),
+                                  tooltip: 'Connect by address',
+                                ),
                                 IconButton(
                                   icon: Icon(
                                     Icons.settings_rounded,
@@ -1010,6 +1021,15 @@ class _HomeScreenMobile extends ConsumerState<HomeScreenMobile> {
           size: 24,
         ),
       ),
+    );
+  }
+
+  Future<void> _connectByAddress(BuildContext context) async {
+    final peerId = await showConnectByAddressDialog(context);
+    if (peerId == null || !context.mounted) return;
+    SnackbarUtil.show(
+      context,
+      message: 'Connected to ${ConnectionService.peerName(peerId) ?? 'device'}',
     );
   }
 

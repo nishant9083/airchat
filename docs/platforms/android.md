@@ -4,7 +4,8 @@
 |---|---|
 | Application id / namespace | `com.airchat.app` |
 | Min SDK | 24 (Flutter default) |
-| Target / compile SDK | Flutter defaults (36 with Flutter 3.50) |
+| Target SDK | Flutter default (36 with Flutter 3.50) |
+| Compile SDK | 37: `flutter_local_notifications`, `permission_handler` and `androidx.core` 1.19 require it. Doesn't change runtime behaviour |
 | Build | Gradle 9.5 with Kotlin DSL, AGP 9.3.1, Kotlin 2.4.20 |
 | Native code | `MainActivity.kt` only; all networking is in Dart |
 
@@ -18,6 +19,7 @@ and to existing installs.
 | Permission | Why |
 |---|---|
 | `INTERNET` | Sockets for discovery, messages and calls. Required even on a LAN |
+| `CHANGE_WIFI_MULTICAST_STATE` | Added by the `bonsoir` plugin: the Wi-Fi multicast lock for mDNS (and broadcasts) |
 | `ACCESS_WIFI_STATE`, `ACCESS_NETWORK_STATE` | Reading network state |
 | `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS` | Voice notes and calls |
 | `POST_NOTIFICATIONS` | Message and call notifications (asked at runtime on Android 13+) |
@@ -37,6 +39,13 @@ Files go to the app's media folder
 `/storage/emulated/0/Android/media/com.airchat.app/AirChat`, which needs no
 storage permission. See [storage](../data/storage.md#files).
 
+## Building on Windows
+
+`android/gradle.properties` sets `kotlin.incremental=false`. With the
+project on one drive (`D:`) and the pub cache on another (`C:`), Kotlin's
+incremental caches fail with "Could not close incremental caches". CI
+builds from scratch, so it loses nothing.
+
 ## Release builds
 
 - R8 minification and resource shrinking are on. Rules are in
@@ -46,7 +55,5 @@ storage permission. See [storage](../data/storage.md#files).
 
 ## Known issues / planned
 
-- Discovery may miss broadcasts on some devices without a
-  `WifiManager.MulticastLock` (M2, with mDNS).
 - No foreground service yet, so the app stops receiving once Android
   suspends it in the background (M5).

@@ -22,6 +22,16 @@ use the new protocol v2.
   them verified.
 - Connections to a device that disappeared without closing (Wi-Fi off,
   sleep) are detected within 45 seconds.
+- **Devices are also found with mDNS (Bonjour).** This works on networks
+  that drop broadcasts, and lets iPhones find and be found.
+- **Connect by address**: type another device's IP address when it doesn't
+  show up by itself. The app shows its own address for the other person.
+- Discovery follows network changes (joining or switching Wi-Fi, turning on
+  a hotspot) without restarting the app.
+- Devices that leave without saying goodbye disappear from the list after
+  10 seconds, including ones connected to by address.
+- Debug builds print the app's network log to the console (`adb logcat`,
+  `flutter logs`), for testing on devices.
 
 ### Changed
 - **Chat history moved to an SQLite database (Drift).** Messages are stored
@@ -37,12 +47,20 @@ use the new protocol v2.
   the file under the same id.
 
 ### Fixed
+- **Discovery used only the first network interface**, so a VPN or a
+  virtual adapter (Docker, Hyper-V, WSL) could hide the Wi-Fi. It now
+  announces on every interface.
+- A device on two networks or found two ways was listed twice.
+- Android builds failed against the current plugins (compile SDK 37 is now
+  used) and, on Windows, when the project and the pub cache were on
+  different drives.
 - **A peer could post messages under another device's id.** The sender id
   is now taken from the connection instead of the message, and a connection
   can't switch to another id after the handshake.
 - **Connections between 1.2 devices are authenticated**, so another device
   on the network can no longer silently intercept them after the first
-  connection (protocol v1 had no peer authentication).
+  connection (protocol v1 had no peer authentication). Both sides confirm
+  the key before either one sends anything.
 - A file's final status could be lost if it arrived before the message was
   saved; incoming events are now stored strictly in order.
 - Transfers interrupted by closing the app are shown as failed instead of

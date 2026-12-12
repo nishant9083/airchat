@@ -3,6 +3,8 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
+  bonsoir_windows
+  connectivity_plus
   file_selector_windows
   media_kit_libs_windows_video
   permission_handler_windows
