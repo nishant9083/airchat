@@ -1,0 +1,30 @@
+# Platform support
+
+| Platform | Minimum | Status | Notes |
+|---|---|---|---|
+| Android | 7.0 (API 24), targets API 36 | Supported | [android.md](android.md) |
+| iOS | 15.0 | Builds; discovery limited | Broadcast needs an Apple entitlement. [ios.md](ios.md) |
+| macOS | 12.0 | Supported | [macos.md](macos.md) |
+| Windows | 10 | Supported | Firewall prompt on first run. [windows.md](windows.md) |
+| Linux | x64, GTK 3 | Supported | Needs `libmpv`. [linux.md](linux.md) |
+| Web | — | **Not supported** | Browsers can't open raw TCP/UDP sockets |
+
+"Supported" means CI builds it. Real-device testing is still manual.
+
+## Ports used
+
+All platforms must allow these on the local network:
+
+| Port | Protocol | Use |
+|---|---|---|
+| 40401 | UDP | Discovery broadcast |
+| 40402 | TCP | Messages and files |
+| 5555 | UDP | Call audio |
+
+## Why web isn't supported
+
+AirChat talks to devices directly with `dart:io` sockets, and browsers
+don't allow that. A web client would need a relay server or WebRTC data
+channels with a signalling server, which conflicts with the app's
+"no internet, no server" design. The `web/` folder is still the generated
+default and is not built in CI.

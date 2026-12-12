@@ -1,0 +1,46 @@
+# AirChat documentation
+
+AirChat is a peer-to-peer chat app that works over the local network with no
+internet connection or server. These docs describe how it is built and how
+to work on it.
+
+## Start here
+
+| If you want to… | Read |
+|---|---|
+| Understand how the code is organised | [architecture/overview.md](architecture/overview.md) |
+| Find which file does what | [architecture/project-structure.md](architecture/project-structure.md) |
+
+## Reference
+
+**Architecture**
+- [Overview](architecture/overview.md): layers, startup sequence, rules between layers
+- [Project structure](architecture/project-structure.md): every folder and file
+
+**Transport (networking)**
+- [Transport overview](transport/overview.md): discovery, connections, sending, file transfer
+- [Wire protocol v1](transport/protocol.md): exact byte format of every message
+- [Calls](transport/calls.md): voice call signalling and audio
+
+**Security**
+- [Encryption](security/encryption.md): handshake and message encryption
+- [Threat model](security/threat-model.md): what is and isn't protected
+
+**Data**
+- [Storage](data/storage.md): Hive boxes, models, file locations, compatibility rules
+
+**Features**
+- [Home](features/home.md) · [Chat](features/chat.md) · [Calls](features/calls.md) ·
+  [Settings](features/settings.md) · [Onboarding](features/onboarding.md)
+
+**Platforms**
+- [Support matrix](platforms/README.md) · [Android](platforms/android.md) ·
+  [iOS](platforms/ios.md) · [macOS](platforms/macos.md) ·
+  [Windows](platforms/windows.md) · [Linux](platforms/linux.md)
+
+## Keeping docs current
+
+Docs live next to the code and change in the same pull request. If you change
+behaviour that a page describes, update that page. Code comments link to the
+relevant page (for example `See docs/transport/protocol.md`), so check
+those links when you move things.
