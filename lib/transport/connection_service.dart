@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:airchat/core/crypto/device_identity.dart';
 import 'package:airchat/core/storage/hive_boxes.dart';
 import 'package:airchat/transport/calls/lan_call_service.dart';
 import 'package:airchat/transport/lan/lan_connection_service.dart';
 import 'package:airchat/transport/lan/lan_peer.dart';
+import 'package:airchat/transport/peer_trust.dart';
 
 class ConnectionService {
   static final LanConnectionService _lan = LanConnectionService();
@@ -46,6 +48,39 @@ class ConnectionService {
     await sendMessage(id, userId, '__CALL_END__', 'call');
     // _callEventsController.add({'type': 'call_end', 'from': userId, 'id': id});
   }
+
+  /// Enables protocol v2: handshakes are signed with [identity] and peers'
+  /// keys are checked with [trust]. Call before discovery starts.
+  static void configureSecurity({
+    required DeviceIdentity identity,
+    required PeerTrust trust,
+  }) {
+    _lan
+      ..identity = identity
+      ..trust = trust;
+  }
+
+  static Stream<Map<String, dynamic>> get receiptEventsStream =>
+      _lan.receiptEventStream;
+
+  static Stream<String> get peerConnectedStream => _lan.peerConnectedStream;
+
+  static bool isConnected(String userId) =>
+      _lan.connectedPeerIds.value.contains(userId);
+
+  /// Protocol version of the connection to [userId], or null.
+  static int? protocolOf(String userId) => _lan.protocolOf(userId);
+
+  static Future<void> sendReceipt(
+    String userId,
+    String status,
+    List<String> ids,
+  ) => _lan.sendReceipt(userId, status, ids);
+
+  /// Keep (or stop) trying to connect to [userId] whenever it is on the
+  /// network.
+  static void setWanted(String userId, {required bool wanted}) =>
+      _lan.setWanted(userId, wanted: wanted);
 
   /// The display name a discovered peer announces, if it is on the network.
   static String? peerName(String userId) {

@@ -11,6 +11,7 @@ import 'package:airchat/features/calls/calling_screen.dart';
 import 'package:airchat/features/chat/media_selection.dart';
 import 'package:airchat/features/chat/widgets/audio_recorder.dart';
 import 'package:airchat/features/chat/widgets/chat_screen_helpers.dart';
+import 'package:airchat/features/chat/widgets/security_code_dialog.dart';
 import 'package:airchat/shared/media/image_viewer.dart';
 import 'package:airchat/shared/media/video_viewer.dart';
 import 'package:airchat/shared/widgets/snackbar_util.dart';
@@ -242,7 +243,13 @@ class _DesktopChatSectionState extends ConsumerState<DesktopChatSection> {
                     icon: const Icon(Icons.more_vert),
                     tooltip: 'More options',
                     onSelected: (value) {
-                      if (value == 'mute') {
+                      if (value == 'security') {
+                        showSecurityCodeDialog(
+                          context,
+                          peerId: _peerId,
+                          name: user.name,
+                        );
+                      } else if (value == 'mute') {
                         showSnackbar('Mute notifications not implemented');
                       } else if (value == 'clear') {
                         bool deleteMediaFromStorage = false;
@@ -312,6 +319,10 @@ class _DesktopChatSectionState extends ConsumerState<DesktopChatSection> {
                     },
                     itemBuilder: (context) => [
                       const PopupMenuItem(
+                        value: 'security',
+                        child: Text('Security code'),
+                      ),
+                      const PopupMenuItem(
                         value: 'mute',
                         child: Text('Mute notifications'),
                       ),
@@ -334,6 +345,9 @@ class _DesktopChatSectionState extends ConsumerState<DesktopChatSection> {
                 itemCount: messages.length,
                 itemBuilder: (context, idx) {
                   final msg = messages[idx];
+                  if (msg.kind == MessageKind.system) {
+                    return buildSystemNotice(msg, context);
+                  }
 
                   final Widget bubble = GestureDetector(
                     onTap: () async {
@@ -430,7 +444,14 @@ class _DesktopChatSectionState extends ConsumerState<DesktopChatSection> {
                               child: getWidgetForMsg(msg, context),
                             ),
                           ),
-                          buildStatusLabel(msg),
+                          buildStatusLabel(
+                            msg,
+                            onRetry: msg.outgoing
+                                ? () => ref
+                                      .read(chatServiceProvider)
+                                      .retry(_peerId, msg.id)
+                                : null,
+                          ),
                         ],
                       ),
                     ),
@@ -487,120 +508,112 @@ class _DesktopChatSectionState extends ConsumerState<DesktopChatSection> {
               child: Row(
                 children: [
                   IconButton(
-                    icon: Icon(
-                      Icons.attach_file,
-                      color: isConnected
-                          ? null
-                          : colorScheme.onSurface.withValues(alpha: 0.4),
-                    ),
+                    icon: const Icon(Icons.attach_file),
                     onPressed: () {
-                      if (isConnected) {
-                        // Show the menu at the click position by using RenderBox and localToGlobal
-                        final RenderBox button =
-                            context.findRenderObject() as RenderBox;
-                        final Offset buttonPosition = button.localToGlobal(
-                          Offset.zero,
-                        );
-                        final Size buttonSize = button.size;
-                        showMenu(
-                          context: context,
-                          color: colorScheme.primary,
-                          position: RelativeRect.fromLTRB(
-                            buttonPosition.dx,
-                            buttonPosition.dy + buttonSize.height,
-                            buttonPosition.dx + buttonSize.width,
-                            buttonPosition.dy,
+                      // Show the menu at the click position by using RenderBox and localToGlobal
+                      final RenderBox button =
+                          context.findRenderObject() as RenderBox;
+                      final Offset buttonPosition = button.localToGlobal(
+                        Offset.zero,
+                      );
+                      final Size buttonSize = button.size;
+                      showMenu(
+                        context: context,
+                        color: colorScheme.primary,
+                        position: RelativeRect.fromLTRB(
+                          buttonPosition.dx,
+                          buttonPosition.dy + buttonSize.height,
+                          buttonPosition.dx + buttonSize.width,
+                          buttonPosition.dy,
+                        ),
+                        items: [
+                          PopupMenuItem<void>(
+                            child: ListTile(
+                              leading: Icon(Icons.image, color: Colors.white),
+                              title: Text(
+                                'Send Image',
+                                style: TextStyle(color: Colors.white),
+                              ),
+                              onTap: () {
+                                Navigator.pop(context);
+                                pickImage(
+                                  ref.read(chatServiceProvider),
+                                  _peerId,
+                                  showSnackbar,
+                                );
+                              },
+                            ),
                           ),
-                          items: [
-                            PopupMenuItem<void>(
-                              child: ListTile(
-                                leading: Icon(Icons.image, color: Colors.white),
-                                title: Text(
-                                  'Send Image',
-                                  style: TextStyle(color: Colors.white),
-                                ),
-                                onTap: () {
-                                  Navigator.pop(context);
-                                  pickImage(
-                                    ref.read(chatServiceProvider),
-                                    _peerId,
-                                    showSnackbar,
-                                  );
-                                },
+                          PopupMenuItem<void>(
+                            child: ListTile(
+                              leading: Icon(
+                                Icons.video_collection,
+                                color: Colors.white,
                               ),
-                            ),
-                            PopupMenuItem<void>(
-                              child: ListTile(
-                                leading: Icon(
-                                  Icons.video_collection,
-                                  color: Colors.white,
-                                ),
-                                title: Text(
-                                  'Send Video',
-                                  style: TextStyle(color: Colors.white),
-                                ),
-                                onTap: () {
-                                  Navigator.pop(context);
-                                  pickVideo(
-                                    ref.read(chatServiceProvider),
-                                    _peerId,
-                                    showSnackbar,
-                                  );
-                                },
+                              title: Text(
+                                'Send Video',
+                                style: TextStyle(color: Colors.white),
                               ),
+                              onTap: () {
+                                Navigator.pop(context);
+                                pickVideo(
+                                  ref.read(chatServiceProvider),
+                                  _peerId,
+                                  showSnackbar,
+                                );
+                              },
                             ),
-                            PopupMenuItem<void>(
-                              child: ListTile(
-                                leading: Icon(
-                                  Icons.audio_file,
-                                  color: Colors.white,
-                                ),
-                                title: Text(
-                                  'Send Audio',
-                                  style: TextStyle(color: Colors.white),
-                                ),
-                                onTap: () {
-                                  Navigator.pop(context);
-                                  pickFile(
-                                    MessageKind.audio,
-                                    ref.read(chatServiceProvider),
-                                    _peerId,
-                                    showSnackbar,
-                                  );
-                                },
+                          ),
+                          PopupMenuItem<void>(
+                            child: ListTile(
+                              leading: Icon(
+                                Icons.audio_file,
+                                color: Colors.white,
                               ),
-                            ),
-                            PopupMenuItem<void>(
-                              child: ListTile(
-                                leading: Icon(
-                                  Icons.insert_drive_file,
-                                  color: Colors.white,
-                                ),
-                                title: Text(
-                                  'Send File',
-                                  style: TextStyle(color: Colors.white),
-                                ),
-                                onTap: () {
-                                  Navigator.pop(context);
-                                  pickFile(
-                                    MessageKind.file,
-                                    ref.read(chatServiceProvider),
-                                    _peerId,
-                                    showSnackbar,
-                                  );
-                                },
+                              title: Text(
+                                'Send Audio',
+                                style: TextStyle(color: Colors.white),
                               ),
+                              onTap: () {
+                                Navigator.pop(context);
+                                pickFile(
+                                  MessageKind.audio,
+                                  ref.read(chatServiceProvider),
+                                  _peerId,
+                                  showSnackbar,
+                                );
+                              },
                             ),
-                          ],
-                        );
-                      }
+                          ),
+                          PopupMenuItem<void>(
+                            child: ListTile(
+                              leading: Icon(
+                                Icons.insert_drive_file,
+                                color: Colors.white,
+                              ),
+                              title: Text(
+                                'Send File',
+                                style: TextStyle(color: Colors.white),
+                              ),
+                              onTap: () {
+                                Navigator.pop(context);
+                                pickFile(
+                                  MessageKind.file,
+                                  ref.read(chatServiceProvider),
+                                  _peerId,
+                                  showSnackbar,
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      );
                     },
                     tooltip: 'Attach File',
                   ),
                   Expanded(
                     child: TextField(
                       controller: _messageController,
-                      enabled: isConnected,
                       autofocus: true,
                       focusNode: _messageFocusNode,
                       minLines: 1,
@@ -610,11 +623,9 @@ class _DesktopChatSectionState extends ConsumerState<DesktopChatSection> {
                       decoration: InputDecoration(
                         hintText: isConnected
                             ? 'Type a message...'
-                            : 'Not connected',
+                            : 'Type a message (sent when connected)...',
                         hintStyle: TextStyle(
-                          color: isConnected
-                              ? colorScheme.onSurface.withValues(alpha: 0.6)
-                              : colorScheme.onSurface.withValues(alpha: 0.4),
+                          color: colorScheme.onSurface.withValues(alpha: 0.6),
                           fontSize: 14,
                         ),
                         filled: true,
@@ -637,9 +648,7 @@ class _DesktopChatSectionState extends ConsumerState<DesktopChatSection> {
                       ),
                       style: TextStyle(
                         fontSize: 14,
-                        color: isConnected
-                            ? colorScheme.onSurface
-                            : colorScheme.onSurface.withValues(alpha: 0.4),
+                        color: colorScheme.onSurface,
                       ),
                       // Remove onSubmitted to avoid double send
                       onChanged: (_) => setState(() {}),
@@ -647,40 +656,25 @@ class _DesktopChatSectionState extends ConsumerState<DesktopChatSection> {
                   ),
                   const SizedBox(width: 10),
                   IconButton(
-                    onPressed: () => isConnected
-                        ? openCamera(
-                            ref.read(chatServiceProvider),
-                            _peerId,
-                            showSnackbar,
-                          )
-                        : null,
-                    icon: Icon(
-                      Icons.camera_alt,
-                      color: isConnected
-                          ? null
-                          : colorScheme.onSurface.withValues(alpha: 0.4),
+                    onPressed: () => openCamera(
+                      ref.read(chatServiceProvider),
+                      _peerId,
+                      showSnackbar,
                     ),
+                    icon: const Icon(Icons.camera_alt),
                   ),
                   const SizedBox(width: 4),
                   _messageController.text.trim().isEmpty
                       ? AudioRecorderWidget(
                           onRecordingComplete: onAudioRecordingComplete,
-                          isConnected: isConnected,
                         )
                       : FloatingActionButton(
                           heroTag: 'desktop',
                           mini: true,
-                          backgroundColor: isConnected
-                              ? colorScheme.primary
-                              : colorScheme.onSurface.withValues(alpha: 0.2),
-                          onPressed: () => isConnected ? _sendMessage() : null,
+                          backgroundColor: colorScheme.primary,
+                          onPressed: _sendMessage,
                           elevation: 0,
-                          child: Icon(
-                            Icons.send,
-                            color: isConnected
-                                ? Colors.white
-                                : colorScheme.onSurface.withValues(alpha: 0.6),
-                          ),
+                          child: const Icon(Icons.send, color: Colors.white),
                         ),
                 ],
               ),

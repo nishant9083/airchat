@@ -9,12 +9,15 @@ import 'package:record/record.dart';
 
 class AudioRecorderWidget extends StatefulWidget {
   final void Function(String filePath, String fileName) onRecordingComplete;
-  final bool isConnected;
+
+  /// Whether recording is allowed. Voice notes can be recorded offline; they
+  /// wait in the outbox like any message.
+  final bool enabled;
 
   const AudioRecorderWidget({
     super.key,
     required this.onRecordingComplete,
-    required this.isConnected,
+    this.enabled = true,
   });
 
   @override
@@ -63,7 +66,7 @@ class _AudioRecorderWidgetState extends State<AudioRecorderWidget>
   }
 
   Future<void> _startRecording() async {
-    if (!widget.isConnected) return;
+    if (!widget.enabled) return;
 
     try {
       await _audioRecorder.hasPermission();
@@ -314,13 +317,13 @@ class _AudioRecorderWidgetState extends State<AudioRecorderWidget>
             shape: const CircleBorder(),
             padding: const EdgeInsets.all(12),
           ),
-          onPressed: (Platform.isWindows && widget.isConnected && !isRecording)
+          onPressed: (Platform.isWindows && widget.enabled && !isRecording)
               ? () async {
                   await _startRecording();
                   if (context.mounted) _showRecordingBottomSheet();
                 }
               : null,
-          onLongPress: widget.isConnected && !isRecording
+          onLongPress: widget.enabled && !isRecording
               ? () async {
                   await _startRecording();
                   if (context.mounted) _showRecordingBottomSheet();
@@ -328,7 +331,7 @@ class _AudioRecorderWidgetState extends State<AudioRecorderWidget>
               : null,
           child: Icon(
             Icons.mic,
-            color: widget.isConnected ? Colors.white : Colors.grey,
+            color: widget.enabled ? Colors.white : Colors.grey,
             size: 28,
           ),
         );

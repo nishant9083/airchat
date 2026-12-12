@@ -21,6 +21,8 @@ The exact bytes on the wire are specified in [protocol.md](protocol.md).
 | `_IncomingFile` | same file | A file being received: temp file, output path, byte count |
 | `FrameDecoder` / `encodeFrame` | `transport/lan/frame_codec.dart` | Splits the TCP byte stream into frames, and builds frames |
 | `PeerCryptoSession` | `core/crypto/peer_crypto_session.dart` | Keys and AES-GCM for one connection |
+| `DeviceIdentity` | `core/crypto/device_identity.dart` | This install's Ed25519 identity key; signs v2 handshakes |
+| `PeerTrust` | `transport/peer_trust.dart` | Decides whether to accept a peer's identity key (the app plugs in `DbPeerTrust`) |
 | `ConnectionService` | `transport/connection_service.dart` | Static facade the UI calls; also handles call signalling |
 
 ## Discovery
@@ -53,15 +55,24 @@ connectToPeer(peer) / incoming accept
 _run(conn) ── create PeerCryptoSession, send CONN_INIT
         │
         ▼  await for each frame (strictly one at a time)
-CONN_INIT received ─▶ remember peerId, send KEY_HANDSHAKE
-KEY_HANDSHAKE recv ─▶ derive key ─▶ _register(conn) ─▶ connectedPeerIds updated
+CONN_INIT received ─▶ remember peerId, pick v1 or v2, send KEY_HANDSHAKE
+                      (v2: ephemeral key signed with the identity key)
+KEY_HANDSHAKE recv ─▶ v2: verify signature ─▶ trust.check ─▶ derive key
+                   ─▶ _register(conn) ─▶ connectedPeerIds + peerConnectedStream
+                   ─▶ v2: start keepalive
         │
         ▼
-CHAT_MSG / FILE_* frames handled until the socket closes or errors
+CHAT_MSG / FILE_* / PING / PONG handled until the socket closes or errors
         │
         ▼
-_close(conn) ── abort partial file, remove from connectedPeerIds, destroy socket
+_close(conn) ── stop keepalive, abort partial file, remove from
+                connectedPeerIds, destroy socket
 ```
+
+Security setup happens once at startup:
+`ConnectionService.configureSecurity(identity:, trust:)` gives the service
+the identity key and the trust store. Without an identity (as in most
+transport tests) the service speaks only v1.
 
 A chat opens a connection with `ConnectionService.connectToDevice(userId)`.
 The other device accepts it on its TCP server (`startServer()`, called once
@@ -82,6 +93,24 @@ are derived. Before that, sending would fail, so the UI doesn't offer it.
 `ConnectionStateProvider` listens to `connectedPeerIds`, so status labels
 update immediately.
 
+### Keepalive (v2)
+
+On a v2 connection each side sends `PING` every 15 s
+(`keepAliveInterval`) and closes the connection if nothing at all arrived
+for 45 s (`keepAliveTimeout`). TCP alone can take many minutes to notice a
+peer that vanished (Wi-Fi off, phone asleep), and until then messages would
+be "sent" into a dead socket.
+
+### Auto-reconnect
+
+`setWanted(peerId, wanted: true)` asks the service to keep a peer
+connected. `ChatService` does this while the peer has queued messages
+(see [storage](../data/storage.md#writing-chatservice)). Whenever a wanted
+peer appears in discovery (every announce counts) and isn't connected or
+connecting, the service connects to it, at most once every 5 seconds
+(`reconnectInterval`). `peerConnectedStream` then tells `ChatService` to
+flush the outbox.
+
 ### Duplicate connections
 
 If both devices connect to each other at the same moment, there are two
@@ -97,8 +126,12 @@ close both.
 `sendMessage(id, peer, text, type)` builds
 `{"type","from","name","message","timestamp": id}`, encrypts it with the
 connection's session and sends one `CHAT_MSG` frame. It throws a
-`StateError` if the peer isn't connected; the chat UI then marks the message
-**Failed**.
+`StateError` if the peer isn't connected; `ChatService` then keeps the
+message queued.
+
+`sendReceipt(peerId, status, ids)` sends a delivery or read receipt the
+same way, but only on v2 connections. Incoming receipts go to
+`receiptEventStream`, never to `messageEventStream`.
 
 ### Files
 
@@ -146,10 +179,16 @@ See [storage](../data/storage.md#writing-chatservice).
 
 ## Testing
 
-`test/transport/lan/lan_connection_service_test.dart` runs the real service
-on loopback against a fake peer that speaks the protocol: handshake, two
-simultaneous peers, outgoing encryption, files sent in a single burst,
-hostile file names, tampering and disconnects.
+Both test files run the real service on loopback against a fake peer
+(`test/transport/lan/fake_peer.dart`) that speaks the protocol:
+
+- `lan_connection_service_test.dart` (v1): handshake, sender binding, two
+  simultaneous peers, outgoing encryption, files sent in a single burst,
+  hostile file names, tampering and disconnects.
+- `lan_protocol_v2_test.dart`: signed handshake verified both ways, forged
+  signature, changed key, downgrade to v1, a v1 peer still connecting,
+  connection rebinding, receipts in both directions, ping/pong, keepalive
+  timeout and auto-connect.
 
 ## Related
 

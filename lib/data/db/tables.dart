@@ -2,13 +2,17 @@ import 'package:drift/drift.dart';
 
 /// What a message contains. Stored by name, so values can be added but never
 /// renamed.
-enum MessageKind { text, image, video, audio, file, call }
+///
+/// [system] is a notice shown in the conversation (for example a changed
+/// security key), never sent to the peer.
+enum MessageKind { text, image, video, audio, file, call, system }
 
 /// Where a message is on its way to (or from) the peer. Stored by name.
 ///
-/// Protocol v1 has no acknowledgements, so outgoing messages stop at [sent].
-/// [delivered] and [read] are set once transport v2 sends receipts.
-enum DeliveryStatus { sending, sent, delivered, read, failed, received }
+/// Outgoing: [queued] (waiting for a connection) → [sending] → [sent] →
+/// [delivered] → [read], or [failed]. Protocol v1 peers send no receipts, so
+/// their messages stop at [sent]. Incoming messages are [received].
+enum DeliveryStatus { sending, sent, delivered, read, failed, received, queued }
 
 /// State of a file attached to a message. Stored by name.
 enum TransferState { inProgress, completed, failed, canceled }
@@ -22,14 +26,32 @@ class Peers extends Table {
   DateTimeColumn get lastSeenAt => dateTime()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 
-  /// Long-term identity public key, once transport v2 provides one.
-  BlobColumn get identityKey => blob().nullable()();
-
-  /// Whether the user has verified [identityKey] (QR / safety number).
-  BoolColumn get verified => boolean().withDefault(const Constant(false))();
-
   @override
   Set<Column<Object>> get primaryKey => {id};
+}
+
+/// The identity key each peer used (trust on first use).
+///
+/// Kept apart from [Peers] so that connecting to a device does not add it to
+/// the chat list.
+@DataClassName('PeerIdentityRow')
+class PeerIdentities extends Table {
+  TextColumn get peerId => text()();
+
+  /// Ed25519 public key accepted for this peer.
+  BlobColumn get publicKey => blob()();
+
+  /// The user compared safety numbers and confirmed this key.
+  BoolColumn get verified => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get firstSeenAt =>
+      dateTime().withDefault(currentDateAndTime)();
+
+  /// A different key the peer presented later. Connections are refused until
+  /// the user accepts it.
+  BlobColumn get pendingKey => blob().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {peerId};
 }
 
 /// One chat message, file transfer or call log entry.

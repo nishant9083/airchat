@@ -133,7 +133,7 @@ void main() {
     );
   });
 
-  test('failInterruptedTransfers marks leftovers failed', () async {
+  test('recoverAfterRestart fails transfers and requeues texts', () async {
     await messages.insert(
       MessagesCompanion.insert(
         peerId: 'bob',
@@ -145,11 +145,61 @@ void main() {
         transferState: const Value(TransferState.inProgress),
       ),
     );
-    expect(await messages.failInterruptedTransfers(), 1);
-    expect(
-      (await messages.find('bob', 'f2'))!.transferState,
-      TransferState.failed,
+    await messages.insert(
+      MessagesCompanion.insert(
+        peerId: 'bob',
+        id: 'f3',
+        outgoing: true,
+        kind: MessageKind.file,
+        createdAt: t0,
+        delivery: DeliveryStatus.sending,
+        transferState: const Value(TransferState.inProgress),
+      ),
     );
+    await messages.insert(textMessage('bob', 't1', at: t0, outgoing: true));
+    await messages.setDelivery('bob', 't1', DeliveryStatus.sending);
+
+    await messages.recoverAfterRestart();
+    final incoming = (await messages.find('bob', 'f2'))!;
+    expect(incoming.transferState, TransferState.failed);
+    expect(incoming.delivery, DeliveryStatus.received);
+    final outgoing = (await messages.find('bob', 'f3'))!;
+    expect(outgoing.transferState, TransferState.failed);
+    expect(outgoing.delivery, DeliveryStatus.failed);
+    expect((await messages.find('bob', 't1'))!.delivery, DeliveryStatus.queued);
+  });
+
+  test('outbox is oldest first; peersWithQueued lists waiting peers', () async {
+    Future<void> queue(String peer, String id, DateTime at) async {
+      await messages.insert(textMessage(peer, id, at: at, outgoing: true));
+      await messages.setDelivery(peer, id, DeliveryStatus.queued);
+    }
+
+    await queue('alice', 'q2', t0.add(const Duration(minutes: 1)));
+    await queue('alice', 'q1', t0);
+    await queue('alice', 'q3', t0.add(const Duration(minutes: 1)));
+    expect((await messages.outbox('alice')).map((m) => m.id), [
+      'q1',
+      'q2',
+      'q3',
+    ]);
+    expect(await messages.peersWithQueued(), ['alice']);
+  });
+
+  test('markConversationRead returns unread ids except notices', () async {
+    await messages.insert(textMessage('alice', 'a', at: t0));
+    await messages.insert(
+      MessagesCompanion.insert(
+        peerId: 'alice',
+        id: 'n',
+        outgoing: false,
+        kind: MessageKind.system,
+        createdAt: t0,
+        delivery: DeliveryStatus.received,
+      ),
+    );
+    expect(await messages.markConversationRead('alice'), ['a']);
+    expect(await messages.markConversationRead('alice'), isEmpty);
   });
 
   test('delete returns removed rows; deleting a peer cascades', () async {

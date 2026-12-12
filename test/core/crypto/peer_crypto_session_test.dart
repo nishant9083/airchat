@@ -5,15 +5,45 @@ import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Runs the handshake between two sessions, as two peers would.
-Future<(PeerCryptoSession, PeerCryptoSession)> pair() async {
+Future<(PeerCryptoSession, PeerCryptoSession)> pair({
+  int protocolA = 1,
+  int protocolB = 1,
+}) async {
   final a = await PeerCryptoSession.create();
   final b = await PeerCryptoSession.create();
-  await a.establish(await b.publicKeyBase64);
-  await b.establish(await a.publicKeyBase64);
+  await a.establish(await b.publicKeyBase64, protocol: protocolA);
+  await b.establish(await a.publicKeyBase64, protocol: protocolB);
   return (a, b);
 }
 
 void main() {
+  test('v2 key derivation works both ways and differs from v1', () async {
+    final (a, b) = await pair(protocolA: 2, protocolB: 2);
+    final enc = await a.encrypt(utf8.encode('v2'));
+    expect(
+      utf8.decode(
+        await b.decrypt(
+          nonce: enc.nonce,
+          cipherText: enc.cipherText,
+          mac: enc.mac,
+        ),
+      ),
+      'v2',
+    );
+
+    // One side on v1, the other on v2: keys differ, nothing decrypts.
+    final (c, d) = await pair(protocolA: 2);
+    final mixed = await c.encrypt([1]);
+    expect(
+      () => d.decrypt(
+        nonce: mixed.nonce,
+        cipherText: mixed.cipherText,
+        mac: mixed.mac,
+      ),
+      throwsA(isA<SecretBoxAuthenticationError>()),
+    );
+  });
+
   test('both sides derive the same key and round-trip a message', () async {
     final (a, b) = await pair();
     final enc = await a.encrypt(utf8.encode('hello'));

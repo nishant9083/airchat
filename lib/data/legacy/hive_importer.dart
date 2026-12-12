@@ -48,7 +48,7 @@ class HiveImporter {
       MessageKind.video ||
       MessageKind.audio ||
       MessageKind.file => true,
-      MessageKind.text || MessageKind.call => false,
+      MessageKind.text || MessageKind.call || MessageKind.system => false,
     };
     final transfer = hasAttachment ? _transferFromStatus(m.status) : null;
 

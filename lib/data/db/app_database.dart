@@ -14,7 +14,7 @@ part 'app_database.g.dart';
 ///
 /// Schema changes need a new [schemaVersion] and a step in [migration].
 /// See docs/data/storage.md.
-@DriftDatabase(tables: [Peers, Messages])
+@DriftDatabase(tables: [Peers, Messages, PeerIdentities])
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 

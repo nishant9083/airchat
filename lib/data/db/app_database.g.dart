@@ -51,41 +51,12 @@ class $PeersTable extends Peers with TableInfo<$PeersTable, PeerRow> {
     requiredDuringInsert: false,
     defaultValue: currentDateAndTime,
   );
-  static const VerificationMeta _identityKeyMeta = const VerificationMeta(
-    'identityKey',
-  );
-  @override
-  late final GeneratedColumn<Uint8List> identityKey =
-      GeneratedColumn<Uint8List>(
-        'identity_key',
-        aliasedName,
-        true,
-        type: DriftSqlType.blob,
-        requiredDuringInsert: false,
-      );
-  static const VerificationMeta _verifiedMeta = const VerificationMeta(
-    'verified',
-  );
-  @override
-  late final GeneratedColumn<bool> verified = GeneratedColumn<bool>(
-    'verified',
-    aliasedName,
-    false,
-    type: DriftSqlType.bool,
-    requiredDuringInsert: false,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'CHECK ("verified" IN (0, 1))',
-    ),
-    defaultValue: const Constant(false),
-  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
     displayName,
     lastSeenAt,
     createdAt,
-    identityKey,
-    verified,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -132,21 +103,6 @@ class $PeersTable extends Peers with TableInfo<$PeersTable, PeerRow> {
         createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
       );
     }
-    if (data.containsKey('identity_key')) {
-      context.handle(
-        _identityKeyMeta,
-        identityKey.isAcceptableOrUnknown(
-          data['identity_key']!,
-          _identityKeyMeta,
-        ),
-      );
-    }
-    if (data.containsKey('verified')) {
-      context.handle(
-        _verifiedMeta,
-        verified.isAcceptableOrUnknown(data['verified']!, _verifiedMeta),
-      );
-    }
     return context;
   }
 
@@ -172,14 +128,6 @@ class $PeersTable extends Peers with TableInfo<$PeersTable, PeerRow> {
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
       )!,
-      identityKey: attachedDatabase.typeMapping.read(
-        DriftSqlType.blob,
-        data['${effectivePrefix}identity_key'],
-      ),
-      verified: attachedDatabase.typeMapping.read(
-        DriftSqlType.bool,
-        data['${effectivePrefix}verified'],
-      )!,
     );
   }
 
@@ -195,19 +143,11 @@ class PeerRow extends DataClass implements Insertable<PeerRow> {
   final String displayName;
   final DateTime lastSeenAt;
   final DateTime createdAt;
-
-  /// Long-term identity public key, once transport v2 provides one.
-  final Uint8List? identityKey;
-
-  /// Whether the user has verified [identityKey] (QR / safety number).
-  final bool verified;
   const PeerRow({
     required this.id,
     required this.displayName,
     required this.lastSeenAt,
     required this.createdAt,
-    this.identityKey,
-    required this.verified,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -216,10 +156,6 @@ class PeerRow extends DataClass implements Insertable<PeerRow> {
     map['display_name'] = Variable<String>(displayName);
     map['last_seen_at'] = Variable<DateTime>(lastSeenAt);
     map['created_at'] = Variable<DateTime>(createdAt);
-    if (!nullToAbsent || identityKey != null) {
-      map['identity_key'] = Variable<Uint8List>(identityKey);
-    }
-    map['verified'] = Variable<bool>(verified);
     return map;
   }
 
@@ -229,10 +165,6 @@ class PeerRow extends DataClass implements Insertable<PeerRow> {
       displayName: Value(displayName),
       lastSeenAt: Value(lastSeenAt),
       createdAt: Value(createdAt),
-      identityKey: identityKey == null && nullToAbsent
-          ? const Value.absent()
-          : Value(identityKey),
-      verified: Value(verified),
     );
   }
 
@@ -246,8 +178,6 @@ class PeerRow extends DataClass implements Insertable<PeerRow> {
       displayName: serializer.fromJson<String>(json['displayName']),
       lastSeenAt: serializer.fromJson<DateTime>(json['lastSeenAt']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
-      identityKey: serializer.fromJson<Uint8List?>(json['identityKey']),
-      verified: serializer.fromJson<bool>(json['verified']),
     );
   }
   @override
@@ -258,8 +188,6 @@ class PeerRow extends DataClass implements Insertable<PeerRow> {
       'displayName': serializer.toJson<String>(displayName),
       'lastSeenAt': serializer.toJson<DateTime>(lastSeenAt),
       'createdAt': serializer.toJson<DateTime>(createdAt),
-      'identityKey': serializer.toJson<Uint8List?>(identityKey),
-      'verified': serializer.toJson<bool>(verified),
     };
   }
 
@@ -268,15 +196,11 @@ class PeerRow extends DataClass implements Insertable<PeerRow> {
     String? displayName,
     DateTime? lastSeenAt,
     DateTime? createdAt,
-    Value<Uint8List?> identityKey = const Value.absent(),
-    bool? verified,
   }) => PeerRow(
     id: id ?? this.id,
     displayName: displayName ?? this.displayName,
     lastSeenAt: lastSeenAt ?? this.lastSeenAt,
     createdAt: createdAt ?? this.createdAt,
-    identityKey: identityKey.present ? identityKey.value : this.identityKey,
-    verified: verified ?? this.verified,
   );
   PeerRow copyWithCompanion(PeersCompanion data) {
     return PeerRow(
@@ -288,10 +212,6 @@ class PeerRow extends DataClass implements Insertable<PeerRow> {
           ? data.lastSeenAt.value
           : this.lastSeenAt,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
-      identityKey: data.identityKey.present
-          ? data.identityKey.value
-          : this.identityKey,
-      verified: data.verified.present ? data.verified.value : this.verified,
     );
   }
 
@@ -301,22 +221,13 @@ class PeerRow extends DataClass implements Insertable<PeerRow> {
           ..write('id: $id, ')
           ..write('displayName: $displayName, ')
           ..write('lastSeenAt: $lastSeenAt, ')
-          ..write('createdAt: $createdAt, ')
-          ..write('identityKey: $identityKey, ')
-          ..write('verified: $verified')
+          ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(
-    id,
-    displayName,
-    lastSeenAt,
-    createdAt,
-    $driftBlobEquality.hash(identityKey),
-    verified,
-  );
+  int get hashCode => Object.hash(id, displayName, lastSeenAt, createdAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -324,9 +235,7 @@ class PeerRow extends DataClass implements Insertable<PeerRow> {
           other.id == this.id &&
           other.displayName == this.displayName &&
           other.lastSeenAt == this.lastSeenAt &&
-          other.createdAt == this.createdAt &&
-          $driftBlobEquality.equals(other.identityKey, this.identityKey) &&
-          other.verified == this.verified);
+          other.createdAt == this.createdAt);
 }
 
 class PeersCompanion extends UpdateCompanion<PeerRow> {
@@ -334,16 +243,12 @@ class PeersCompanion extends UpdateCompanion<PeerRow> {
   final Value<String> displayName;
   final Value<DateTime> lastSeenAt;
   final Value<DateTime> createdAt;
-  final Value<Uint8List?> identityKey;
-  final Value<bool> verified;
   final Value<int> rowid;
   const PeersCompanion({
     this.id = const Value.absent(),
     this.displayName = const Value.absent(),
     this.lastSeenAt = const Value.absent(),
     this.createdAt = const Value.absent(),
-    this.identityKey = const Value.absent(),
-    this.verified = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PeersCompanion.insert({
@@ -351,8 +256,6 @@ class PeersCompanion extends UpdateCompanion<PeerRow> {
     required String displayName,
     required DateTime lastSeenAt,
     this.createdAt = const Value.absent(),
-    this.identityKey = const Value.absent(),
-    this.verified = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        displayName = Value(displayName),
@@ -362,8 +265,6 @@ class PeersCompanion extends UpdateCompanion<PeerRow> {
     Expression<String>? displayName,
     Expression<DateTime>? lastSeenAt,
     Expression<DateTime>? createdAt,
-    Expression<Uint8List>? identityKey,
-    Expression<bool>? verified,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -371,8 +272,6 @@ class PeersCompanion extends UpdateCompanion<PeerRow> {
       if (displayName != null) 'display_name': displayName,
       if (lastSeenAt != null) 'last_seen_at': lastSeenAt,
       if (createdAt != null) 'created_at': createdAt,
-      if (identityKey != null) 'identity_key': identityKey,
-      if (verified != null) 'verified': verified,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -382,8 +281,6 @@ class PeersCompanion extends UpdateCompanion<PeerRow> {
     Value<String>? displayName,
     Value<DateTime>? lastSeenAt,
     Value<DateTime>? createdAt,
-    Value<Uint8List?>? identityKey,
-    Value<bool>? verified,
     Value<int>? rowid,
   }) {
     return PeersCompanion(
@@ -391,8 +288,6 @@ class PeersCompanion extends UpdateCompanion<PeerRow> {
       displayName: displayName ?? this.displayName,
       lastSeenAt: lastSeenAt ?? this.lastSeenAt,
       createdAt: createdAt ?? this.createdAt,
-      identityKey: identityKey ?? this.identityKey,
-      verified: verified ?? this.verified,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -412,12 +307,6 @@ class PeersCompanion extends UpdateCompanion<PeerRow> {
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
-    if (identityKey.present) {
-      map['identity_key'] = Variable<Uint8List>(identityKey.value);
-    }
-    if (verified.present) {
-      map['verified'] = Variable<bool>(verified.value);
-    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -431,8 +320,6 @@ class PeersCompanion extends UpdateCompanion<PeerRow> {
           ..write('displayName: $displayName, ')
           ..write('lastSeenAt: $lastSeenAt, ')
           ..write('createdAt: $createdAt, ')
-          ..write('identityKey: $identityKey, ')
-          ..write('verified: $verified, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -1332,11 +1219,397 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
   }
 }
 
+class $PeerIdentitiesTable extends PeerIdentities
+    with TableInfo<$PeerIdentitiesTable, PeerIdentityRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PeerIdentitiesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _peerIdMeta = const VerificationMeta('peerId');
+  @override
+  late final GeneratedColumn<String> peerId = GeneratedColumn<String>(
+    'peer_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _publicKeyMeta = const VerificationMeta(
+    'publicKey',
+  );
+  @override
+  late final GeneratedColumn<Uint8List> publicKey = GeneratedColumn<Uint8List>(
+    'public_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.blob,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _verifiedMeta = const VerificationMeta(
+    'verified',
+  );
+  @override
+  late final GeneratedColumn<bool> verified = GeneratedColumn<bool>(
+    'verified',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("verified" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _firstSeenAtMeta = const VerificationMeta(
+    'firstSeenAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> firstSeenAt = GeneratedColumn<DateTime>(
+    'first_seen_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _pendingKeyMeta = const VerificationMeta(
+    'pendingKey',
+  );
+  @override
+  late final GeneratedColumn<Uint8List> pendingKey = GeneratedColumn<Uint8List>(
+    'pending_key',
+    aliasedName,
+    true,
+    type: DriftSqlType.blob,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    peerId,
+    publicKey,
+    verified,
+    firstSeenAt,
+    pendingKey,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'peer_identities';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PeerIdentityRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('peer_id')) {
+      context.handle(
+        _peerIdMeta,
+        peerId.isAcceptableOrUnknown(data['peer_id']!, _peerIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_peerIdMeta);
+    }
+    if (data.containsKey('public_key')) {
+      context.handle(
+        _publicKeyMeta,
+        publicKey.isAcceptableOrUnknown(data['public_key']!, _publicKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_publicKeyMeta);
+    }
+    if (data.containsKey('verified')) {
+      context.handle(
+        _verifiedMeta,
+        verified.isAcceptableOrUnknown(data['verified']!, _verifiedMeta),
+      );
+    }
+    if (data.containsKey('first_seen_at')) {
+      context.handle(
+        _firstSeenAtMeta,
+        firstSeenAt.isAcceptableOrUnknown(
+          data['first_seen_at']!,
+          _firstSeenAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('pending_key')) {
+      context.handle(
+        _pendingKeyMeta,
+        pendingKey.isAcceptableOrUnknown(data['pending_key']!, _pendingKeyMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {peerId};
+  @override
+  PeerIdentityRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PeerIdentityRow(
+      peerId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}peer_id'],
+      )!,
+      publicKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}public_key'],
+      )!,
+      verified: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}verified'],
+      )!,
+      firstSeenAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}first_seen_at'],
+      )!,
+      pendingKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}pending_key'],
+      ),
+    );
+  }
+
+  @override
+  $PeerIdentitiesTable createAlias(String alias) {
+    return $PeerIdentitiesTable(attachedDatabase, alias);
+  }
+}
+
+class PeerIdentityRow extends DataClass implements Insertable<PeerIdentityRow> {
+  final String peerId;
+
+  /// Ed25519 public key accepted for this peer.
+  final Uint8List publicKey;
+
+  /// The user compared safety numbers and confirmed this key.
+  final bool verified;
+  final DateTime firstSeenAt;
+
+  /// A different key the peer presented later. Connections are refused until
+  /// the user accepts it.
+  final Uint8List? pendingKey;
+  const PeerIdentityRow({
+    required this.peerId,
+    required this.publicKey,
+    required this.verified,
+    required this.firstSeenAt,
+    this.pendingKey,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['peer_id'] = Variable<String>(peerId);
+    map['public_key'] = Variable<Uint8List>(publicKey);
+    map['verified'] = Variable<bool>(verified);
+    map['first_seen_at'] = Variable<DateTime>(firstSeenAt);
+    if (!nullToAbsent || pendingKey != null) {
+      map['pending_key'] = Variable<Uint8List>(pendingKey);
+    }
+    return map;
+  }
+
+  PeerIdentitiesCompanion toCompanion(bool nullToAbsent) {
+    return PeerIdentitiesCompanion(
+      peerId: Value(peerId),
+      publicKey: Value(publicKey),
+      verified: Value(verified),
+      firstSeenAt: Value(firstSeenAt),
+      pendingKey: pendingKey == null && nullToAbsent
+          ? const Value.absent()
+          : Value(pendingKey),
+    );
+  }
+
+  factory PeerIdentityRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PeerIdentityRow(
+      peerId: serializer.fromJson<String>(json['peerId']),
+      publicKey: serializer.fromJson<Uint8List>(json['publicKey']),
+      verified: serializer.fromJson<bool>(json['verified']),
+      firstSeenAt: serializer.fromJson<DateTime>(json['firstSeenAt']),
+      pendingKey: serializer.fromJson<Uint8List?>(json['pendingKey']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'peerId': serializer.toJson<String>(peerId),
+      'publicKey': serializer.toJson<Uint8List>(publicKey),
+      'verified': serializer.toJson<bool>(verified),
+      'firstSeenAt': serializer.toJson<DateTime>(firstSeenAt),
+      'pendingKey': serializer.toJson<Uint8List?>(pendingKey),
+    };
+  }
+
+  PeerIdentityRow copyWith({
+    String? peerId,
+    Uint8List? publicKey,
+    bool? verified,
+    DateTime? firstSeenAt,
+    Value<Uint8List?> pendingKey = const Value.absent(),
+  }) => PeerIdentityRow(
+    peerId: peerId ?? this.peerId,
+    publicKey: publicKey ?? this.publicKey,
+    verified: verified ?? this.verified,
+    firstSeenAt: firstSeenAt ?? this.firstSeenAt,
+    pendingKey: pendingKey.present ? pendingKey.value : this.pendingKey,
+  );
+  PeerIdentityRow copyWithCompanion(PeerIdentitiesCompanion data) {
+    return PeerIdentityRow(
+      peerId: data.peerId.present ? data.peerId.value : this.peerId,
+      publicKey: data.publicKey.present ? data.publicKey.value : this.publicKey,
+      verified: data.verified.present ? data.verified.value : this.verified,
+      firstSeenAt: data.firstSeenAt.present
+          ? data.firstSeenAt.value
+          : this.firstSeenAt,
+      pendingKey: data.pendingKey.present
+          ? data.pendingKey.value
+          : this.pendingKey,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PeerIdentityRow(')
+          ..write('peerId: $peerId, ')
+          ..write('publicKey: $publicKey, ')
+          ..write('verified: $verified, ')
+          ..write('firstSeenAt: $firstSeenAt, ')
+          ..write('pendingKey: $pendingKey')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    peerId,
+    $driftBlobEquality.hash(publicKey),
+    verified,
+    firstSeenAt,
+    $driftBlobEquality.hash(pendingKey),
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PeerIdentityRow &&
+          other.peerId == this.peerId &&
+          $driftBlobEquality.equals(other.publicKey, this.publicKey) &&
+          other.verified == this.verified &&
+          other.firstSeenAt == this.firstSeenAt &&
+          $driftBlobEquality.equals(other.pendingKey, this.pendingKey));
+}
+
+class PeerIdentitiesCompanion extends UpdateCompanion<PeerIdentityRow> {
+  final Value<String> peerId;
+  final Value<Uint8List> publicKey;
+  final Value<bool> verified;
+  final Value<DateTime> firstSeenAt;
+  final Value<Uint8List?> pendingKey;
+  final Value<int> rowid;
+  const PeerIdentitiesCompanion({
+    this.peerId = const Value.absent(),
+    this.publicKey = const Value.absent(),
+    this.verified = const Value.absent(),
+    this.firstSeenAt = const Value.absent(),
+    this.pendingKey = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PeerIdentitiesCompanion.insert({
+    required String peerId,
+    required Uint8List publicKey,
+    this.verified = const Value.absent(),
+    this.firstSeenAt = const Value.absent(),
+    this.pendingKey = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : peerId = Value(peerId),
+       publicKey = Value(publicKey);
+  static Insertable<PeerIdentityRow> custom({
+    Expression<String>? peerId,
+    Expression<Uint8List>? publicKey,
+    Expression<bool>? verified,
+    Expression<DateTime>? firstSeenAt,
+    Expression<Uint8List>? pendingKey,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (peerId != null) 'peer_id': peerId,
+      if (publicKey != null) 'public_key': publicKey,
+      if (verified != null) 'verified': verified,
+      if (firstSeenAt != null) 'first_seen_at': firstSeenAt,
+      if (pendingKey != null) 'pending_key': pendingKey,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PeerIdentitiesCompanion copyWith({
+    Value<String>? peerId,
+    Value<Uint8List>? publicKey,
+    Value<bool>? verified,
+    Value<DateTime>? firstSeenAt,
+    Value<Uint8List?>? pendingKey,
+    Value<int>? rowid,
+  }) {
+    return PeerIdentitiesCompanion(
+      peerId: peerId ?? this.peerId,
+      publicKey: publicKey ?? this.publicKey,
+      verified: verified ?? this.verified,
+      firstSeenAt: firstSeenAt ?? this.firstSeenAt,
+      pendingKey: pendingKey ?? this.pendingKey,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (peerId.present) {
+      map['peer_id'] = Variable<String>(peerId.value);
+    }
+    if (publicKey.present) {
+      map['public_key'] = Variable<Uint8List>(publicKey.value);
+    }
+    if (verified.present) {
+      map['verified'] = Variable<bool>(verified.value);
+    }
+    if (firstSeenAt.present) {
+      map['first_seen_at'] = Variable<DateTime>(firstSeenAt.value);
+    }
+    if (pendingKey.present) {
+      map['pending_key'] = Variable<Uint8List>(pendingKey.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PeerIdentitiesCompanion(')
+          ..write('peerId: $peerId, ')
+          ..write('publicKey: $publicKey, ')
+          ..write('verified: $verified, ')
+          ..write('firstSeenAt: $firstSeenAt, ')
+          ..write('pendingKey: $pendingKey, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $PeersTable peers = $PeersTable(this);
   late final $MessagesTable messages = $MessagesTable(this);
+  late final $PeerIdentitiesTable peerIdentities = $PeerIdentitiesTable(this);
   late final Index messagesByPeerTime = Index(
     'messages_by_peer_time',
     'CREATE INDEX messages_by_peer_time ON messages (peer_id, created_at)',
@@ -1348,6 +1621,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     peers,
     messages,
+    peerIdentities,
     messagesByPeerTime,
   ];
   @override
@@ -1368,8 +1642,6 @@ typedef $$PeersTableCreateCompanionBuilder =
       required String displayName,
       required DateTime lastSeenAt,
       Value<DateTime> createdAt,
-      Value<Uint8List?> identityKey,
-      Value<bool> verified,
       Value<int> rowid,
     });
 typedef $$PeersTableUpdateCompanionBuilder =
@@ -1378,8 +1650,6 @@ typedef $$PeersTableUpdateCompanionBuilder =
       Value<String> displayName,
       Value<DateTime> lastSeenAt,
       Value<DateTime> createdAt,
-      Value<Uint8List?> identityKey,
-      Value<bool> verified,
       Value<int> rowid,
     });
 
@@ -1431,16 +1701,6 @@ class $$PeersTableFilterComposer extends Composer<_$AppDatabase, $PeersTable> {
 
   ColumnFilters<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<Uint8List> get identityKey => $composableBuilder(
-    column: $table.identityKey,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<bool> get verified => $composableBuilder(
-    column: $table.verified,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -1498,16 +1758,6 @@ class $$PeersTableOrderingComposer
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
   );
-
-  ColumnOrderings<Uint8List> get identityKey => $composableBuilder(
-    column: $table.identityKey,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<bool> get verified => $composableBuilder(
-    column: $table.verified,
-    builder: (column) => ColumnOrderings(column),
-  );
 }
 
 class $$PeersTableAnnotationComposer
@@ -1534,14 +1784,6 @@ class $$PeersTableAnnotationComposer
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
-
-  GeneratedColumn<Uint8List> get identityKey => $composableBuilder(
-    column: $table.identityKey,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<bool> get verified =>
-      $composableBuilder(column: $table.verified, builder: (column) => column);
 
   Expression<T> messagesRefs<T extends Object>(
     Expression<T> Function($$MessagesTableAnnotationComposer a) f,
@@ -1601,16 +1843,12 @@ class $$PeersTableTableManager
                 Value<String> displayName = const Value.absent(),
                 Value<DateTime> lastSeenAt = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
-                Value<Uint8List?> identityKey = const Value.absent(),
-                Value<bool> verified = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PeersCompanion(
                 id: id,
                 displayName: displayName,
                 lastSeenAt: lastSeenAt,
                 createdAt: createdAt,
-                identityKey: identityKey,
-                verified: verified,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -1619,16 +1857,12 @@ class $$PeersTableTableManager
                 required String displayName,
                 required DateTime lastSeenAt,
                 Value<DateTime> createdAt = const Value.absent(),
-                Value<Uint8List?> identityKey = const Value.absent(),
-                Value<bool> verified = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PeersCompanion.insert(
                 id: id,
                 displayName: displayName,
                 lastSeenAt: lastSeenAt,
                 createdAt: createdAt,
-                identityKey: identityKey,
-                verified: verified,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -2201,6 +2435,225 @@ typedef $$MessagesTableProcessedTableManager =
       MessageRow,
       PrefetchHooks Function({bool peerId})
     >;
+typedef $$PeerIdentitiesTableCreateCompanionBuilder =
+    PeerIdentitiesCompanion Function({
+      required String peerId,
+      required Uint8List publicKey,
+      Value<bool> verified,
+      Value<DateTime> firstSeenAt,
+      Value<Uint8List?> pendingKey,
+      Value<int> rowid,
+    });
+typedef $$PeerIdentitiesTableUpdateCompanionBuilder =
+    PeerIdentitiesCompanion Function({
+      Value<String> peerId,
+      Value<Uint8List> publicKey,
+      Value<bool> verified,
+      Value<DateTime> firstSeenAt,
+      Value<Uint8List?> pendingKey,
+      Value<int> rowid,
+    });
+
+class $$PeerIdentitiesTableFilterComposer
+    extends Composer<_$AppDatabase, $PeerIdentitiesTable> {
+  $$PeerIdentitiesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get peerId => $composableBuilder(
+    column: $table.peerId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<Uint8List> get publicKey => $composableBuilder(
+    column: $table.publicKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get verified => $composableBuilder(
+    column: $table.verified,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get firstSeenAt => $composableBuilder(
+    column: $table.firstSeenAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<Uint8List> get pendingKey => $composableBuilder(
+    column: $table.pendingKey,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PeerIdentitiesTableOrderingComposer
+    extends Composer<_$AppDatabase, $PeerIdentitiesTable> {
+  $$PeerIdentitiesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get peerId => $composableBuilder(
+    column: $table.peerId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<Uint8List> get publicKey => $composableBuilder(
+    column: $table.publicKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get verified => $composableBuilder(
+    column: $table.verified,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get firstSeenAt => $composableBuilder(
+    column: $table.firstSeenAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<Uint8List> get pendingKey => $composableBuilder(
+    column: $table.pendingKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PeerIdentitiesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PeerIdentitiesTable> {
+  $$PeerIdentitiesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get peerId =>
+      $composableBuilder(column: $table.peerId, builder: (column) => column);
+
+  GeneratedColumn<Uint8List> get publicKey =>
+      $composableBuilder(column: $table.publicKey, builder: (column) => column);
+
+  GeneratedColumn<bool> get verified =>
+      $composableBuilder(column: $table.verified, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get firstSeenAt => $composableBuilder(
+    column: $table.firstSeenAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<Uint8List> get pendingKey => $composableBuilder(
+    column: $table.pendingKey,
+    builder: (column) => column,
+  );
+}
+
+class $$PeerIdentitiesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PeerIdentitiesTable,
+          PeerIdentityRow,
+          $$PeerIdentitiesTableFilterComposer,
+          $$PeerIdentitiesTableOrderingComposer,
+          $$PeerIdentitiesTableAnnotationComposer,
+          $$PeerIdentitiesTableCreateCompanionBuilder,
+          $$PeerIdentitiesTableUpdateCompanionBuilder,
+          (
+            PeerIdentityRow,
+            BaseReferences<
+              _$AppDatabase,
+              $PeerIdentitiesTable,
+              PeerIdentityRow
+            >,
+          ),
+          PeerIdentityRow,
+          PrefetchHooks Function()
+        > {
+  $$PeerIdentitiesTableTableManager(
+    _$AppDatabase db,
+    $PeerIdentitiesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PeerIdentitiesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PeerIdentitiesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PeerIdentitiesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> peerId = const Value.absent(),
+                Value<Uint8List> publicKey = const Value.absent(),
+                Value<bool> verified = const Value.absent(),
+                Value<DateTime> firstSeenAt = const Value.absent(),
+                Value<Uint8List?> pendingKey = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PeerIdentitiesCompanion(
+                peerId: peerId,
+                publicKey: publicKey,
+                verified: verified,
+                firstSeenAt: firstSeenAt,
+                pendingKey: pendingKey,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String peerId,
+                required Uint8List publicKey,
+                Value<bool> verified = const Value.absent(),
+                Value<DateTime> firstSeenAt = const Value.absent(),
+                Value<Uint8List?> pendingKey = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PeerIdentitiesCompanion.insert(
+                peerId: peerId,
+                publicKey: publicKey,
+                verified: verified,
+                firstSeenAt: firstSeenAt,
+                pendingKey: pendingKey,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PeerIdentitiesTable, PeerIdentityRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $PeerIdentitiesTable,
+                    PeerIdentityRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PeerIdentitiesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PeerIdentitiesTable,
+      PeerIdentityRow,
+      $$PeerIdentitiesTableFilterComposer,
+      $$PeerIdentitiesTableOrderingComposer,
+      $$PeerIdentitiesTableAnnotationComposer,
+      $$PeerIdentitiesTableCreateCompanionBuilder,
+      $$PeerIdentitiesTableUpdateCompanionBuilder,
+      (
+        PeerIdentityRow,
+        BaseReferences<_$AppDatabase, $PeerIdentitiesTable, PeerIdentityRow>,
+      ),
+      PeerIdentityRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -2209,4 +2662,6 @@ class $AppDatabaseManager {
       $$PeersTableTableManager(_db, _db.peers);
   $$MessagesTableTableManager get messages =>
       $$MessagesTableTableManager(_db, _db.messages);
+  $$PeerIdentitiesTableTableManager get peerIdentities =>
+      $$PeerIdentitiesTableTableManager(_db, _db.peerIdentities);
 }

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-/// Framing for the AirChat TCP stream (protocol v1).
+/// Framing for the AirChat TCP stream (protocols v1 and v2).
 ///
 /// Each frame is `[type: u8][length: u32 big-endian][payload: length bytes]`.
 /// See `docs/transport/protocol.md` for the frame types and payloads.
@@ -12,6 +12,10 @@ abstract final class FrameType {
   static const int fileData = 0x04;
   static const int fileEnd = 0x05;
   static const int keyHandshake = 0x06;
+
+  /// Protocol v2 keepalive. Only sent to peers that announced v2.
+  static const int ping = 0x07;
+  static const int pong = 0x08;
 }
 
 const int frameHeaderLength = 5;

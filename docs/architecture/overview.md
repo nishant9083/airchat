@@ -53,19 +53,26 @@ the Riverpod `ProviderContainer`, then runs `AirChatRoot` inside an
    for audio/video playback on all platforms.
 3. **Settings:** `Hive.initFlutter()` (on Windows, `%LOCALAPPDATA%\AirChat`,
    where v1.0 stored data), adapters registered, `settings` box opened. A
-   random `userId` is created on first launch.
+   random `userId` is created on first launch, and so is the device's
+   identity key (`identitySeed`, see
+   [encryption](../security/encryption.md#identity-keys)).
 4. **Database:** `AppDatabase.open()`. On first start of 1.2 the v1 chat
    history is imported from Hive (see
-   [storage](../data/storage.md#importing-v1-history)). Transfers left
-   in progress by the previous run are marked failed.
-5. **Notifications:** `NotificationUtil.initialize()`. On Android 13+ this
+   [storage](../data/storage.md#importing-v1-history)). Then
+   `recoverAfterRestart()` marks transfers left in progress as failed and
+   puts unsent texts back in the outbox.
+5. **Security:** `ConnectionService.configureSecurity` gives the transport
+   the identity key and a `DbPeerTrust` backed by the database, so it speaks
+   protocol v2.
+6. **Notifications:** `NotificationUtil.initialize()`. On Android 13+ this
    asks for notification permission.
-6. **Call overlay:** `DraggableOverlayService.initialize(navigatorKey)`.
-7. **Chat service:** `ChatService` is created with the repositories, the
+7. **Call overlay:** `DraggableOverlayService.initialize(navigatorKey)`.
+8. **Chat service:** `ChatService` is created with the repositories, the
    network transport and hooks that read UI state, then started. From here on
-   it stores every incoming message, file and transfer update.
-8. The `ProviderContainer` is created with the database and chat service as
-   overrides.
+   it stores every incoming message, file, transfer update and receipt, and
+   asks the transport to reconnect to peers with queued messages.
+9. The `ProviderContainer` is created with the database, chat service and
+   identity key as overrides.
 
 `AirChatRoot` (`lib/app/app.dart`) wraps the app in `CallEventListener` and
 builds `MaterialApp`. The first screen, `HomeScreen`, asks for a display name

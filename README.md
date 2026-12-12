@@ -14,7 +14,10 @@ encrypted.
 
 - **Automatic discovery** of AirChat devices on the local network
 - **Encrypted chat**: X25519 key exchange and AES-256-GCM, with separate
-  keys per connection
+  keys per connection, signed with each device's identity key; compare a
+  security code to verify a contact
+- **Reliable delivery**: messages sent while the other device is away are
+  queued and go out when it is back, with delivered and read ticks
 - **Media and files**: photos, videos, voice notes and any file, with
   transfer progress
 - **Voice calls** over the local network (prototype; see the

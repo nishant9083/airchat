@@ -5,18 +5,74 @@ server is involved, and the keys never leave the devices.
 
 ## Summary
 
-| Property | v1.1 |
-|---|---|
-| Key exchange | X25519 (ephemeral, new key pair per connection) |
-| Key derivation | HKDF-SHA256, salt `[0x01]`, 32-byte output |
-| Cipher | AES-256-GCM, random 96-bit nonce per message |
-| Integrity | GCM tag; tampered data is rejected |
-| Scope | One key per **connection** (and therefore per peer) |
-| Peer authentication | **None** (see [threat model](threat-model.md)) |
-| Covers | chat messages, call signalling, file contents |
-| Does not cover | discovery packets, file headers (name, size), call audio |
+| Property | Protocol v2 (1.2 ↔ 1.2) | Protocol v1 (with 1.0/1.1) |
+|---|---|---|
+| Key exchange | X25519, new key pair per connection | same |
+| Key derivation | HKDF-SHA256, salt `"airchat-v2"` + both ephemeral keys | HKDF-SHA256, salt `[0x01]` |
+| Cipher | AES-256-GCM, random 96-bit nonce per message | same |
+| Integrity | GCM tag; tampered data is rejected | same |
+| Scope | One key per **connection** (and therefore per peer) | same |
+| Peer authentication | Ed25519 identity key signs the handshake; trust on first use; optional safety-number check | **None** |
+| Covers | chat messages, receipts, call signalling, file contents | same, no receipts |
+| Does not cover | discovery packets, file headers (name, size), call audio | same |
 
-The wire format is in [protocol.md](../transport/protocol.md#21-handshake).
+The wire format is in [protocol.md](../transport/protocol.md#21-handshake)
+(v1) and [protocol.md section 4](../transport/protocol.md#4-protocol-v2) (v2).
+
+## Identity keys
+
+`lib/core/crypto/device_identity.dart`
+
+Each install has one long-term **Ed25519** key pair, its identity. It is
+created on first launch of 1.2 and never changes unless the app's data is
+wiped.
+
+- The 32-byte private seed is stored in the Hive settings box under
+  `identitySeed` (see [storage](../data/storage.md)). Moving it to the
+  platform keystore is planned; until then anyone who can read the app's
+  files can copy the identity.
+- In a v2 handshake each side signs its ephemeral X25519 key together with
+  its `userId` and the other side's `connectionId`. The peer checks the
+  signature against the identity key in `CONN_INIT`, so a man-in-the-middle
+  can't swap in their own ephemeral key without also presenting a different
+  identity key.
+
+```dart
+final identity = await DeviceIdentity.generate();      // or fromSeed(seed)
+final sig = await identity.sign(bytes);
+await DeviceIdentity.verify(bytes, signature: sig, publicKey: key);
+```
+
+## Trust on first use
+
+The transport asks a `PeerTrust` (`lib/transport/peer_trust.dart`) whether to
+accept a peer. The app uses `DbPeerTrust` (`lib/data/db_peer_trust.dart`),
+which keeps keys in the `peer_identities` table:
+
+| Situation | Result |
+|---|---|
+| First v2 connection from a `userId` | Key remembered, connection accepted |
+| Same key as remembered | Accepted |
+| **Different key** | Refused. The new key is kept as *pending* and a notice appears in the chat. Messages are blocked until the user accepts the new key in **Security code** |
+| v1 connection from a `userId` whose key is known | Refused (downgrade), with a notice |
+| v1 connection from an unknown `userId` | Accepted, unauthenticated (an older AirChat) |
+
+A key can change legitimately when the other person reinstalls the app.
+Accepting the new key marks the contact as not verified.
+
+## Safety numbers
+
+Trust on first use only proves that it is the *same* device as last time.
+To rule out an attacker on the very first connection, both users compare a
+**security code** (chat menu → *Security code*):
+
+- `safetyNumber(keyA, keyB)` hashes the two identity keys (sorted) with
+  SHA-256 and shows the first 30 bytes as 60 digits in 12 groups.
+- Both devices show the same code. If it matches (read aloud, or side by
+  side), the user taps **Mark as verified**.
+- The dialog can also accept a pending key or forget the stored key.
+
+QR-code verification is planned with the M3 UI work.
 
 ## `PeerCryptoSession`
 
@@ -52,14 +108,11 @@ Each `encrypt` call makes a random 12-byte nonce. With random nonces,
 AES-GCM stays safe for well over 2³² messages under one key, far more than
 a chat session sends, and keys change on every new connection anyway.
 
-## Planned (M2)
+## Planned
 
-- **Identity keys:** a long-term Ed25519 key per install, kept in secure
-  storage, signing the ephemeral handshake keys.
-- **Verification:** trust on first use, a safety number or QR code to
-  verify a contact, and a warning when a known contact's key changes.
-- **Noise-style handshake** (XX pattern) with forward secrecy and protection
-  against replay.
+- Identity seed in the platform keystore (`flutter_secure_storage`).
+- QR-code verification.
 - **Chunked file encryption**, so large files stream without being held in
   memory and can resume.
 - Encrypted file headers.
+- Message counters against replay within a connection.

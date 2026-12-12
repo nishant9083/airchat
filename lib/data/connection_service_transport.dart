@@ -28,4 +28,26 @@ class ConnectionServiceTransport implements ChatTransport {
     String filePath,
     String fileName,
   ) => ConnectionService.sendFile(id, peerId, filePath, fileName);
+
+  @override
+  Stream<Map<String, dynamic>> get receipts =>
+      ConnectionService.receiptEventsStream;
+
+  @override
+  Stream<String> get peerConnected => ConnectionService.peerConnectedStream;
+
+  @override
+  bool isConnected(String peerId) => ConnectionService.isConnected(peerId);
+
+  @override
+  bool supportsReceipts(String peerId) =>
+      (ConnectionService.protocolOf(peerId) ?? 0) >= 2;
+
+  @override
+  Future<void> sendReceipt(String peerId, String status, List<String> ids) =>
+      ConnectionService.sendReceipt(peerId, status, ids);
+
+  @override
+  void setWanted(String peerId, {required bool wanted}) =>
+      ConnectionService.setWanted(peerId, wanted: wanted);
 }

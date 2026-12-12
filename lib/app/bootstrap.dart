@@ -1,20 +1,25 @@
+import 'dart:convert';
 import 'dart:developer';
 import 'dart:io';
 
 import 'package:airchat/app/navigation.dart';
 import 'package:airchat/app/providers/connection_state_provider.dart';
+import 'package:airchat/core/crypto/device_identity.dart';
 import 'package:airchat/core/notifications/notification_util.dart';
 import 'package:airchat/core/storage/hive_boxes.dart';
 import 'package:airchat/core/storage/storage_paths.dart';
 import 'package:airchat/data/chat_service.dart';
 import 'package:airchat/data/connection_service_transport.dart';
 import 'package:airchat/data/db/app_database.dart';
+import 'package:airchat/data/db_peer_trust.dart';
 import 'package:airchat/data/legacy/hive_importer.dart';
 import 'package:airchat/data/providers.dart';
+import 'package:airchat/data/repositories/identity_repository.dart';
 import 'package:airchat/data/repositories/message_repository.dart';
 import 'package:airchat/data/repositories/peer_repository.dart';
 import 'package:airchat/features/calls/call_overlay_service.dart';
 import 'package:airchat/hive_registrar.g.dart';
+import 'package:airchat/transport/connection_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:just_audio_media_kit/just_audio_media_kit.dart';
@@ -36,9 +41,18 @@ Future<ProviderContainer> bootstrap() async {
   JustAudioMediaKit.ensureInitialized();
 
   await _initSettings();
+  final identity = await _loadIdentity();
   final db = AppDatabase.open();
   await _importLegacyHistory(db);
-  await MessageRepository(db).failInterruptedTransfers();
+  await MessageRepository(db).recoverAfterRestart();
+  ConnectionService.configureSecurity(
+    identity: identity,
+    trust: DbPeerTrust(
+      identities: IdentityRepository(db),
+      peers: PeerRepository(db),
+      messages: MessageRepository(db),
+    ),
+  );
 
   await NotificationUtil.initialize();
   DraggableOverlayService.initialize(navigatorKey);
@@ -71,6 +85,7 @@ Future<ProviderContainer> bootstrap() async {
     overrides: [
       appDatabaseProvider.overrideWithValue(db),
       chatServiceProvider.overrideWithValue(chat),
+      deviceIdentityProvider.overrideWithValue(identity),
     ],
   );
   chat.start();
@@ -97,6 +112,29 @@ Future<void> _initSettings() async {
   if (settings.get(SettingsKeys.userId) == null) {
     await settings.put(SettingsKeys.userId, const Uuid().v4());
   }
+}
+
+/// Loads this install's identity key, creating it on first start.
+///
+/// The seed is kept in the settings box, inside the app's private folder.
+/// Moving it to the platform keystore is planned (see
+/// docs/security/threat-model.md).
+Future<DeviceIdentity> _loadIdentity() async {
+  final settings = HiveBoxes.settingsBox;
+  final stored = settings.get(SettingsKeys.identitySeed) as String?;
+  if (stored != null) {
+    try {
+      return await DeviceIdentity.fromSeed(base64Decode(stored));
+    } on FormatException catch (e) {
+      log('Stored identity key is invalid, creating a new one: $e');
+    }
+  }
+  final identity = await DeviceIdentity.generate();
+  await settings.put(
+    SettingsKeys.identitySeed,
+    base64Encode(await identity.seed),
+  );
+  return identity;
 }
 
 /// Copies v1 chat history from Hive into the database, once. The Hive files

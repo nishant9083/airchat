@@ -4,7 +4,24 @@ All notable changes to AirChat. Versions follow `pubspec.yaml`.
 
 ## Unreleased: core rewrite (M2, in progress)
 
-Still compatible with 1.0 and 1.1 devices on the network.
+Still compatible with 1.0 and 1.1 devices on the network. Two 1.2 devices
+use the new protocol v2.
+
+### Added
+- **Messages sent while offline wait and go out automatically.** You can
+  write and send at any time; messages are queued and sent in order as soon
+  as the other device is back. The app reconnects to it by itself.
+- **Delivered and read ticks** (✓ sent, ✓✓ delivered, blue ✓✓ read) between
+  1.2 devices.
+- **Failed attachments can be retried** with a tap.
+- **Identity keys.** Each device now has a long-term key that signs every
+  connection. A contact whose key changes is blocked until you accept the
+  new key, and you are told about it in the chat.
+- **Security code.** Compare a 60-digit code with a contact (chat menu →
+  Security code) to make sure nobody is intercepting your chats, then mark
+  them verified.
+- Connections to a device that disappeared without closing (Wi-Fi off,
+  sleep) are detected within 45 seconds.
 
 ### Changed
 - **Chat history moved to an SQLite database (Drift).** Messages are stored
@@ -21,7 +38,11 @@ Still compatible with 1.0 and 1.1 devices on the network.
 
 ### Fixed
 - **A peer could post messages under another device's id.** The sender id
-  is now taken from the connection instead of the message.
+  is now taken from the connection instead of the message, and a connection
+  can't switch to another id after the handshake.
+- **Connections between 1.2 devices are authenticated**, so another device
+  on the network can no longer silently intercept them after the first
+  connection (protocol v1 had no peer authentication).
 - A file's final status could be lost if it arrived before the message was
   saved; incoming events are now stored strictly in order.
 - Transfers interrupted by closing the app are shown as failed instead of

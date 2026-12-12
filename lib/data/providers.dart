@@ -1,5 +1,7 @@
+import 'package:airchat/core/crypto/device_identity.dart';
 import 'package:airchat/data/chat_service.dart';
 import 'package:airchat/data/db/app_database.dart';
+import 'package:airchat/data/repositories/identity_repository.dart';
 import 'package:airchat/data/repositories/message_repository.dart';
 import 'package:airchat/data/repositories/peer_repository.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +10,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// in tests with an in-memory one.
 final appDatabaseProvider = Provider<AppDatabase>(
   (ref) => throw UnimplementedError('appDatabaseProvider is not overridden'),
+);
+
+/// This install's identity key. Overridden at startup.
+final deviceIdentityProvider = Provider<DeviceIdentity>(
+  (ref) => throw UnimplementedError('deviceIdentityProvider is not overridden'),
+);
+
+final identityRepositoryProvider = Provider<IdentityRepository>(
+  (ref) => IdentityRepository(ref.watch(appDatabaseProvider)),
+);
+
+/// The key a peer uses and whether it was verified; null if never connected
+/// over protocol v2.
+final peerIdentityProvider = StreamProvider.family<PeerIdentityRow?, String>(
+  (ref, peerId) => ref.watch(identityRepositoryProvider).watch(peerId),
 );
 
 final peerRepositoryProvider = Provider<PeerRepository>(

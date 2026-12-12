@@ -20,17 +20,20 @@ typedef EncryptedPayload = ({String nonce, List<int> cipherText, String mac});
 /// 3. Call [establish] with the peer's public key. HKDF-SHA256 derives a
 ///    256-bit AES-GCM key from the shared secret.
 ///
-/// Limitation: the keys are not authenticated, so an active attacker on the
-/// LAN could intercept the exchange (man-in-the-middle). Identity keys and
-/// verification arrive in M2. See `docs/security/threat-model.md`.
+/// The ephemeral keys are not authenticated here. Protocol v2 signs them with
+/// each device's `DeviceIdentity` (see `LanConnectionService`); protocol v1
+/// peers remain unauthenticated. See `docs/security/threat-model.md`.
 class PeerCryptoSession {
   PeerCryptoSession._(this._keyPair);
 
   static final X25519 _x25519 = X25519();
   static final AesGcm _aes = AesGcm.with256bits();
 
-  /// HKDF parameters. Changing them breaks compatibility with older peers.
-  static const List<int> _hkdfNonce = [1];
+  /// HKDF salt for protocol v1. Changing it breaks compatibility with 1.x.
+  static const List<int> _hkdfNonceV1 = [1];
+
+  /// Prefix of the v2 HKDF salt; the two ephemeral keys follow, sorted.
+  static const String _v2Label = 'airchat-v2';
 
   final SimpleKeyPair _keyPair;
   SecretKey? _key;
@@ -42,13 +45,18 @@ class PeerCryptoSession {
   /// Whether [establish] has completed and messages can be encrypted.
   bool get isEstablished => _key != null;
 
-  Future<String> get publicKeyBase64 async =>
-      base64Encode((await _keyPair.extractPublicKey()).bytes);
+  Future<List<int>> get publicKey async =>
+      (await _keyPair.extractPublicKey()).bytes;
+
+  Future<String> get publicKeyBase64 async => base64Encode(await publicKey);
 
   /// Derives the shared AES key from the peer's base64 X25519 public key.
   ///
+  /// With [protocol] 2 the HKDF salt also covers both ephemeral keys, so the
+  /// key is bound to this exact exchange. Protocol 1 keeps the 1.x salt.
+  ///
   /// Throws [FormatException] for a malformed key.
-  Future<void> establish(String peerPublicKeyBase64) async {
+  Future<void> establish(String peerPublicKeyBase64, {int protocol = 1}) async {
     final bytes = base64Decode(peerPublicKeyBase64);
     if (bytes.length != 32) {
       throw const FormatException('X25519 public key must be 32 bytes');
@@ -59,8 +67,22 @@ class PeerCryptoSession {
     );
     _key = await Hkdf(hmac: Hmac.sha256(), outputLength: 32).deriveKey(
       secretKey: SecretKey(await shared.extractBytes()),
-      nonce: _hkdfNonce,
+      nonce: protocol >= 2 ? await _v2Salt(bytes) : _hkdfNonceV1,
     );
+  }
+
+  Future<List<int>> _v2Salt(List<int> peerKey) async {
+    final own = await publicKey;
+    final first = _lessThan(own, peerKey) ? own : peerKey;
+    final second = identical(first, own) ? peerKey : own;
+    return [...utf8.encode(_v2Label), ...first, ...second];
+  }
+
+  static bool _lessThan(List<int> a, List<int> b) {
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return a[i] < b[i];
+    }
+    return false;
   }
 
   SecretKey get _requireKey =>

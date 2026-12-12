@@ -17,6 +17,12 @@ class FakeTransport implements ChatTransport {
   final progress = StreamController<Map<String, dynamic>>.broadcast();
   final sentTexts = <(String, String, String)>[];
   final sentFiles = <(String, String, String)>[];
+  final receiptEvents = StreamController<Map<String, dynamic>>.broadcast();
+  final connected = StreamController<String>.broadcast();
+  final sentReceipts = <(String, String, List<String>)>[];
+  final online = <String>{'bob'};
+  final wanted = <String>{};
+  bool v2 = true;
   bool fail = false;
 
   @override
@@ -25,6 +31,27 @@ class FakeTransport implements ChatTransport {
   Stream<Map<String, dynamic>> get fileEvents => files.stream;
   @override
   Stream<Map<String, dynamic>> get transferProgress => progress.stream;
+
+  @override
+  Stream<Map<String, dynamic>> get receipts => receiptEvents.stream;
+  @override
+  Stream<String> get peerConnected => connected.stream;
+  @override
+  bool isConnected(String peerId) => online.contains(peerId);
+  @override
+  bool supportsReceipts(String peerId) => v2 && online.contains(peerId);
+  @override
+  Future<void> sendReceipt(
+    String peerId,
+    String status,
+    List<String> ids,
+  ) async {
+    sentReceipts.add((peerId, status, ids));
+  }
+
+  @override
+  void setWanted(String peerId, {required bool wanted}) =>
+      wanted ? this.wanted.add(peerId) : this.wanted.remove(peerId);
 
   @override
   Future<void> sendText(String id, String peerId, String text) async {
@@ -47,6 +74,8 @@ class FakeTransport implements ChatTransport {
     await messages.close();
     await files.close();
     await progress.close();
+    await receiptEvents.close();
+    await connected.close();
   }
 }
 
@@ -180,11 +209,122 @@ void main() {
     expect(row.delivery, DeliveryStatus.sent);
   });
 
-  test('sendText failure keeps the message marked failed', () async {
+  test('sendText failure keeps the message queued for later', () async {
     transport.fail = true;
-    await expectLater(service.sendText('bob', 'hi'), throwsA(anything));
+    await service.sendText('bob', 'hi');
     final rows = await repo.watchConversation('bob').first;
-    expect(rows.single.delivery, DeliveryStatus.failed);
+    expect(rows.single.delivery, DeliveryStatus.queued);
+    expect(transport.wanted, {'bob'});
+  });
+
+  test('offline messages wait, then go out in order on connect', () async {
+    transport.online.clear();
+    await service.sendText('carol', 'one');
+    await service.sendText('carol', 'two');
+    expect(transport.sentTexts, isEmpty);
+    expect(transport.wanted, {'carol'});
+    final queued = await repo.watchConversation('carol').first;
+    expect(queued.map((m) => m.delivery).toSet(), {DeliveryStatus.queued});
+
+    transport.online.add('carol');
+    transport.connected.add('carol');
+    await Future<void>.delayed(Duration.zero);
+    await service.flush('carol');
+
+    expect(transport.sentTexts.map((s) => s.$3), ['one', 'two']);
+    expect(transport.wanted, isEmpty);
+    final sent = await repo.watchConversation('carol').first;
+    expect(sent.map((m) => m.delivery).toSet(), {DeliveryStatus.sent});
+  });
+
+  test('on reconnect, unacknowledged texts to a v2 peer are resent', () async {
+    await service.sendText('bob', 'hi');
+    expect(transport.sentTexts, hasLength(1));
+
+    transport.connected.add('bob');
+    await Future<void>.delayed(Duration.zero);
+    await service.flush('bob');
+    expect(transport.sentTexts, hasLength(2));
+    expect(transport.sentTexts[0].$1, transport.sentTexts[1].$1);
+
+    // A v1 peer can't drop duplicates, so nothing is resent.
+    transport.v2 = false;
+    transport.connected.add('bob');
+    await Future<void>.delayed(Duration.zero);
+    await service.flush('bob');
+    expect(transport.sentTexts, hasLength(2));
+  });
+
+  test('receipts move delivery forward only', () async {
+    await service.sendText('bob', 'hi');
+    final id = transport.sentTexts.single.$1;
+
+    transport.receiptEvents.add({
+      'from': 'bob',
+      'status': 'read',
+      'ids': [id],
+    });
+    transport.receiptEvents.add({
+      'from': 'bob',
+      'status': 'delivered',
+      'ids': [id],
+    });
+    // A receipt from someone else changes nothing.
+    transport.receiptEvents.add({
+      'from': 'mallory',
+      'status': 'delivered',
+      'ids': [id],
+    });
+    await Future<void>.delayed(Duration.zero);
+    await service.idle;
+    expect((await repo.find('bob', id))!.delivery, DeliveryStatus.read);
+  });
+
+  test(
+    'incoming text is acknowledged once and duplicates are dropped',
+    () async {
+      for (var i = 0; i < 2; i++) {
+        transport.messages.add({
+          'from': 'bob',
+          'message': 'a',
+          'timestamp': 'm',
+        });
+      }
+      await Future<void>.delayed(Duration.zero);
+      await service.idle;
+
+      expect(await repo.watchConversation('bob').first, hasLength(1));
+      String show((String, String, List<String>) r) =>
+          '${r.$1} ${r.$2} ${r.$3.join(',')}';
+      expect(transport.sentReceipts.map(show), [
+        'bob delivered m',
+        'bob delivered m',
+      ]);
+
+      await service.markRead('bob');
+      expect(show(transport.sentReceipts.last), 'bob read m');
+    },
+  );
+
+  test('retry puts a failed attachment back in the outbox', () async {
+    final src = File(p.join(tmp.path, 'a.txt'))..writeAsStringSync('x');
+    transport.fail = true;
+    await service.sendAttachment(
+      'bob',
+      sourcePath: src.path,
+      name: 'a.txt',
+      kind: MessageKind.file,
+    );
+    final failed = (await repo.watchConversation('bob').first).single;
+    expect(failed.delivery, DeliveryStatus.failed);
+    expect(failed.transferState, TransferState.failed);
+
+    transport.fail = false;
+    await service.retry('bob', failed.id);
+    expect(transport.sentFiles.single.$1, failed.id);
+    final row = (await repo.find('bob', failed.id))!;
+    expect(row.delivery, DeliveryStatus.sent);
+    expect(row.transferState, TransferState.inProgress);
   });
 
   test('sendAttachment copies the file and records the transfer', () async {

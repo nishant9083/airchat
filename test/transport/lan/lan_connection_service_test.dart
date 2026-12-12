@@ -1,9 +1,7 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:airchat/core/crypto/peer_crypto_session.dart';
 import 'package:airchat/transport/lan/frame_codec.dart';
 import 'package:airchat/transport/lan/lan_connection_service.dart';
 import 'package:airchat/transport/lan/lan_peer.dart';
@@ -11,111 +9,7 @@ import 'package:airchat/transport/transfer_progress.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
-/// A remote device speaking AirChat protocol v1 over a real TCP socket.
-class FakePeer {
-  FakePeer._(this.userId, this.socket, this.frames);
-
-  final String userId;
-  final Socket socket;
-  final StreamIterator<Frame> frames;
-  late final PeerCryptoSession crypto;
-
-  /// Connects to [port] and completes the handshake.
-  static Future<FakePeer> connect(int port, String userId) async {
-    final socket = await Socket.connect(InternetAddress.loopbackIPv4, port);
-    final peer = FakePeer._(
-      userId,
-      socket,
-      StreamIterator(const FrameDecoder().bind(socket)),
-    );
-    peer.crypto = await PeerCryptoSession.create();
-    peer.send(FrameType.connInit, utf8.encode(jsonEncode({'userId': userId})));
-
-    expect((await peer.next()).type, FrameType.connInit);
-    final key = await peer.next();
-    expect(key.type, FrameType.keyHandshake);
-    await peer.crypto.establish(utf8.decode(key.payload));
-    peer.send(
-      FrameType.keyHandshake,
-      utf8.encode(await peer.crypto.publicKeyBase64),
-    );
-    return peer;
-  }
-
-  void send(int type, List<int> payload) =>
-      socket.add(encodeFrame(type, payload));
-
-  Future<Frame> next() async {
-    final hasNext = await frames.moveNext().timeout(const Duration(seconds: 5));
-    if (!hasNext) throw StateError('connection closed');
-    return frames.current;
-  }
-
-  Future<Uint8List> chatFrame(Map<String, dynamic> message) async {
-    final enc = await crypto.encrypt(utf8.encode(jsonEncode(message)));
-    return encodeFrame(
-      FrameType.chatMessage,
-      utf8.encode(
-        jsonEncode({
-          'nonce': enc.nonce,
-          'cipherText': enc.cipherText,
-          'mac': enc.mac,
-        }),
-      ),
-    );
-  }
-
-  /// Encodes a whole file transfer (header, chunks, end) as raw bytes.
-  Future<Uint8List> fileFrames(
-    String fileName,
-    List<int> content, {
-    String id = '2026-01-01T00:00:00.000',
-  }) async {
-    final enc = await crypto.encrypt(content);
-    final out = BytesBuilder()
-      ..add(
-        encodeFrame(
-          FrameType.fileHeader,
-          utf8.encode(
-            jsonEncode({
-              'type': 'file',
-              'from': userId,
-              'name': 'Fake',
-              'fileName': fileName,
-              'fileSize': enc.cipherText.length,
-              'nonce': enc.nonce,
-              'mac': enc.mac,
-              'fileType': 'file',
-              'timestamp': id,
-            }),
-          ),
-        ),
-      );
-    for (var i = 0; i < enc.cipherText.length; i += 1000) {
-      final end = (i + 1000).clamp(0, enc.cipherText.length);
-      out.add(encodeFrame(FrameType.fileData, enc.cipherText.sublist(i, end)));
-    }
-    out.add(encodeFrame(FrameType.fileEnd, const []));
-    return out.takeBytes();
-  }
-
-  Future<void> close() => socket.close();
-}
-
-Future<int> freePort() async {
-  final s = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-  final port = s.port;
-  await s.close();
-  return port;
-}
-
-Future<void> waitForConnected(LanConnectionService service, String id) async {
-  final deadline = DateTime.now().add(const Duration(seconds: 5));
-  while (!service.connectedPeerIds.value.contains(id)) {
-    if (DateTime.now().isAfter(deadline)) fail('$id never connected');
-    await Future<void>.delayed(const Duration(milliseconds: 10));
-  }
-}
+import 'fake_peer.dart';
 
 void main() {
   final service = LanConnectionService();

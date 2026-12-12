@@ -26,7 +26,9 @@ transport/ ─events──┘ (through ConnectionServiceTransport)
 | `data/db/tables.dart` | Table definitions and the stored enums |
 | `data/db/app_database.dart` | `AppDatabase`: opening, schema version, migrations |
 | `data/repositories/peer_repository.dart` | Peers: create on first contact, keep name and last-seen current, delete |
-| `data/repositories/message_repository.dart` | Messages: insert, delivery and transfer updates, read state, delete, and the queries behind the chat list, conversations, shared media and call log |
+| `data/repositories/message_repository.dart` | Messages: insert, delivery and transfer updates, receipts, the outbox, read state, delete, and the queries behind the chat list, conversations, shared media and call log |
+| `data/repositories/identity_repository.dart` | Peers' identity keys: remember, pending key after a change, verified flag, forget |
+| `data/db_peer_trust.dart` | `DbPeerTrust`: trust on first use for the transport, backed by `peer_identities` (see [encryption](../security/encryption.md#trust-on-first-use)) |
 | `data/chat_service.dart` | **The only writer of chat history.** Stores incoming messages and files, sends text and attachments, saves transfer progress, logs calls, marks chats read, deletes |
 | `data/connection_service_transport.dart` | Connects `ChatService` to the network (`ConnectionService`) |
 | `data/providers.dart` | Riverpod providers the UI watches |
@@ -46,8 +48,18 @@ anything changes.
 | `display_name` | text | updated whenever the peer sends a name |
 | `last_seen_at` | datetime | last message, file or call |
 | `created_at` | datetime | default now |
-| `identity_key` | blob, nullable | long-term key, once transport v2 provides one |
-| `verified` | bool | default false; set by QR / safety-number verification (planned) |
+
+### `peer_identities`
+
+One row per peer that has connected with protocol v2.
+
+| Column | Type | Notes |
+|---|---|---|
+| `peer_id` | text, primary key | the peer's `userId` (no foreign key: a key is remembered even before the peer has a `peers` row, and survives deleting the chat) |
+| `public_key` | blob | the trusted Ed25519 identity key |
+| `verified` | bool | default false; set when the user confirms the security code |
+| `first_seen_at` | datetime | default now |
+| `pending_key` | blob, nullable | a different key the peer presented; refused until the user accepts it |
 
 ### `messages`
 
@@ -56,10 +68,10 @@ anything changes.
 | `peer_id` | text → `peers.id` | **on delete cascade**: deleting a peer deletes their messages |
 | `id` | text | message id; primary key is `(peer_id, id)` |
 | `outgoing` | bool | sent by this device |
-| `kind` | text enum `MessageKind` | `text`, `image`, `video`, `audio`, `file`, `call` |
+| `kind` | text enum `MessageKind` | `text`, `image`, `video`, `audio`, `file`, `call`, `system` (a notice from the app, e.g. "security key changed"; never sent) |
 | `body` | text | message text; `Incoming` / `Outgoing` for calls |
 | `created_at` | datetime | |
-| `delivery` | text enum `DeliveryStatus` | `sending`, `sent`, `delivered`, `read`, `failed`, `received` |
+| `delivery` | text enum `DeliveryStatus` | outgoing: `queued`, `sending`, `sent`, `delivered`, `read`, `failed`; incoming: `received` |
 | `is_read` | bool | for incoming messages: seen by the user |
 | `file_name`, `file_path`, `mime_type` | text, nullable | attachments; `file_path` is absolute on this device |
 | `file_size` | int, nullable | bytes |
@@ -77,11 +89,21 @@ were timestamps, so two peers can produce the same id. New ids are
 Messages are ordered by `created_at`, then by insertion order (`rowid`),
 because Drift stores datetimes with one-second precision.
 
-### Delivery today
+### Delivery
 
-Protocol v1 has no acknowledgements, so an outgoing message goes
-`sending → sent` (or `failed`) and stops there. `delivered` and `read` are
-reserved for transport v2 receipts.
+```
+queued ──▶ sending ──▶ sent ──▶ delivered ──▶ read
+   ▲          │
+   └──────────┘ (send failed: text goes back to the queue)
+                └──▶ failed (attachment; the user can retry)
+```
+
+- Every outgoing message starts as `queued` (the **outbox**), whether or not
+  the peer is online.
+- `delivered` and `read` come from receipts, which only protocol v2 peers
+  send. With a 1.0/1.1 peer a message stops at `sent`.
+- Receipts only move the status forward, so a receipt that arrives before
+  the send call returns isn't overwritten.
 
 ## Reading: providers
 
@@ -108,9 +130,26 @@ messages appear without scrolling code.
 - **Transfer progress** is saved at most every 500 ms per transfer; final
   states are always saved. Updates only touch messages still `inProgress`,
   so a late progress event can't revive a finished transfer.
-- **At startup**, transfers left `inProgress` by a previous run are marked
-  `failed` (they can't resume yet; resumable transfers come with transport
-  v2).
+- **Outbox.** `sendText` and `sendAttachment` store the message as
+  `queued` and then *flush* the peer's outbox: if the peer is connected,
+  queued messages are sent oldest first, one flush per peer at a time.
+  While anything is queued, the service marks the peer *wanted*, and the
+  transport connects to it as soon as it is discovered. Each new connection
+  flushes again.
+- **Resending.** When a v2 peer reconnects, text messages still at `sent`
+  (no receipt yet) go back to the queue and are sent again. The receiver
+  drops duplicates by message id but acknowledges them. v1 peers can't drop
+  duplicates, so nothing is resent to them.
+- **Failures.** A text that fails to send goes back to `queued` and the
+  flush stops until the next connection. A failed attachment becomes
+  `failed`; *Tap to retry* puts it back in the queue (`ChatService.retry`).
+- **Receipts.** Incoming texts (and duplicates) are acknowledged with
+  `delivered`, or `read` if the chat is open. A completed incoming file is
+  acknowledged the same way. Opening a chat sends `read` for everything
+  newly read. Notices (`system`) are never acknowledged.
+- **At startup** (`recoverAfterRestart`): transfers left `inProgress` by a
+  previous run are marked `failed` (they can't resume yet), and texts left
+  `sending` go back to `queued`.
 - Incoming messages are marked read immediately when their chat is open and
   the app is in the foreground. Opening a chat marks the rest read.
 - Notifications for messages and incoming calls are sent only when the app
@@ -131,6 +170,7 @@ Defined in `lib/core/storage/hive_boxes.dart`. Box `settings`
 | `themeMode` | String | `light`, `dark` or `system` |
 | `notifications` | bool | Desktop settings toggle |
 | `historyImported` | bool | v1 chat history has been copied into the database |
+| `identitySeed` | String | base64 of this install's 32-byte Ed25519 seed (see [encryption](../security/encryption.md#identity-keys)). **Secret.** Created on first launch of 1.2 |
 
 ## Importing v1 history
 

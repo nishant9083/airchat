@@ -102,37 +102,120 @@ bool isAttachmentReady(MessageRow msg) =>
 bool _transferring(MessageRow msg) =>
     msg.transferState == TransferState.inProgress;
 
-Widget buildStatusLabel(MessageRow msg) {
+/// The line under a bubble: delivery ticks for our messages, or a failure
+/// with an optional [onRetry].
+///
+/// Ticks: ✓ sent, ✓✓ delivered, blue ✓✓ read. Peers on protocol v1 send no
+/// receipts, so their messages stay at ✓.
+Widget buildStatusLabel(MessageRow msg, {VoidCallback? onRetry}) {
+  const padding = EdgeInsets.only(top: 2, left: 8, right: 8);
+  const labelStyle = TextStyle(
+    fontSize: 11,
+    fontWeight: FontWeight.bold,
+    letterSpacing: 0.2,
+  );
   if (msg.transferState == TransferState.failed ||
       msg.delivery == DeliveryStatus.failed) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 2, left: 8, right: 8),
-      child: Text(
-        'Failed',
-        style: TextStyle(
-          color: Colors.red[700],
-          fontSize: 11,
-          fontWeight: FontWeight.bold,
-          letterSpacing: 0.2,
-        ),
-      ),
+    final label = Text(
+      onRetry == null ? 'Failed' : 'Failed · Tap to retry',
+      style: labelStyle.copyWith(color: Colors.red[700]),
     );
-  } else if (msg.transferState == TransferState.canceled) {
     return Padding(
-      padding: const EdgeInsets.only(top: 2, left: 8, right: 8),
+      padding: padding,
+      child: onRetry == null ? label : InkWell(onTap: onRetry, child: label),
+    );
+  }
+  if (msg.transferState == TransferState.canceled) {
+    return Padding(
+      padding: padding,
       child: Text(
         'Cancelled',
-        style: TextStyle(
-          color: Colors.grey[600],
-          fontSize: 11,
-          fontWeight: FontWeight.bold,
-          letterSpacing: 0.2,
-        ),
+        style: labelStyle.copyWith(color: Colors.grey[600]),
       ),
     );
   }
-  // In-progress transfers show a progress indicator on the bubble itself.
-  return const SizedBox.shrink();
+  if (!msg.outgoing) return const SizedBox.shrink();
+
+  final Widget indicator = switch (msg.delivery) {
+    DeliveryStatus.queued => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.schedule, size: 13, color: Colors.grey[600]),
+        const SizedBox(width: 3),
+        Text(
+          'Waiting for connection',
+          style: labelStyle.copyWith(
+            color: Colors.grey[600],
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ],
+    ),
+    DeliveryStatus.sending => Icon(
+      Icons.schedule,
+      size: 14,
+      color: Colors.grey[500],
+    ),
+    DeliveryStatus.sent => Icon(Icons.done, size: 15, color: Colors.grey[600]),
+    DeliveryStatus.delivered => Icon(
+      Icons.done_all,
+      size: 15,
+      color: Colors.grey[600],
+    ),
+    DeliveryStatus.read => const Icon(
+      Icons.done_all,
+      size: 15,
+      color: Colors.lightBlue,
+    ),
+    _ => const SizedBox.shrink(),
+  };
+  return Padding(
+    padding: padding,
+    child: Semantics(label: _deliveryLabel(msg.delivery), child: indicator),
+  );
+}
+
+String _deliveryLabel(DeliveryStatus status) => switch (status) {
+  DeliveryStatus.queued => 'Waiting for connection',
+  DeliveryStatus.sending => 'Sending',
+  DeliveryStatus.sent => 'Sent',
+  DeliveryStatus.delivered => 'Delivered',
+  DeliveryStatus.read => 'Read',
+  DeliveryStatus.failed => 'Failed',
+  DeliveryStatus.received => 'Received',
+};
+
+/// A notice from the app inside a conversation (for example a changed
+/// security key), centred and unlike a message bubble.
+Widget buildSystemNotice(MessageRow msg, BuildContext context) {
+  final colorScheme = Theme.of(context).colorScheme;
+  return Center(
+    child: Container(
+      margin: const EdgeInsets.symmetric(vertical: 8, horizontal: 24),
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+      decoration: BoxDecoration(
+        color: colorScheme.errorContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.shield_outlined, size: 18, color: colorScheme.error),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              msg.body,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: colorScheme.onErrorContainer,
+                fontSize: 12,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 Widget getWidgetForMsg(MessageRow msg, BuildContext context) {

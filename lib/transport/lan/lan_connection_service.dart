@@ -3,12 +3,14 @@ import 'dart:convert';
 import 'dart:developer';
 import 'dart:io';
 
+import 'package:airchat/core/crypto/device_identity.dart';
 import 'package:airchat/core/crypto/peer_crypto_session.dart';
 import 'package:airchat/core/storage/storage_paths.dart';
 import 'package:airchat/core/utils/file_names.dart';
 import 'package:airchat/transport/base_connection_service.dart';
 import 'package:airchat/transport/lan/frame_codec.dart';
 import 'package:airchat/transport/lan/lan_peer.dart';
+import 'package:airchat/transport/peer_trust.dart';
 import 'package:airchat/transport/transfer_progress.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -39,6 +41,21 @@ class LanConnectionService implements BaseConnectionService {
   /// Minimum time between two progress events for the same transfer.
   static const Duration progressInterval = Duration(milliseconds: 100);
 
+  /// Highest protocol version this build speaks. See
+  /// `docs/transport/protocol.md`.
+  static const int protocolVersion = 2;
+
+  /// v2 connections send a ping this often and close if nothing arrives for
+  /// [keepAliveTimeout], so a peer that vanished (Wi-Fi off, sleep) is
+  /// noticed and queued messages wait for a reconnect.
+  @visibleForTesting
+  Duration keepAliveInterval = const Duration(seconds: 15);
+  @visibleForTesting
+  Duration keepAliveTimeout = const Duration(seconds: 45);
+
+  /// Minimum time between automatic connection attempts to one peer.
+  static const Duration reconnectInterval = Duration(seconds: 5);
+
   // ---------------------------------------------------------------------------
   // State
   // ---------------------------------------------------------------------------
@@ -51,6 +68,13 @@ class LanConnectionService implements BaseConnectionService {
   late String userId;
   late String name;
   late int tcpPort;
+
+  /// This device's identity key. When set, the service speaks protocol v2
+  /// with peers that support it; when null (tests), only v1.
+  DeviceIdentity? identity;
+
+  /// Remembers peers' identity keys and refuses changed keys.
+  PeerTrust trust = MemoryPeerTrust();
 
   RawDatagramSocket? _udpSocket;
   Timer? _broadcastTimer;
@@ -74,6 +98,22 @@ class LanConnectionService implements BaseConnectionService {
   final _fileController = StreamController<Map<String, dynamic>>.broadcast();
   final _progressController =
       StreamController<Map<String, dynamic>>.broadcast();
+  final _receiptController = StreamController<Map<String, dynamic>>.broadcast();
+  final _connectedController = StreamController<String>.broadcast();
+
+  /// Peers we want a connection to (they have queued messages). The service
+  /// connects whenever one of them is discovered.
+  final Set<String> _wanted = {};
+  final Set<String> _connecting = {};
+  final Map<String, DateTime> _lastAttempt = {};
+
+  /// Delivery and read receipts from v2 peers:
+  /// `{"from", "status": "delivered" | "read", "ids": [...]}`.
+  Stream<Map<String, dynamic>> get receiptEventStream =>
+      _receiptController.stream;
+
+  /// Emits a peer's id each time a connection to it is established.
+  Stream<String> get peerConnectedStream => _connectedController.stream;
 
   @override
   Stream<Map<String, dynamic>> get messageEventStream =>
@@ -219,12 +259,16 @@ class LanConnectionService implements BaseConnectionService {
         (p) => p.userId == peerUserId && p.ip == peerIp,
       );
       if (i >= 0) {
-        if (peers[i].name == peer.name && peers[i].port == peer.port) return;
+        if (peers[i].name == peer.name && peers[i].port == peer.port) {
+          _tryAutoConnect(peerUserId);
+          return;
+        }
         peers[i] = peer;
       } else {
         peers.add(peer);
       }
       discoveredPeers.value = peers;
+      _tryAutoConnect(peerUserId);
     } catch (e) {
       log('Ignoring malformed discovery packet from ${datagram.address}: $e');
     }
@@ -253,9 +297,38 @@ class LanConnectionService implements BaseConnectionService {
     }
   }
 
+  /// Marks [peerId] as wanted (or not). Wanted peers are connected to
+  /// automatically whenever they are discovered or announce themselves.
+  void setWanted(String peerId, {required bool wanted}) {
+    if (wanted) {
+      _wanted.add(peerId);
+      _tryAutoConnect(peerId);
+    } else {
+      _wanted.remove(peerId);
+    }
+  }
+
+  void _tryAutoConnect(String peerId) {
+    if (!_wanted.contains(peerId) ||
+        _established.containsKey(peerId) ||
+        _connecting.contains(peerId)) {
+      return;
+    }
+    final now = DateTime.now();
+    final last = _lastAttempt[peerId];
+    if (last != null && now.difference(last) < reconnectInterval) return;
+    final peer = discoveredPeers.value
+        .where((p) => p.userId == peerId)
+        .firstOrNull;
+    if (peer == null) return;
+    _lastAttempt[peerId] = now;
+    unawaited(connectToPeer(peer));
+  }
+
   /// Opens a connection to [peer] unless one is already established.
   Future<void> connectToPeer(LanPeer peer) async {
     if (_established.containsKey(peer.userId)) return;
+    _connecting.add(peer.userId);
     try {
       // Ownership passes to _run, which destroys the socket on close.
       // ignore: close_sinks
@@ -267,6 +340,8 @@ class LanConnectionService implements BaseConnectionService {
       unawaited(_run(_PeerConnection(socket, isOutgoing: true)));
     } catch (e) {
       log('Could not connect to $peer: $e');
+    } finally {
+      _connecting.remove(peer.userId);
     }
   }
 
@@ -281,14 +356,21 @@ class LanConnectionService implements BaseConnectionService {
     try {
       conn.socket.setOption(SocketOption.tcpNoDelay, true);
       conn.crypto = await PeerCryptoSession.create();
+      final id = identity;
       conn.sendFrame(
         FrameType.connInit,
         utf8.encode(
           jsonEncode({
             'type': 'connection-init',
             'userId': userId,
-            'connectionId': const Uuid().v4(),
+            'connectionId': conn.connectionId,
             'timestamp': DateTime.now().millisecondsSinceEpoch,
+            // v2 fields; 1.x peers ignore them.
+            if (id != null) ...{
+              'protocol': protocolVersion,
+              'identityKey': id.publicKeyBase64,
+              'name': name,
+            },
           }),
         ),
       );
@@ -305,19 +387,87 @@ class LanConnectionService implements BaseConnectionService {
 
   /// Returns false when the connection should be closed.
   Future<bool> _handleFrame(_PeerConnection conn, Frame frame) async {
+    conn.lastReceived = DateTime.now();
     switch (frame.type) {
       case FrameType.connInit:
+        // Only one CONN_INIT per connection: a second one could rebind the
+        // connection to another userId and spoof the sender of later
+        // messages.
+        if (conn.peerId != null) return false;
         final map = _json(frame.payload);
         conn.peerId = map['userId'] as String;
-        conn.sendFrame(
-          FrameType.keyHandshake,
-          utf8.encode(await conn.crypto!.publicKeyBase64),
-        );
+        conn.peerName = map['name'] as String?;
+        final id = identity;
+        final peerProtocol = map['protocol'];
+        final peerKey = map['identityKey'];
+        final peerConnectionId = map['connectionId'];
+        if (id != null &&
+            peerProtocol is int &&
+            peerProtocol >= 2 &&
+            peerKey is String &&
+            peerConnectionId is String) {
+          // Protocol v2: sign our ephemeral key, bound to this connection.
+          conn
+            ..protocol = 2
+            ..peerIdentityKey = base64Decode(peerKey)
+            ..peerConnectionId = peerConnectionId;
+          final eph = await conn.crypto!.publicKey;
+          final sig = await id.sign(
+            handshakeTranscript(eph, userId, peerConnectionId),
+          );
+          conn.sendFrame(
+            FrameType.keyHandshake,
+            utf8.encode(
+              jsonEncode({'key': base64Encode(eph), 'sig': base64Encode(sig)}),
+            ),
+          );
+        } else {
+          conn.sendFrame(
+            FrameType.keyHandshake,
+            utf8.encode(await conn.crypto!.publicKeyBase64),
+          );
+        }
 
       case FrameType.keyHandshake:
-        if (conn.peerId == null) return false; // protocol violation
-        await conn.crypto!.establish(utf8.decode(frame.payload));
-        return _register(conn);
+        final peerId = conn.peerId;
+        // Before CONN_INIT, or a second handshake: protocol violation.
+        if (peerId == null || conn.crypto!.isEstablished) return false;
+        final String peerEphemeral;
+        if (conn.protocol >= 2) {
+          final map = _json(frame.payload);
+          peerEphemeral = map['key'] as String;
+          final valid = await DeviceIdentity.verify(
+            handshakeTranscript(
+              base64Decode(peerEphemeral),
+              peerId,
+              conn.connectionId,
+            ),
+            signature: base64Decode(map['sig'] as String),
+            publicKey: conn.peerIdentityKey!,
+          );
+          if (!valid) {
+            log('Refusing $peerId: bad handshake signature');
+            return false;
+          }
+        } else {
+          peerEphemeral = utf8.decode(frame.payload);
+        }
+        final trusted = await trust.check(
+          peerId,
+          identityKey: conn.protocol >= 2 ? conn.peerIdentityKey : null,
+          displayName: conn.peerName ?? _discoveredName(peerId),
+        );
+        if (!trusted) return false;
+        await conn.crypto!.establish(peerEphemeral, protocol: conn.protocol);
+        final registered = _register(conn);
+        if (registered && conn.protocol >= 2) _startKeepAlive(conn);
+        return registered;
+
+      case FrameType.ping:
+        if (conn.protocol >= 2) conn.sendFrame(FrameType.pong, const []);
+
+      case FrameType.pong:
+        break; // lastReceived is already updated
 
       case FrameType.chatMessage:
         final enc = _json(frame.payload);
@@ -328,10 +478,13 @@ class LanConnectionService implements BaseConnectionService {
         );
         // `from` is taken from the authenticated connection, not from the
         // payload, so a peer cannot post messages under another id.
-        _messageController.add(
-          (jsonDecode(utf8.decode(plain)) as Map<String, dynamic>)
-            ..['from'] = conn.peerId,
-        );
+        final message = (jsonDecode(utf8.decode(plain)) as Map<String, dynamic>)
+          ..['from'] = conn.peerId;
+        if (message['type'] == 'receipt') {
+          if (conn.protocol >= 2) _receiptController.add(message);
+        } else {
+          _messageController.add(message);
+        }
 
       case FrameType.fileHeader:
         await conn.incoming?.abort();
@@ -392,12 +545,53 @@ class LanConnectionService implements BaseConnectionService {
     }
     _established[peerId] = conn;
     connectedPeerIds.value = Set.unmodifiable(_established.keys);
-    log('Secure connection established with $peerId');
+    _connectedController.add(peerId);
+    log('Secure connection established with $peerId (v${conn.protocol})');
     return true;
+  }
+
+  void _startKeepAlive(_PeerConnection conn) {
+    conn.keepAlive = Timer.periodic(keepAliveInterval, (_) {
+      if (DateTime.now().difference(conn.lastReceived) > keepAliveTimeout) {
+        log('No response from ${conn.peerId}; closing connection');
+        conn.socket.destroy();
+        return;
+      }
+      try {
+        conn.sendFrame(FrameType.ping, const []);
+      } catch (e) {
+        log('Ping to ${conn.peerId} failed: $e');
+      }
+    });
+  }
+
+  String? _discoveredName(String peerId) =>
+      discoveredPeers.value.where((p) => p.userId == peerId).firstOrNull?.name;
+
+  /// The protocol version of the connection to [peerId], or null if not
+  /// connected.
+  int? protocolOf(String peerId) => _established[peerId]?.protocol;
+
+  /// Sends a delivery or read receipt. Does nothing unless the peer is
+  /// connected and speaks v2.
+  Future<void> sendReceipt(
+    String peerId,
+    String status,
+    List<String> ids,
+  ) async {
+    final conn = _established[peerId];
+    if (conn == null || conn.protocol < 2 || ids.isEmpty) return;
+    await _sendOn(conn, {
+      'type': 'receipt',
+      'from': userId,
+      'status': status,
+      'ids': ids,
+    });
   }
 
   Future<void> _close(_PeerConnection conn) async {
     _all.remove(conn);
+    conn.keepAlive?.cancel();
     await conn.incoming?.abort();
     final peerId = conn.peerId;
     if (peerId != null && _established[peerId] == conn) {
@@ -418,8 +612,12 @@ class LanConnectionService implements BaseConnectionService {
   Future<void> _sendMessageInternal(
     LanPeer peer,
     Map<String, dynamic> message,
+  ) => _sendOn(_connectionFor(peer), message);
+
+  Future<void> _sendOn(
+    _PeerConnection conn,
+    Map<String, dynamic> message,
   ) async {
-    final conn = _connectionFor(peer);
     final enc = await conn.crypto!.encrypt(utf8.encode(jsonEncode(message)));
     conn.sendFrame(
       FrameType.chatMessage,
@@ -617,8 +815,19 @@ class _PeerConnection {
   final String remoteAddress;
   final int remotePort;
 
+  /// Sent in our CONN_INIT; the peer signs it (v2) to prove freshness.
+  final String connectionId = const Uuid().v4();
+
   String? peerId;
+  String? peerName;
   PeerCryptoSession? crypto;
+
+  /// 1 until both sides announce v2 in CONN_INIT.
+  int protocol = 1;
+  List<int>? peerIdentityKey;
+  String? peerConnectionId;
+  DateTime lastReceived = DateTime.now();
+  Timer? keepAlive;
   _IncomingFile? incoming;
   Future<void> fileQueue = Future.value();
 
@@ -715,3 +924,21 @@ class _IncomingFile {
     } catch (_) {}
   }
 }
+
+/// The bytes a device signs in a v2 handshake: its ephemeral X25519 key, its
+/// own userId and the connectionId the other side sent in CONN_INIT. The
+/// connectionId is fresh for every connection, so a recorded signature
+/// cannot be replayed.
+@visibleForTesting
+List<int> handshakeTranscript(
+  List<int> ephemeralKey,
+  String signerUserId,
+  String receiverConnectionId,
+) => [
+  ...utf8.encode('airchat-v2-handshake'),
+  0,
+  ...ephemeralKey,
+  ...utf8.encode(signerUserId),
+  0,
+  ...utf8.encode(receiverConnectionId),
+];

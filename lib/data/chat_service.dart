@@ -32,6 +32,24 @@ abstract interface class ChatTransport {
     String filePath,
     String fileName,
   );
+
+  /// Receipts from v2 peers: `from`, `status` (`delivered` / `read`), `ids`.
+  Stream<Map<String, dynamic>> get receipts;
+
+  /// Emits a peer id whenever a connection to it is established.
+  Stream<String> get peerConnected;
+
+  bool isConnected(String peerId);
+
+  /// Whether the connected peer sends and accepts receipts (protocol v2).
+  bool supportsReceipts(String peerId);
+
+  /// Sends a receipt; a no-op for peers without receipt support.
+  Future<void> sendReceipt(String peerId, String status, List<String> ids);
+
+  /// Ask the transport to keep connecting to [peerId] while it has queued
+  /// messages.
+  void setWanted(String peerId, {required bool wanted});
 }
 
 /// UI state the service consults, and how it notifies the user. Kept as
@@ -83,9 +101,13 @@ class ChatService {
   /// states are always saved.
   static const Duration progressSaveInterval = Duration(milliseconds: 500);
 
-  final List<StreamSubscription<Map<String, dynamic>>> _subs = [];
+  final List<StreamSubscription<Object>> _subs = [];
   final Map<String, DateTime> _lastProgressSave = {};
   Future<void> _tail = Future.value();
+
+  /// Running outbox flush per peer, and peers to flush again when it ends.
+  final Map<String, Future<void>> _flushes = {};
+  final Set<String> _flushAgain = {};
 
   /// New message ids are UUIDv7: unique and ordered by creation time.
   static String newMessageId() => const Uuid().v7();
@@ -95,7 +117,17 @@ class ChatService {
     _subs
       ..add(_transport.messageEvents.listen(_enqueue(_onMessage)))
       ..add(_transport.fileEvents.listen(_enqueue(_onFile)))
-      ..add(_transport.transferProgress.listen(_enqueue(_onProgress)));
+      ..add(_transport.transferProgress.listen(_enqueue(_onProgress)))
+      ..add(_transport.receipts.listen(_enqueue(_onReceipt)))
+      ..add(_transport.peerConnected.listen(_onPeerConnected));
+    // Ask the transport to reach every peer that still has queued messages.
+    unawaited(
+      _messages.peersWithQueued().then((ids) {
+        for (final id in ids) {
+          _transport.setWanted(id, wanted: true);
+        }
+      }),
+    );
   }
 
   Future<void> stop() async {
@@ -104,6 +136,7 @@ class ChatService {
     }
     _subs.clear();
     await _tail;
+    await Future.wait(_flushes.values);
   }
 
   /// Resolves once every event received so far has been stored. For tests.
@@ -142,22 +175,55 @@ class ChatService {
       return;
     }
 
+    final id = '${event['timestamp'] ?? newMessageId()}';
+    final seen = _isSeen(peerId);
     await _peers.recordSeen(peerId, displayName: name);
-    await _messages.insert(
-      MessagesCompanion.insert(
-        peerId: peerId,
-        id: '${event['timestamp'] ?? newMessageId()}',
-        outgoing: false,
-        kind: MessageKind.text,
-        body: Value(text),
-        createdAt: DateTime.now(),
-        delivery: DeliveryStatus.received,
-        isRead: Value(_isSeen(peerId)),
-      ),
-      mode: InsertMode.insertOrIgnore,
-    );
-    if (!hooks.isInForeground()) {
-      await hooks.notifyMessage(name ?? 'New message', text);
+    final existing = await _messages.find(peerId, id);
+    if (existing == null) {
+      await _messages.insert(
+        MessagesCompanion.insert(
+          peerId: peerId,
+          id: id,
+          outgoing: false,
+          kind: MessageKind.text,
+          body: Value(text),
+          createdAt: DateTime.now(),
+          delivery: DeliveryStatus.received,
+          isRead: Value(seen),
+        ),
+      );
+      if (!hooks.isInForeground()) {
+        await hooks.notifyMessage(name ?? 'New message', text);
+      }
+    }
+    // Acknowledge duplicates too: the sender resends until it gets a receipt.
+    await _receipt(peerId, [id], read: existing?.isRead ?? seen);
+  }
+
+  Future<void> _onReceipt(Map<String, dynamic> event) async {
+    final peerId = event['from'] as String?;
+    final ids = event['ids'];
+    if (peerId == null || ids is! List) return;
+    final status = switch (event['status']) {
+      'delivered' => DeliveryStatus.delivered,
+      'read' => DeliveryStatus.read,
+      _ => null,
+    };
+    if (status == null) return;
+    await _messages.applyReceipt(peerId, ids.whereType<String>(), status);
+  }
+
+  /// Sends a delivered or read receipt if the peer supports them.
+  Future<void> _receipt(
+    String peerId,
+    List<String> ids, {
+    required bool read,
+  }) async {
+    if (ids.isEmpty || !_transport.supportsReceipts(peerId)) return;
+    try {
+      await _transport.sendReceipt(peerId, read ? 'read' : 'delivered', ids);
+    } catch (e) {
+      log('Receipt to $peerId not sent: $e');
     }
   }
 
@@ -213,11 +279,16 @@ class ChatService {
       _lastProgressSave.remove(id);
     }
 
-    await _messages.updateTransfer(
+    final rows = await _messages.updateTransfer(
       id,
       state: state,
       progress: (event['progress'] as num?)?.toDouble(),
     );
+    if (state == TransferState.completed) {
+      for (final row in rows.where((r) => !r.outgoing)) {
+        await _receipt(row.peerId, [row.id], read: row.isRead);
+      }
+    }
   }
 
   bool _isSeen(String peerId) =>
@@ -232,34 +303,32 @@ class ChatService {
   Future<void> ensurePeer(String peerId, {String? displayName}) =>
       _peers.recordSeen(peerId, displayName: displayName);
 
-  /// Stores and sends a text message. On failure the message stays, marked
-  /// failed, and the error is rethrown.
+  /// Stores a text message and sends it as soon as the peer is reachable.
+  ///
+  /// The message starts as [DeliveryStatus.queued]. If the peer is connected
+  /// it is sent right away; otherwise it waits in the outbox and the
+  /// transport is asked to connect. Completes when the outbox for this peer
+  /// has been worked through (or the peer is unreachable).
   Future<void> sendText(String peerId, String text) async {
-    final id = newMessageId();
     await _peers.recordSeen(peerId);
     await _messages.insert(
       MessagesCompanion.insert(
         peerId: peerId,
-        id: id,
+        id: newMessageId(),
         outgoing: true,
         kind: MessageKind.text,
         body: Value(text),
         createdAt: DateTime.now(),
-        delivery: DeliveryStatus.sending,
+        delivery: DeliveryStatus.queued,
         isRead: const Value(true),
       ),
     );
-    try {
-      await _transport.sendText(id, peerId, text);
-      await _messages.setDelivery(peerId, id, DeliveryStatus.sent);
-    } catch (_) {
-      await _messages.setDelivery(peerId, id, DeliveryStatus.failed);
-      rethrow;
-    }
+    await flush(peerId);
   }
 
   /// Copies [sourcePath] into the sent-files folder, stores the message, and
-  /// starts the transfer. Progress arrives through the transport.
+  /// queues the transfer like [sendText]. Progress arrives through the
+  /// transport.
   ///
   /// With [copy] false the file is sent from where it is (voice notes, which
   /// are already recorded into an app folder).
@@ -270,7 +339,6 @@ class ChatService {
     required MessageKind kind,
     bool copy = true,
   }) async {
-    final id = newMessageId();
     final path = copy ? await _copyToSent(sourcePath, name) : sourcePath;
     final fileName = p.basename(path);
 
@@ -278,28 +346,118 @@ class ChatService {
     await _messages.insert(
       MessagesCompanion.insert(
         peerId: peerId,
-        id: id,
+        id: newMessageId(),
         outgoing: true,
         kind: kind,
         createdAt: DateTime.now(),
-        delivery: DeliveryStatus.sending,
+        delivery: DeliveryStatus.queued,
         isRead: const Value(true),
         fileName: Value(fileName),
         filePath: Value(path),
         mimeType: Value(_mimeType(kind, fileName)),
         fileSize: Value(await File(path).length()),
-        transferState: const Value(TransferState.inProgress),
-        transferProgress: const Value(0),
       ),
     );
+    await flush(peerId);
+  }
+
+  /// Puts a failed message back in the outbox and tries again.
+  Future<void> retry(String peerId, String id) async {
+    await _messages.requeue(peerId, id);
+    await flush(peerId);
+  }
+
+  Future<void> _onPeerConnected(String peerId) async {
     try {
-      await _transport.sendFile(id, peerId, path, fileName);
-      await _messages.setDelivery(peerId, id, DeliveryStatus.sent);
-    } catch (_) {
-      await _messages.updateTransfer(id, state: TransferState.failed);
-      await _messages.setDelivery(peerId, id, DeliveryStatus.failed);
-      rethrow;
+      if (_transport.supportsReceipts(peerId)) {
+        await _messages.requeueUnacked(peerId);
+      }
+      await flush(peerId);
+    } catch (e, st) {
+      log('Flushing outbox for $peerId failed', error: e, stackTrace: st);
     }
+  }
+
+  /// Sends everything queued for [peerId], oldest first, if it is connected.
+  /// Only one flush runs per peer; a request during a flush runs another one
+  /// afterwards.
+  Future<void> flush(String peerId) {
+    final running = _flushes[peerId];
+    if (running != null) {
+      _flushAgain.add(peerId);
+      return running;
+    }
+    final future = _doFlush(peerId).whenComplete(() {
+      _flushes.remove(peerId);
+      if (_flushAgain.remove(peerId)) unawaited(flush(peerId));
+    });
+    _flushes[peerId] = future;
+    return future;
+  }
+
+  Future<void> _doFlush(String peerId) async {
+    for (final message in await _messages.outbox(peerId)) {
+      if (!_transport.isConnected(peerId)) break;
+      if (!await _sendOne(message)) break;
+    }
+    final waiting = (await _messages.outbox(peerId)).isNotEmpty;
+    _transport.setWanted(peerId, wanted: waiting);
+  }
+
+  /// Sends one queued message. Returns false if the connection seems gone,
+  /// which stops the flush until the peer reconnects.
+  Future<bool> _sendOne(MessageRow m) async {
+    if (m.kind == MessageKind.text) {
+      await _messages.setDeliveryIf(
+        m.peerId,
+        m.id,
+        DeliveryStatus.sending,
+        from: const [DeliveryStatus.queued],
+      );
+      try {
+        await _transport.sendText(m.id, m.peerId, m.body);
+      } catch (e) {
+        log('Send to ${m.peerId} failed, keeping it queued: $e');
+        await _messages.setDeliveryIf(
+          m.peerId,
+          m.id,
+          DeliveryStatus.queued,
+          from: const [DeliveryStatus.sending],
+        );
+        return false;
+      }
+      await _messages.setDeliveryIf(
+        m.peerId,
+        m.id,
+        DeliveryStatus.sent,
+        from: const [DeliveryStatus.sending],
+      );
+      return true;
+    }
+
+    final path = m.filePath;
+    if (path == null) {
+      await _messages.setDelivery(m.peerId, m.id, DeliveryStatus.failed);
+      return true;
+    }
+    await _messages.startTransfer(m.peerId, m.id);
+    try {
+      await _transport.sendFile(m.id, m.peerId, path, m.fileName ?? 'file');
+    } catch (e) {
+      // Transfers can't resume yet, so a broken transfer fails; the user can
+      // retry it.
+      log('File to ${m.peerId} failed: $e');
+      await _messages.updateTransfer(m.id, state: TransferState.failed);
+      await _messages.setDelivery(m.peerId, m.id, DeliveryStatus.failed);
+      return _transport.isConnected(m.peerId);
+    }
+    await _messages.setDeliveryIf(
+      m.peerId,
+      m.id,
+      DeliveryStatus.sent,
+      from: const [DeliveryStatus.sending],
+    );
+    return true;
   }
 
   Future<String> _copyToSent(String sourcePath, String name) async {
@@ -352,8 +510,11 @@ class ChatService {
   // Read state and deletion
   // ---------------------------------------------------------------------------
 
-  Future<void> markRead(String peerId) =>
-      _messages.markConversationRead(peerId);
+  /// Marks the conversation read and tells the peer (read receipts).
+  Future<void> markRead(String peerId) async {
+    final ids = await _messages.markConversationRead(peerId);
+    await _receipt(peerId, ids, read: true);
+  }
 
   /// Deletes messages; with [deleteMedia] also their files.
   Future<void> deleteMessages(

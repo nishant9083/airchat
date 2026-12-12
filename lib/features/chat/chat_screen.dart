@@ -11,6 +11,7 @@ import 'package:airchat/features/calls/calling_screen.dart';
 import 'package:airchat/features/chat/media_selection.dart';
 import 'package:airchat/features/chat/widgets/audio_recorder.dart';
 import 'package:airchat/features/chat/widgets/chat_screen_helpers.dart';
+import 'package:airchat/features/chat/widgets/security_code_dialog.dart';
 import 'package:airchat/shared/media/image_viewer.dart';
 import 'package:airchat/shared/media/video_viewer.dart';
 import 'package:airchat/shared/widgets/snackbar_util.dart';
@@ -402,7 +403,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         icon: const Icon(Icons.more_vert),
                         tooltip: 'More options',
                         onSelected: (value) {
-                          if (value == 'mute') {
+                          if (value == 'security') {
+                            showSecurityCodeDialog(
+                              context,
+                              peerId: _peerId,
+                              name: name,
+                            );
+                          } else if (value == 'mute') {
                             showSnackbar('Mute notifications not implemented');
                           } else if (value == 'clear') {
                             bool deleteMediaFromStorage = false;
@@ -474,6 +481,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         },
                         itemBuilder: (context) => [
                           const PopupMenuItem(
+                            value: 'security',
+                            child: Text('Security code'),
+                          ),
+                          const PopupMenuItem(
                             value: 'mute',
                             child: Text('Mute notifications'),
                           ),
@@ -500,6 +511,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         itemCount: messages.length,
                         itemBuilder: (context, index) {
                           final msg = messages[index];
+                          if (msg.kind == MessageKind.system) {
+                            return buildSystemNotice(msg, context);
+                          }
                           return LongPressWrapper(
                             key: ValueKey(msg.id),
                             onLongPress: () {
@@ -616,7 +630,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                       child: getWidgetForMsg(msg, context),
                                     ),
                                   ),
-                                  buildStatusLabel(msg),
+                                  buildStatusLabel(
+                                    msg,
+                                    onRetry: msg.outgoing
+                                        ? () => ref
+                                              .read(chatServiceProvider)
+                                              .retry(_peerId, msg.id)
+                                        : null,
+                                  ),
                                 ],
                               ),
                             ),
@@ -662,158 +683,133 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                               children: [
                                 IconButton(
                                   icon: const Icon(Icons.attach_file),
-                                  onPressed: isConnected
-                                      ? () async {
-                                          showModalBottomSheet<void>(
-                                            context: context,
-                                            backgroundColor: Colors.transparent,
-                                            isScrollControlled: true,
-                                            shape: const RoundedRectangleBorder(
-                                              borderRadius:
-                                                  BorderRadius.vertical(
-                                                    top: Radius.circular(28),
-                                                  ),
-                                            ),
-                                            builder: (context) => SafeArea(
-                                              child: Container(
-                                                decoration: BoxDecoration(
-                                                  color: Theme.of(
-                                                    context,
-                                                  ).colorScheme.surface,
-                                                  borderRadius:
-                                                      const BorderRadius.vertical(
-                                                        top: Radius.circular(
-                                                          28,
-                                                        ),
-                                                      ),
-                                                  boxShadow: [
-                                                    BoxShadow(
-                                                      color: Colors.black
-                                                          .withValues(
-                                                            alpha: 0.08,
-                                                          ),
-                                                      blurRadius: 16,
-                                                      offset: const Offset(
-                                                        0,
-                                                        -4,
-                                                      ),
-                                                    ),
-                                                  ],
+                                  onPressed: () async {
+                                    showModalBottomSheet<void>(
+                                      context: context,
+                                      backgroundColor: Colors.transparent,
+                                      isScrollControlled: true,
+                                      shape: const RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.vertical(
+                                          top: Radius.circular(28),
+                                        ),
+                                      ),
+                                      builder: (context) => SafeArea(
+                                        child: Container(
+                                          decoration: BoxDecoration(
+                                            color: Theme.of(
+                                              context,
+                                            ).colorScheme.surface,
+                                            borderRadius:
+                                                const BorderRadius.vertical(
+                                                  top: Radius.circular(28),
                                                 ),
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      vertical: 24,
-                                                      horizontal: 8,
-                                                    ),
-                                                child: Column(
-                                                  mainAxisSize:
-                                                      MainAxisSize.min,
-                                                  children: [
-                                                    Container(
-                                                      width: 40,
-                                                      height: 4,
-                                                      margin:
-                                                          const EdgeInsets.only(
-                                                            bottom: 16,
-                                                          ),
-                                                      decoration: BoxDecoration(
-                                                        color: Colors.grey[300],
-                                                        borderRadius:
-                                                            BorderRadius.circular(
-                                                              2,
-                                                            ),
-                                                      ),
-                                                    ),
-                                                    Row(
-                                                      mainAxisAlignment:
-                                                          MainAxisAlignment
-                                                              .spaceEvenly,
-                                                      children: [
-                                                        AttachmentAction(
-                                                          icon: Icons.image,
-                                                          color: Colors.purple,
-                                                          label: 'Image',
-                                                          onTap: () {
-                                                            Navigator.pop(
-                                                              context,
-                                                            );
-                                                            pickImage(
-                                                              ref.read(
-                                                                chatServiceProvider,
-                                                              ),
-                                                              _peerId,
-                                                              showSnackbar,
-                                                            );
-                                                          },
-                                                        ),
-                                                        AttachmentAction(
-                                                          icon: Icons
-                                                              .video_collection,
-                                                          color:
-                                                              Colors.redAccent,
-                                                          label: 'Video',
-                                                          onTap: () {
-                                                            Navigator.pop(
-                                                              context,
-                                                            );
-                                                            pickVideo(
-                                                              ref.read(
-                                                                chatServiceProvider,
-                                                              ),
-                                                              _peerId,
-                                                              showSnackbar,
-                                                            );
-                                                          },
-                                                        ),
-                                                        AttachmentAction(
-                                                          icon:
-                                                              Icons.audio_file,
-                                                          color: Colors.teal,
-                                                          label: 'Audio',
-                                                          onTap: () {
-                                                            Navigator.pop(
-                                                              context,
-                                                            );
-                                                            pickFile(
-                                                              MessageKind.audio,
-                                                              ref.read(
-                                                                chatServiceProvider,
-                                                              ),
-                                                              _peerId,
-                                                              showSnackbar,
-                                                            );
-                                                          },
-                                                        ),
-                                                        AttachmentAction(
-                                                          icon: Icons
-                                                              .insert_drive_file,
-                                                          color:
-                                                              Colors.blueGrey,
-                                                          label: 'File',
-                                                          onTap: () {
-                                                            Navigator.pop(
-                                                              context,
-                                                            );
-                                                            pickFile(
-                                                              MessageKind.file,
-                                                              ref.read(
-                                                                chatServiceProvider,
-                                                              ),
-                                                              _peerId,
-                                                              showSnackbar,
-                                                            );
-                                                          },
-                                                        ),
-                                                      ],
-                                                    ),
-                                                    const SizedBox(height: 16),
-                                                  ],
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: Colors.black.withValues(
+                                                  alpha: 0.08,
+                                                ),
+                                                blurRadius: 16,
+                                                offset: const Offset(0, -4),
+                                              ),
+                                            ],
+                                          ),
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 24,
+                                            horizontal: 8,
+                                          ),
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Container(
+                                                width: 40,
+                                                height: 4,
+                                                margin: const EdgeInsets.only(
+                                                  bottom: 16,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: Colors.grey[300],
+                                                  borderRadius:
+                                                      BorderRadius.circular(2),
                                                 ),
                                               ),
-                                            ),
-                                          );
-                                        }
-                                      : null,
+                                              Row(
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment
+                                                        .spaceEvenly,
+                                                children: [
+                                                  AttachmentAction(
+                                                    icon: Icons.image,
+                                                    color: Colors.purple,
+                                                    label: 'Image',
+                                                    onTap: () {
+                                                      Navigator.pop(context);
+                                                      pickImage(
+                                                        ref.read(
+                                                          chatServiceProvider,
+                                                        ),
+                                                        _peerId,
+                                                        showSnackbar,
+                                                      );
+                                                    },
+                                                  ),
+                                                  AttachmentAction(
+                                                    icon:
+                                                        Icons.video_collection,
+                                                    color: Colors.redAccent,
+                                                    label: 'Video',
+                                                    onTap: () {
+                                                      Navigator.pop(context);
+                                                      pickVideo(
+                                                        ref.read(
+                                                          chatServiceProvider,
+                                                        ),
+                                                        _peerId,
+                                                        showSnackbar,
+                                                      );
+                                                    },
+                                                  ),
+                                                  AttachmentAction(
+                                                    icon: Icons.audio_file,
+                                                    color: Colors.teal,
+                                                    label: 'Audio',
+                                                    onTap: () {
+                                                      Navigator.pop(context);
+                                                      pickFile(
+                                                        MessageKind.audio,
+                                                        ref.read(
+                                                          chatServiceProvider,
+                                                        ),
+                                                        _peerId,
+                                                        showSnackbar,
+                                                      );
+                                                    },
+                                                  ),
+                                                  AttachmentAction(
+                                                    icon:
+                                                        Icons.insert_drive_file,
+                                                    color: Colors.blueGrey,
+                                                    label: 'File',
+                                                    onTap: () {
+                                                      Navigator.pop(context);
+                                                      pickFile(
+                                                        MessageKind.file,
+                                                        ref.read(
+                                                          chatServiceProvider,
+                                                        ),
+                                                        _peerId,
+                                                        showSnackbar,
+                                                      );
+                                                    },
+                                                  ),
+                                                ],
+                                              ),
+                                              const SizedBox(height: 16),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  },
                                 ),
                                 Expanded(
                                   child: TextField(
@@ -830,17 +826,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                         () {},
                                       ); // Rebuild to show/hide audio recorder
                                     },
-                                    enabled: isConnected,
                                   ),
                                 ),
                                 IconButton(
-                                  onPressed: () => isConnected
-                                      ? openCamera(
-                                          ref.read(chatServiceProvider),
-                                          _peerId,
-                                          showSnackbar,
-                                        )
-                                      : null,
+                                  onPressed: () => openCamera(
+                                    ref.read(chatServiceProvider),
+                                    _peerId,
+                                    showSnackbar,
+                                  ),
                                   icon: const Icon(Icons.camera_alt),
                                 ),
                               ],
@@ -850,10 +843,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         _controller.text.trim().isEmpty
                             ? AudioRecorderWidget(
                                 onRecordingComplete: onAudioRecordingComplete,
-                                isConnected: isConnected,
                               )
                             : ElevatedButton(
-                                onPressed: isConnected ? _sendMessage : null,
+                                onPressed: _sendMessage,
                                 style: ElevatedButton.styleFrom(
                                   shape: const CircleBorder(),
                                   padding: const EdgeInsets.all(12),

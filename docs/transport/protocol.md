@@ -1,8 +1,12 @@
-# Wire protocol v1
+# Wire protocol
 
-This page specifies everything AirChat sends over the network. Protocol v1
-is what AirChat 1.0 and 1.1 speak; 1.1 changed the implementation but not
-the bytes, so the two versions can talk to each other.
+This page specifies everything AirChat sends over the network.
+
+- **v1** is what AirChat 1.0 and 1.1 speak. 1.1 changed the implementation
+  but not the bytes.
+- **v2** (since 1.2) adds signed identity keys, delivery and read receipts,
+  and keepalive. It is negotiated per connection, so a 1.2 device still talks
+  to 1.0 and 1.1 devices over v1. See [section 4](#4-protocol-v2).
 
 All JSON is UTF-8. All integers in frame headers are big-endian.
 
@@ -48,6 +52,8 @@ The TCP stream is a sequence of frames:
 | `0x03` | `FILE_HEADER` | JSON, see 2.4 | metadata no, key material n/a |
 | `0x04` | `FILE_DATA` | raw ciphertext bytes (≤ 64 KiB in practice) | yes |
 | `0x05` | `FILE_END` | empty | n/a |
+| `0x07` | `PING` | empty (v2 only) | n/a |
+| `0x08` | `PONG` | empty (v2 only) | n/a |
 
 Receivers reject payloads larger than **16 MiB** (`maxFramePayload`) and
 close the connection. Unknown frame types are ignored.
@@ -60,7 +66,8 @@ Both sides run the same steps (there is no client/server role):
    ```json
    {"type": "connection-init", "userId": "<uuid>", "connectionId": "<uuid>", "timestamp": 1734000000000}
    ```
-   Only `userId` is used by the receiver.
+   A v1 receiver uses only `userId`. v2 adds fields, see
+   [4.1](#41-negotiation).
 2. On receiving the peer's `CONN_INIT`, generate a fresh X25519 key pair for
    **this connection** and send `KEY_HANDSHAKE` with the base64 public key
    (32 bytes before encoding).
@@ -68,7 +75,9 @@ Both sides run the same steps (there is no client/server role):
    connection is now ready.
 
 A `KEY_HANDSHAKE` before `CONN_INIT` is a protocol violation; the
-connection is closed.
+connection is closed. Since 1.2 a second `CONN_INIT` or `KEY_HANDSHAKE` on
+the same connection also closes it: otherwise a connected peer could rebind
+the connection to another `userId`.
 
 ### 2.2 Key derivation
 
@@ -149,8 +158,111 @@ Rules:
 
 Raw, **unencrypted** 16-bit PCM audio datagrams. See [calls](calls.md).
 
+## 4. Protocol v2
+
+v2 keeps the framing, message formats and file transfer of v1 and changes
+the handshake. Everything here applies only when **both** sides announce v2.
+
+### 4.1 Negotiation
+
+A 1.2 device adds three fields to `CONN_INIT`. Older versions ignore unknown
+fields.
+
+```json
+{"type": "connection-init", "userId": "<uuid>", "connectionId": "<uuid v4>",
+ "timestamp": 1734000000000,
+ "protocol": 2, "identityKey": "<base64 Ed25519 public key>", "name": "<display name>"}
+```
+
+| Field | Meaning |
+|---|---|
+| `protocol` | Highest version the sender speaks |
+| `identityKey` | The device's long-term Ed25519 public key (32 bytes), see [encryption](../security/encryption.md#identity-keys) |
+| `connectionId` | Fresh random id for this connection. Already sent by v1, now used in the signature |
+| `name` | Display name, so a notice can name the peer even before discovery |
+
+If the peer's `CONN_INIT` has `protocol ≥ 2`, an `identityKey` and a
+`connectionId`, and this device has an identity, the connection uses v2.
+Otherwise it uses v1 exactly as in section 2.
+
+### 4.2 Signed handshake
+
+`KEY_HANDSHAKE` carries JSON instead of the bare key:
+
+```json
+{"key": "<base64 ephemeral X25519 public key>", "sig": "<base64 Ed25519 signature>"}
+```
+
+The signature covers this transcript:
+
+```
+"airchat-v2-handshake" ‖ 0x00 ‖ ephemeral key (32 bytes) ‖ signer userId ‖ 0x00 ‖ receiver's connectionId
+```
+
+(strings UTF-8). The receiver's `connectionId` is the one *it* sent in its
+`CONN_INIT`, so a signature recorded on one connection can't be replayed on
+another. The signer's `userId` binds the key to the id the connection is
+known by.
+
+The receiver then:
+
+1. Verifies the signature with the `identityKey` from the peer's
+   `CONN_INIT`. Invalid: close the connection.
+2. Asks its trust store whether that key belongs to this `userId`
+   ([trust on first use](../security/encryption.md#trust-on-first-use)).
+   Refused: close the connection.
+3. Derives the session key (4.3).
+
+### 4.3 Key derivation (v2)
+
+```
+shared = X25519(my_private, peer_public)
+salt   = "airchat-v2" ‖ lower ephemeral key ‖ higher ephemeral key
+key    = HKDF-SHA256(ikm = shared, salt = salt, info = (empty), length = 32)
+```
+
+The two ephemeral public keys are ordered bytewise so both sides compute the
+same salt. A v1 and a v2 derivation never give the same key.
+
+### 4.4 Receipts
+
+Receipts travel as a normal encrypted `CHAT_MSG` whose plaintext is:
+
+```json
+{"type": "receipt", "from": "<sender userId>", "status": "delivered", "ids": ["<message id>", "..."]}
+```
+
+| `status` | Sent when |
+|---|---|
+| `delivered` | A text message was stored, or an incoming file finished |
+| `read` | The message was seen: it arrived with the chat open, or the chat was opened later |
+
+Rules:
+- Receipts are only sent to v2 peers; a v1 peer would show them as text.
+- A receiver acknowledges **duplicates** too. A sender resends unacknowledged
+  text messages after a reconnect, and the receiver drops the copy (message
+  ids are unique) but confirms it, so the sender stops resending.
+- Status only moves forward (`sent → delivered → read`), so late or repeated
+  receipts change nothing.
+- As with messages, `from` is ignored and the connection's `userId` is used.
+
+### 4.5 Keepalive
+
+After the handshake, each side sends `PING` every 15 seconds. A `PING` is
+answered with `PONG`. Any frame counts as a sign of life; if nothing at all
+arrives for 45 seconds the connection is closed, so a peer that left
+without closing the socket (Wi-Fi off, sleep) disappears quickly.
+
 ## Versioning
 
-v1 has no version field. v2 (planned in M2) will start `CONN_INIT` with a
-version number and use a binary encoding; v2 devices will fall back to v1
-when talking to older peers.
+v1 has no version field: a missing `protocol` means v1. Each version adds
+fields that older versions ignore, and a device uses the highest version
+both sides announce.
+
+A device that has seen a peer's identity key refuses later v1 connections
+from that `userId`, because otherwise an attacker could skip authentication
+by pretending to be an older version. See
+[threat model](../security/threat-model.md).
+
+Planned: a binary message encoding (the JSON byte arrays in 2.3 are large)
+and streamed, resumable file chunks.

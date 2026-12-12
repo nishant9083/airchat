@@ -52,50 +52,213 @@ class MessageRepository {
   ///
   /// Transfer events carry only the message id, so this matches on id among
   /// messages that are still transferring.
-  Future<void> updateTransfer(
+  /// Updates the transfer of the in-progress file message with [id] and
+  /// returns the rows that were changed (as they were before the update).
+  ///
+  /// Transfer events carry only the message id, so this matches on id among
+  /// messages that are still transferring.
+  Future<List<MessageRow>> updateTransfer(
     String id, {
     required TransferState state,
     double? progress,
   }) {
     final outgoingFailed = state == TransferState.failed;
-    return (_db.update(_db.messages)..where(
-          (m) =>
-              m.id.equals(id) &
-              m.transferState.equalsValue(TransferState.inProgress),
-        ))
-        .write(
-          MessagesCompanion(
-            transferState: Value(state),
-            transferProgress: Value(progress),
-            // A failed upload means the message itself wasn't delivered.
-            delivery: outgoingFailed
-                ? const Value(DeliveryStatus.failed)
-                : const Value.absent(),
-          ),
-        );
+    return _db.transaction(() async {
+      Expression<bool> match($MessagesTable m) =>
+          m.id.equals(id) &
+          m.transferState.equalsValue(TransferState.inProgress);
+      final rows = await (_db.select(_db.messages)..where(match)).get();
+      if (rows.isEmpty) return rows;
+      await (_db.update(_db.messages)..where(match)).write(
+        MessagesCompanion(
+          transferState: Value(state),
+          transferProgress: Value(progress),
+          // A failed upload means the message itself wasn't delivered.
+          delivery: outgoingFailed
+              ? const Value(DeliveryStatus.failed)
+              : const Value.absent(),
+        ),
+      );
+      return rows;
+    });
   }
 
-  /// Marks transfers left "in progress" by a previous run as failed: they
-  /// cannot resume (yet). Call once at startup.
-  Future<int> failInterruptedTransfers() =>
+  /// Repairs state left by a previous run that ended mid-send. Call once at
+  /// startup.
+  ///
+  /// - Transfers still "in progress" can't resume (yet): marked failed, and
+  ///   outgoing ones count as not delivered.
+  /// - Text messages still "sending" go back to the outbox.
+  Future<void> recoverAfterRestart() => _db.transaction(() async {
+    await (_db.update(_db.messages)..where(
+          (m) =>
+              m.transferState.equalsValue(TransferState.inProgress) &
+              m.outgoing.equals(true),
+        ))
+        .write(
+          const MessagesCompanion(
+            transferState: Value(TransferState.failed),
+            transferProgress: Value(null),
+            delivery: Value(DeliveryStatus.failed),
+          ),
+        );
+    await (_db.update(_db.messages)
+          ..where((m) => m.transferState.equalsValue(TransferState.inProgress)))
+        .write(
+          const MessagesCompanion(
+            transferState: Value(TransferState.failed),
+            transferProgress: Value(null),
+          ),
+        );
+    await (_db.update(_db.messages)..where(
+          (m) =>
+              m.outgoing.equals(true) &
+              m.kind.equalsValue(MessageKind.text) &
+              m.delivery.equalsValue(DeliveryStatus.sending),
+        ))
+        .write(const MessagesCompanion(delivery: Value(DeliveryStatus.queued)));
+  });
+
+  /// Marks the peer's incoming messages read and returns the ids that were
+  /// unread (for read receipts).
+  Future<List<String>> markConversationRead(String peerId) =>
+      _db.transaction(() async {
+        Expression<bool> unread($MessagesTable m) =>
+            m.peerId.equals(peerId) &
+            m.outgoing.equals(false) &
+            m.isRead.equals(false);
+        final rows = await (_db.select(_db.messages)..where(unread)).get();
+        await (_db.update(
+          _db.messages,
+        )..where(unread)).write(const MessagesCompanion(isRead: Value(true)));
+        return [
+          for (final r in rows)
+            if (r.kind != MessageKind.system) r.id,
+        ];
+      });
+
+  /// Applies a delivery or read receipt to our outgoing messages. Status only
+  /// moves forward (`sent → delivered → read`), so late or repeated receipts
+  /// are harmless.
+  Future<void> applyReceipt(
+    String peerId,
+    Iterable<String> ids,
+    DeliveryStatus status,
+  ) {
+    final before = switch (status) {
+      DeliveryStatus.delivered => const [
+        DeliveryStatus.queued,
+        DeliveryStatus.sending,
+        DeliveryStatus.sent,
+        DeliveryStatus.failed,
+      ],
+      DeliveryStatus.read => const [
+        DeliveryStatus.queued,
+        DeliveryStatus.sending,
+        DeliveryStatus.sent,
+        DeliveryStatus.delivered,
+        DeliveryStatus.failed,
+      ],
+      _ => const <DeliveryStatus>[],
+    };
+    if (before.isEmpty) return Future.value();
+    return (_db.update(_db.messages)..where(
+          (m) =>
+              m.peerId.equals(peerId) &
+              m.outgoing.equals(true) &
+              m.id.isIn(ids.toList()) &
+              m.delivery.isIn(before.map((d) => d.name)),
+        ))
+        .write(MessagesCompanion(delivery: Value(status)));
+  }
+
+  /// Outgoing messages waiting to be sent to [peerId], oldest first.
+  Future<List<MessageRow>> outbox(String peerId) {
+    final query = _db.select(_db.messages)
+      ..where(
+        (m) =>
+            m.peerId.equals(peerId) &
+            m.outgoing.equals(true) &
+            m.delivery.equalsValue(DeliveryStatus.queued),
+      )
+      ..orderBy([
+        (m) => OrderingTerm.asc(m.createdAt),
+        (_) => OrderingTerm.asc(const CustomExpression<int>('rowid')),
+      ]);
+    return query.get();
+  }
+
+  /// Puts text messages that were sent to [peerId] but never acknowledged
+  /// back in the outbox. Only for peers that send receipts (they drop
+  /// duplicates), so nothing is shown twice.
+  Future<void> requeueUnacked(String peerId) =>
       (_db.update(_db.messages)..where(
-            (m) => m.transferState.equalsValue(TransferState.inProgress),
+            (m) =>
+                m.peerId.equals(peerId) &
+                m.outgoing.equals(true) &
+                m.kind.equalsValue(MessageKind.text) &
+                m.delivery.equalsValue(DeliveryStatus.sent),
+          ))
+          .write(
+            const MessagesCompanion(delivery: Value(DeliveryStatus.queued)),
+          );
+
+  /// Sets the delivery status only if it is currently one of [from], so a
+  /// receipt that arrived first is never overwritten.
+  Future<void> setDeliveryIf(
+    String peerId,
+    String id,
+    DeliveryStatus status, {
+    required List<DeliveryStatus> from,
+  }) =>
+      (_db.update(_db.messages)..where(
+            (m) =>
+                m.peerId.equals(peerId) &
+                m.id.equals(id) &
+                m.delivery.isIn(from.map((d) => d.name)),
+          ))
+          .write(MessagesCompanion(delivery: Value(status)));
+
+  /// Marks a queued attachment as being sent.
+  Future<void> startTransfer(String peerId, String id) =>
+      (_db.update(
+        _db.messages,
+      )..where((m) => m.peerId.equals(peerId) & m.id.equals(id))).write(
+        const MessagesCompanion(
+          delivery: Value(DeliveryStatus.sending),
+          transferState: Value(TransferState.inProgress),
+          transferProgress: Value(0),
+        ),
+      );
+
+  /// Puts a failed outgoing message back in the outbox.
+  Future<void> requeue(String peerId, String id) =>
+      (_db.update(_db.messages)..where(
+            (m) =>
+                m.peerId.equals(peerId) &
+                m.id.equals(id) &
+                m.outgoing.equals(true),
           ))
           .write(
             const MessagesCompanion(
-              transferState: Value(TransferState.failed),
+              delivery: Value(DeliveryStatus.queued),
+              transferState: Value(null),
               transferProgress: Value(null),
             ),
           );
 
-  Future<void> markConversationRead(String peerId) =>
-      (_db.update(_db.messages)..where(
-            (m) =>
-                m.peerId.equals(peerId) &
-                m.outgoing.equals(false) &
-                m.isRead.equals(false),
-          ))
-          .write(const MessagesCompanion(isRead: Value(true)));
+  /// Peers with at least one queued outgoing message.
+  Future<List<String>> peersWithQueued() async {
+    final query = _db.selectOnly(_db.messages, distinct: true)
+      ..addColumns([_db.messages.peerId])
+      ..where(
+        _db.messages.outgoing.equals(true) &
+            _db.messages.delivery.equalsValue(DeliveryStatus.queued),
+      );
+    return [
+      for (final row in await query.get()) row.read(_db.messages.peerId)!,
+    ];
+  }
 
   /// Deletes messages and returns them, so callers can delete their files.
   Future<List<MessageRow>> delete(String peerId, Iterable<String> ids) {
@@ -169,7 +332,6 @@ class MessageRepository {
           '''
 SELECT p.id AS p_id, p.display_name AS p_display_name,
        p.last_seen_at AS p_last_seen_at, p.created_at AS p_created_at,
-       p.identity_key AS p_identity_key, p.verified AS p_verified,
        (SELECT COUNT(*) FROM messages u
          WHERE u.peer_id = p.id AND u.outgoing = 0 AND u.is_read = 0) AS unread,
        m.*
@@ -192,8 +354,6 @@ ORDER BY COALESCE(m.created_at, p.last_seen_at) DESC
       'display_name': data['p_display_name'],
       'last_seen_at': data['p_last_seen_at'],
       'created_at': data['p_created_at'],
-      'identity_key': data['p_identity_key'],
-      'verified': data['p_verified'],
     });
     final last = data['id'] == null ? null : _db.messages.map(data);
     return ChatSummary(

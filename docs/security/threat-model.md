@@ -9,7 +9,7 @@ Keep this page honest: users rely on it to decide what to send.
 - Other people on that network may be curious or hostile.
 - A device itself (OS, storage) is trusted.
 
-## Protected (v1.2)
+## Protected (1.2)
 
 | Threat | Protection |
 |---|---|
@@ -19,18 +19,24 @@ Keep this page honest: users rely on it to decide what to send.
 | A malicious peer writing files outside the download folder | File names are sanitised (`sanitizeFileName`); output paths always stay in `received_files/` |
 | A malicious peer exhausting memory with a huge frame length | Frames over 16 MiB are rejected |
 | Malformed discovery packets crashing the app | Parsed defensively; ignored on error |
-| A connected peer posting messages or files **under another peer's id** | Since 1.2 the sender id is taken from the connection, not from the message payload. (The connection's id is still self-declared until identity keys arrive, see below) |
+| A connected peer posting messages or files **under another peer's id** | The sender id is taken from the connection, not from the payload, and a connection can't be rebound to another id (since 1.2) |
+| An active attacker **intercepting** a connection between two 1.2 devices (man-in-the-middle) | Handshake keys are signed with each device's identity key (protocol v2). After the first connection, a different key is refused and the user is warned (trust on first use) |
+| An attacker **impersonating a known contact** (same `userId`, different device) | Refused: the identity key doesn't match |
+| An attacker forcing two 1.2 devices back to unauthenticated v1 | Refused once the peer's key is known (downgrade protection) |
+| Lost messages when a peer drops mid-conversation | Outbox: messages wait until the peer reconnects; unacknowledged texts are resent and duplicates dropped by id |
 
 ## Not protected (known gaps)
 
 | Gap | Impact | Plan |
 |---|---|---|
-| **No peer authentication.** Handshake keys are not signed | An active attacker on the network can intercept the key exchange (man-in-the-middle) and read or alter everything | M2: identity keys + verification |
-| **Discovery is unauthenticated** | Anyone can announce themselves with any name, including another user's name | M2: discovery tied to identity keys |
+| **The first connection is trusted blindly** (trust on first use) | An attacker present the *first* time two devices connect can intercept that and later connections | Compare the security code in the chat menu; QR verification planned |
+| **Older peers are unauthenticated.** 1.0/1.1 devices speak v1 | Connections with them can be intercepted as before | Update both devices |
+| **Discovery is unauthenticated** | Anyone can announce themselves with any name, including another user's name, under a new `userId` | Check the security code for contacts that matter; discovery tied to identity keys planned |
+| **Identity key stored in app files** | Someone who can read the app's storage can copy the identity and impersonate the device | Move the seed to the platform keystore |
 | **Call audio is unencrypted** | Anyone on the network can listen to calls | M4: WebRTC (DTLS-SRTP) |
 | File names and sizes travel in clear text | Observers learn what is being sent | M2: encrypted headers |
 | Data at rest is unencrypted | Anyone with access to the device's storage can read chat history (`airchat.sqlite`) and files | M2: SQLCipher for the database |
-| No replay protection | A captured message could be re-sent within the same connection | M2: Noise handshake with counters |
+| No replay protection within a connection | A captured message could be re-sent within the same connection. Text duplicates are dropped by message id; call signals are not | Message counters |
 | Received files are trusted once saved | A malicious file could exploit the app that opens it | Out of scope; same as any file download |
 
 ## Reporting
