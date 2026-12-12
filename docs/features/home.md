@@ -19,25 +19,31 @@ connects network events to storage.
 2. Discovery starts (`ConnectionService.startDiscovery`).
 3. The TCP server starts (`ConnectionService.startServer`).
 
+## Lists
+
+- **Chats** come from `chatListProvider`: each peer with their latest message
+  and unread count, most recently active first. Discovered devices you have
+  never chatted with are listed above them; tapping one creates the peer
+  (`ChatService.ensurePeer`) and opens the chat.
+- **Calls** come from `callLogProvider`.
+- Deleting a chat deletes the peer and, through the database's cascade, all
+  of their messages.
+
 ## Incoming events
 
-`_setupEventListeners` subscribes to:
-
-| Stream | Action |
-|---|---|
-| `discoveredDevicesStream` | updates `ConnectionStateProvider.discovered` |
-| `messageEventsStream` | creates the contact if new, appends a text message, notifies if the app is in the background. Call signalling messages only trigger the incoming-call notification |
-| `fileEventsStream` | appends a file message in the "in progress" state ([storage](../data/storage.md#transfer-progress) tracks progress) |
-
-`_userForEvent` creates the contact on first contact and keeps their display
-name current.
+`_setupEventListeners` subscribes to `discoveredDevicesStream` and updates
+`connectionStateProvider.discovered`. Incoming messages and files are stored
+by `ChatService` for the whole app lifetime (see
+[storage](../data/storage.md#writing-chatservice)), whether or not the home
+screen is showing.
 
 ## Lifecycle
 
 - **Resumed:** clears notifications; after being hidden, restarts discovery
   so the peer list is fresh.
-- Other states are recorded in `ConnectionStateProvider.appState`, which
-  decides whether to show notifications.
+- Other states are recorded in `connectionStateProvider.appState`, which
+  `ChatService` checks to decide whether to notify and whether incoming
+  messages count as read.
 
 ## Layout choice
 

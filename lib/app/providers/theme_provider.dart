@@ -1,5 +1,10 @@
 import 'package:airchat/core/storage/hive_boxes.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:material_ui/material_ui.dart';
+
+final themeModeProvider = ChangeNotifierProvider<ThemeProvider>(
+  (ref) => ThemeProvider(),
+);
 
 /// The user's light/dark/system theme choice, persisted in settings.
 class ThemeProvider extends ChangeNotifier {

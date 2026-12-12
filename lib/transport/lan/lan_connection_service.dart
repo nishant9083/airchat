@@ -326,8 +326,11 @@ class LanConnectionService implements BaseConnectionService {
           cipherText: List<int>.from(enc['cipherText'] as List),
           mac: enc['mac'] as String,
         );
+        // `from` is taken from the authenticated connection, not from the
+        // payload, so a peer cannot post messages under another id.
         _messageController.add(
-          jsonDecode(utf8.decode(plain)) as Map<String, dynamic>,
+          (jsonDecode(utf8.decode(plain)) as Map<String, dynamic>)
+            ..['from'] = conn.peerId,
         );
 
       case FrameType.fileHeader:
@@ -337,6 +340,7 @@ class LanConnectionService implements BaseConnectionService {
           await receivedFilesDir(),
         );
         final header = Map<String, dynamic>.of(conn.incoming!.header)
+          ..['from'] = conn.peerId
           ..['filePath'] = conn.incoming!.outFile.path
           ..['fileName'] = p.basename(conn.incoming!.outFile.path);
         _fileController.add(header);
@@ -482,7 +486,9 @@ class LanConnectionService implements BaseConnectionService {
             'nonce': enc.nonce,
             'mac': enc.mac,
             'fileType': fileKindFromPath(filePath).wireName,
-            'timestamp': DateTime.now().toIso8601String(),
+            // The message id, so both sides store the file under the same id.
+            // v1.0 sent the current time here; receivers treat it as opaque.
+            'timestamp': id,
           }),
         ),
       );

@@ -13,7 +13,7 @@
 | Option | Stored as | Effect |
 |---|---|---|
 | Display name | `displayName` | Sent in discovery and messages. Other devices see it after discovery restarts |
-| Theme | `themeMode` | Applied immediately through `ThemeProvider` |
+| Theme | `themeMode` | Applied immediately through `themeModeProvider` |
 | Notifications (desktop) | `notifications` | Stored only; not yet used to suppress notifications |
 
 ## Removed in 1.1

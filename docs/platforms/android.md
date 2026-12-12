@@ -35,7 +35,7 @@ they only affect HTTP clients, not raw sockets.
 
 Files go to the app's media folder
 `/storage/emulated/0/Android/media/com.airchat.app/AirChat`, which needs no
-storage permission. See [storage](../data/storage.md#file-locations).
+storage permission. See [storage](../data/storage.md#files).
 
 ## Release builds
 

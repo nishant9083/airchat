@@ -1,9 +1,7 @@
-import 'package:airchat/app/providers/theme_provider.dart';
 import 'package:airchat/core/storage/hive_boxes.dart';
 import 'package:airchat/features/settings/widgets/theme_mode_picker.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -178,8 +176,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             // _buildConnectionPrefsCard(theme, colorScheme),
             // const SizedBox(height: 32),
             // Theme toggle section
-            Consumer<ThemeProvider>(
-              builder: (context, themeProvider, _) {
+            Builder(
+              builder: (context) {
                 return Card(
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(24),

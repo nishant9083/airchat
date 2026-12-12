@@ -122,7 +122,7 @@ On `FILE_HEADER` the receiver:
 - picks the output path with `uniqueFilePath()` inside
   `<files dir>/received_files/`. **The sender's file name is sanitised**,
   so names like `../../x` cannot escape that folder,
-- emits a `fileEventStream` event (the UI creates the message).
+- emits a `fileEventStream` event (`ChatService` creates the message).
 
 On `FILE_END` it checks the byte count, decrypts (authenticating the whole
 file), writes the output and deletes the temp file. A failed or tampered
@@ -141,8 +141,8 @@ with status codes from `TransferStatus` (`transport/transfer_progress.dart`):
 | 4 | cancelled (not produced yet) |
 
 In-progress events are emitted at most every 100 ms per transfer; the
-final event is always emitted. `TransferTracker` saves them to the message.
-See [storage](../data/storage.md#transfer-progress).
+final event is always emitted. `ChatService` saves them to the message.
+See [storage](../data/storage.md#writing-chatservice).
 
 ## Testing
 

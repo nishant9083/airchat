@@ -3,8 +3,8 @@
 // Check in to version control
 
 import 'package:hive_ce/hive_ce.dart';
-import 'package:airchat/data/models/chat_message.dart';
-import 'package:airchat/data/models/chat_user.dart';
+import 'package:airchat/data/legacy/chat_message.dart';
+import 'package:airchat/data/legacy/chat_user.dart';
 
 extension HiveRegistrar on HiveInterface {
   void registerAdapters() {

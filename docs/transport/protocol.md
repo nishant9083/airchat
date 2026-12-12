@@ -101,7 +101,12 @@ Decrypting with AES-256-GCM gives this JSON:
 | `message` | text | A chat message |
 | `call` | `__CALL_INVITE__`, `__CALL_ACCEPT__`, `__CALL_REJECT__`, `__CALL_END__` | Call signalling, see [calls](calls.md) |
 
-`timestamp` is the sender's message id (currently an ISO-8601 time string).
+`timestamp` is the sender's message id: a UUIDv7 since 1.2, an ISO-8601 time
+string before. Receivers treat it as an opaque string.
+
+`from` is informational only. Since 1.2 receivers ignore it and use the
+`userId` of the connection the frame arrived on, so a peer cannot post under
+another peer's id.
 
 ### 2.4 File transfer
 
@@ -123,7 +128,7 @@ split across `FILE_DATA` frames, and the nonce and MAC travel in the header.
   "nonce": "<base64>",
   "mac": "<base64>",
   "fileType": "image",
-  "timestamp": "<transfer id>"
+  "timestamp": "<message id>"
 }
 ```
 
@@ -132,7 +137,7 @@ split across `FILE_DATA` frames, and the nonce and MAC travel in the header.
 | `fileName` | **Untrusted.** Receivers must sanitise it (AirChat ≥ 1.1 does) |
 | `fileSize` | Size of the **ciphertext** in bytes, equal to the plaintext size for GCM |
 | `fileType` | `image`, `video`, `audio` or `file`, chosen by extension |
-| `timestamp` | Identifies the transfer; becomes the receiver's message id |
+| `timestamp` | The sender's message id (since 1.2; before, the time the transfer started). Identifies the transfer and becomes the receiver's message id, so both devices store the file under the same id. `from` is ignored as for messages |
 
 Rules:
 - Only one file may be in flight per connection. A new `FILE_HEADER` aborts

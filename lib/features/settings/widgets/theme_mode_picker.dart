@@ -1,10 +1,10 @@
 import 'package:airchat/app/providers/theme_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 
 /// Light / dark / system theme selector, shared by the mobile and desktop
 /// settings screens.
-class ThemeModePicker extends StatelessWidget {
+class ThemeModePicker extends ConsumerWidget {
   const ThemeModePicker({super.key});
 
   static const _options = [
@@ -14,8 +14,8 @@ class ThemeModePicker extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) {
-    final themeProvider = context.watch<ThemeProvider>();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final themeProvider = ref.watch(themeModeProvider);
     final colorScheme = Theme.of(context).colorScheme;
     final textStyle = Theme.of(
       context,

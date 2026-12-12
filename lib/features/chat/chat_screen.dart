@@ -2,9 +2,10 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:airchat/app/providers/connection_state_provider.dart';
-import 'package:airchat/data/models/chat_message.dart';
-import 'package:airchat/data/models/chat_user.dart';
+import 'package:airchat/data/db/app_database.dart';
+import 'package:airchat/data/providers.dart';
 import 'package:airchat/features/calls/call_overlay_service.dart';
+import 'package:airchat/features/calls/call_peer.dart';
 import 'package:airchat/features/calls/call_state_provider.dart';
 import 'package:airchat/features/calls/calling_screen.dart';
 import 'package:airchat/features/chat/media_selection.dart';
@@ -14,52 +15,67 @@ import 'package:airchat/shared/media/image_viewer.dart';
 import 'package:airchat/shared/media/video_viewer.dart';
 import 'package:airchat/shared/widgets/snackbar_util.dart';
 import 'package:airchat/transport/connection_service.dart';
-import 'package:airchat/transport/transfer_progress.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:hive_ce_flutter/hive_flutter.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_file/open_file.dart';
-import 'package:provider/provider.dart';
 
-class ChatScreen extends StatefulWidget {
-  final ChatUser user;
-  const ChatScreen({super.key, required this.user});
+/// Full-screen conversation, used on phones.
+class ChatScreen extends ConsumerStatefulWidget {
+  const ChatScreen({super.key, required this.peerId});
+
+  final String peerId;
 
   @override
-  State<ChatScreen> createState() => _ChatScreenState();
+  ConsumerState<ChatScreen> createState() => _ChatScreenState();
 }
 
-class _ChatScreenState extends State<ChatScreen> {
+class _ChatScreenState extends ConsumerState<ChatScreen> {
+  static const int _pageSize = 100;
+
   final TextEditingController _controller = TextEditingController();
-  late Box<ChatUser> _userBox;
   final ScrollController _scrollController = ScrollController();
-  final Map<int, ChatMessage> _selectedMessages = {};
+
+  /// Selected messages by id.
+  final Map<String, MessageRow> _selectedMessages = {};
   bool get _isSelectionMode => _selectedMessages.isNotEmpty;
+
+  /// How many of the newest messages are loaded; grows as the user scrolls
+  /// back.
+  int _limit = _pageSize;
+
+  String get _peerId => widget.peerId;
 
   @override
   void initState() {
     super.initState();
-    _userBox = Hive.box<ChatUser>('chat_users');
-    // Mark all as read on open
-    final user = _userBox.get(widget.user.id);
-    if (user != null) {
-      for (var msg in user.messages) {
-        if (!msg.isMe && !msg.isRead) {
-          msg.isRead = true;
-        }
-      }
-      user.save();
+    unawaited(ref.read(chatServiceProvider).markRead(_peerId));
+    _scrollController.addListener(_onScroll);
+  }
+
+  /// The list is reversed (newest at the bottom, offset 0), so reaching the
+  /// max extent means the oldest loaded message is visible.
+  void _onScroll() {
+    final pos = _scrollController.position;
+    if (pos.pixels >= pos.maxScrollExtent - 200) {
+      final loaded =
+          ref
+              .read(conversationProvider((peerId: _peerId, limit: _limit)))
+              .value
+              ?.length ??
+          0;
+      if (loaded >= _limit) setState(() => _limit += _pageSize);
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
   }
 
   void _scrollToBottom() {
     if (_scrollController.hasClients) {
-      _scrollController.animateTo(
-        _scrollController.position.maxScrollExtent,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOut,
+      unawaited(
+        _scrollController.animateTo(
+          0,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        ),
       );
     }
   }
@@ -75,40 +91,15 @@ class _ChatScreenState extends State<ChatScreen> {
     SnackbarUtil.show(context, message: message);
   }
 
-  void _sendMessage() async {
+  Future<void> _sendMessage() async {
+    final text = _controller.text.trim();
+    if (text.isEmpty) return;
+    _controller.clear();
+    setState(() {});
+    _scrollToBottom();
     try {
-      final text = _controller.text.trim();
-      if (text.isEmpty) return;
-
-      final user = _userBox.get(widget.user.id);
-      if (user == null) return;
-
-      final id = DateTime.now().toIso8601String();
-      final msg = ChatMessage(
-        id: id,
-        senderId: 'me',
-        text: text,
-        timestamp: DateTime.now(),
-        isMe: true,
-        isRead: true,
-        type: 'text',
-      );
-
-      _controller.clear();
-      user.messages.add(msg);
-      await user.save();
-      try {
-        await ConnectionService.sendMessage(id, user.id, text, 'message');
-      } catch (_) {
-        msg.status = TransferStatus.failed;
-        await user.save();
-        rethrow;
-      }
-      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
+      await ref.read(chatServiceProvider).sendText(_peerId, text);
     } catch (e) {
-      if (kDebugMode) {
-        print('Error sending message: $e');
-      }
       showSnackbar('Failed to send message: $e');
     }
   }
@@ -117,56 +108,49 @@ class _ChatScreenState extends State<ChatScreen> {
     String filePath,
     String fileName,
   ) async {
+    _scrollToBottom();
     try {
-      final user = _userBox.get(widget.user.id);
-      if (user == null) return;
-
-      final String id = DateTime.now().toIso8601String();
-      final msg = ChatMessage(
-        id: id,
-        senderId: 'me',
-        text: '',
-        timestamp: DateTime.now(),
-        isMe: true,
-        isRead: true,
-        type: 'audio',
-        fileName: fileName,
-        filePath: filePath,
-        mimeType: 'audio/m4a',
-      );
-
-      user.messages.add(msg);
-      await user.save();
-      try {
-        await ConnectionService.sendFile(
-          id,
-          widget.user.id,
-          filePath,
-          fileName,
-        );
-      } catch (_) {
-        msg.status = TransferStatus.failed;
-        await user.save();
-        rethrow;
-      }
-      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
+      await ref
+          .read(chatServiceProvider)
+          .sendAttachment(
+            _peerId,
+            sourcePath: filePath,
+            name: fileName,
+            kind: MessageKind.audio,
+            copy: false,
+          );
     } catch (e) {
-      if (kDebugMode) {
-        print('Error sending audio recording: $e');
-      }
       showSnackbar('Failed to send audio recording: $e');
     }
   }
 
+  Future<void> _deleteSelected({required bool deleteMedia}) async {
+    final ids = _selectedMessages.keys.toList();
+    setState(_selectedMessages.clear);
+    await ref
+        .read(chatServiceProvider)
+        .deleteMessages(_peerId, ids, deleteMedia: deleteMedia);
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Consumer2<ConnectionStateProvider, CallStateProvider>(
-      builder: (context, connProvider, callProvider, _) {
+    final connProvider = ref.watch(connectionStateProvider);
+    final callProvider = ref.read(callStateProvider);
+    final peer = ref.watch(peerProvider(_peerId)).value;
+    final name =
+        peer?.displayName ?? connProvider.discovered[_peerId] ?? 'Unknown';
+    final messages =
+        ref
+            .watch(conversationProvider((peerId: _peerId, limit: _limit)))
+            .value ??
+        const <MessageRow>[];
+    return Builder(
+      builder: (context) {
         // Determine status
         String statusText;
         Color statusColor;
         final isConnected = connProvider.connectedPeers.any(
-          (p) => p.userId == widget.user.id,
+          (p) => p.userId == _peerId,
         );
         if (isConnected) {
           statusText = 'Connected';
@@ -204,14 +188,14 @@ class _ChatScreenState extends State<ChatScreen> {
                     title: Text('${_selectedMessages.length}'),
                     actions: [
                       if (_selectedMessages.length == 1 &&
-                          _selectedMessages.entries.first.value.type == 'text')
+                          _selectedMessages.values.first.kind ==
+                              MessageKind.text)
                         IconButton(
                           icon: const Icon(Icons.copy),
                           onPressed: () async {
                             await Clipboard.setData(
                               ClipboardData(
-                                text:
-                                    _selectedMessages.entries.first.value.text,
+                                text: _selectedMessages.values.first.body,
                               ),
                             );
                             showSnackbar('Message copied');
@@ -225,11 +209,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
                           // Check if any selected message contains media (file, image, audio, video)
                           final bool containsMedia = messagesToDelete.any(
-                            (msg) =>
-                                msg.type == 'image' ||
-                                msg.type == 'file' ||
-                                msg.type == 'audio' ||
-                                msg.type == 'video',
+                            (msg) => msg.filePath != null,
                           );
 
                           // Show dialog
@@ -257,14 +237,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                   TextButton(
                                     onPressed: () async {
                                       Navigator.of(context).pop();
-                                      await deleteMessages(
-                                        deleteMedia: false,
-                                        messagesToDelete: messagesToDelete,
-                                        user: widget.user,
-                                      );
-                                      setState(() {
-                                        _selectedMessages.clear();
-                                      });
+                                      await _deleteSelected(deleteMedia: false);
                                     },
                                     child: const Text(
                                       'Delete',
@@ -322,14 +295,9 @@ class _ChatScreenState extends State<ChatScreen> {
                                       TextButton(
                                         onPressed: () async {
                                           Navigator.of(context).pop();
-                                          await deleteMessages(
+                                          await _deleteSelected(
                                             deleteMedia: deleteMediaFromStorage,
-                                            messagesToDelete: messagesToDelete,
-                                            user: widget.user,
                                           );
-                                          setState(() {
-                                            _selectedMessages.clear();
-                                          });
                                         },
                                         child: const Text(
                                           'Delete',
@@ -355,15 +323,13 @@ class _ChatScreenState extends State<ChatScreen> {
                   )
                 : AppBar(
                     elevation: 10,
-                    title: ValueListenableBuilder(
-                      valueListenable: _userBox.listenable(),
-                      builder: (context, Box<ChatUser> box, _) {
-                        final user = box.get(widget.user.id);
+                    title: Builder(
+                      builder: (context) {
                         return Column(
                           mainAxisAlignment: MainAxisAlignment.start,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(user?.name ?? 'Unknown'),
+                            Text(name),
                             Text(
                               statusText,
                               style: TextStyle(
@@ -376,10 +342,10 @@ class _ChatScreenState extends State<ChatScreen> {
                       },
                     ),
                     actions: [
-                      Consumer2<ConnectionStateProvider, CallStateProvider>(
-                        builder: (context, connProvider, callProvider, _) {
+                      Builder(
+                        builder: (context) {
                           final isConnected = connProvider.connectedPeers.any(
-                            (p) => p.userId == widget.user.id,
+                            (p) => p.userId == _peerId,
                           );
                           return IconButton(
                             icon: const Icon(Icons.call),
@@ -388,12 +354,16 @@ class _ChatScreenState extends State<ChatScreen> {
                                     try {
                                       final id = DateTime.now()
                                           .toIso8601String();
+                                      final callPeer = CallPeer(
+                                        id: _peerId,
+                                        name: name,
+                                      );
                                       callProvider.startOutgoingCall(
-                                        widget.user.id,
+                                        _peerId,
                                         id,
                                       );
                                       await ConnectionService.sendCallInvite(
-                                        widget.user.id,
+                                        _peerId,
                                         id,
                                       );
                                       if (Platform.isAndroid ||
@@ -402,13 +372,13 @@ class _ChatScreenState extends State<ChatScreen> {
                                           Navigator.of(context).push(
                                             MaterialPageRoute<void>(
                                               builder: (_) =>
-                                                  CallScreen(user: widget.user),
+                                                  CallScreen(user: callPeer),
                                             ),
                                           );
                                         }
                                       } else {
                                         DraggableOverlayService().showOverlay(
-                                          widget.user,
+                                          callPeer,
                                         );
                                       }
                                     } on Exception catch (e) {
@@ -443,7 +413,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                 return StatefulBuilder(
                                   builder: (context, setState) => AlertDialog(
                                     title: Text(
-                                      'Delete${widget.user.messages.length > 1 ? ' ${widget.user.messages.length}' : ''} message${widget.user.messages.length > 1 ? 's' : ''}?',
+                                      'Clear this chat?',
                                       style: TextStyle(fontSize: 18),
                                     ),
                                     content: Column(
@@ -482,12 +452,13 @@ class _ChatScreenState extends State<ChatScreen> {
                                       TextButton(
                                         onPressed: () async {
                                           Navigator.of(context).pop();
-                                          await deleteMessages(
-                                            deleteMedia: deleteMediaFromStorage,
-                                            messagesToDelete:
-                                                widget.user.messages,
-                                            user: widget.user,
-                                          );
+                                          await ref
+                                              .read(chatServiceProvider)
+                                              .clearConversation(
+                                                _peerId,
+                                                deleteMedia:
+                                                    deleteMediaFromStorage,
+                                              );
                                         },
                                         child: const Text(
                                           'Delete',
@@ -517,43 +488,44 @@ class _ChatScreenState extends State<ChatScreen> {
             body: Column(
               children: [
                 Expanded(
-                  child: ValueListenableBuilder(
-                    valueListenable: _userBox.listenable(),
-                    builder: (context, Box<ChatUser> box, _) {
-                      final user = box.get(widget.user.id);
-                      if (user == null) {
-                        return const Center(child: Text('User not found'));
-                      }
-                      // WidgetsBinding.instance
-                      //     .addPostFrameCallback((_) => _scrollToBottom());
+                  child: Builder(
+                    builder: (context) {
+                      // Oldest first, for the media viewers.
+                      final chronological = messages.reversed.toList();
                       return ListView.builder(
                         controller: _scrollController,
+                        reverse: true,
                         scrollCacheExtent: const ScrollCacheExtent.pixels(500),
                         padding: const EdgeInsets.symmetric(vertical: 16),
-                        itemCount: user.messages.length,
+                        itemCount: messages.length,
                         itemBuilder: (context, index) {
-                          final msg = user.messages[index];
+                          final msg = messages[index];
                           return LongPressWrapper(
+                            key: ValueKey(msg.id),
                             onLongPress: () {
                               setState(() {
-                                _selectedMessages[index] = msg;
+                                _selectedMessages[msg.id] = msg;
                               });
                             },
                             onTap: () async {
                               if (_isSelectionMode) {
                                 setState(() {
-                                  if (_selectedMessages.containsKey(index)) {
-                                    _selectedMessages.remove(index);
+                                  if (_selectedMessages.containsKey(msg.id)) {
+                                    _selectedMessages.remove(msg.id);
                                   } else {
-                                    _selectedMessages[index] = msg;
+                                    _selectedMessages[msg.id] = msg;
                                   }
                                 });
-                              } else if (msg.type == 'image') {
-                                if (!msg.isMe && msg.status != 1.0) {
+                              } else if (msg.kind == MessageKind.image) {
+                                if (!isAttachmentReady(msg)) {
                                   return;
                                 }
-                                final List<String> filePaths = user.messages
-                                    .where((m) => m.type == 'image')
+                                final List<String> filePaths = chronological
+                                    .where(
+                                      (m) =>
+                                          m.kind == MessageKind.image &&
+                                          m.filePath != null,
+                                    )
                                     .map((m) => m.filePath!)
                                     .toList();
                                 final int cIndex = filePaths.indexOf(
@@ -568,12 +540,16 @@ class _ChatScreenState extends State<ChatScreen> {
                                     barrierDismissible: true,
                                   ),
                                 );
-                              } else if (msg.type == 'video') {
-                                if (!msg.isMe && msg.status != 1.0) {
+                              } else if (msg.kind == MessageKind.video) {
+                                if (!isAttachmentReady(msg)) {
                                   return;
                                 }
-                                final List<String> videoPaths = user.messages
-                                    .where((m) => m.type == 'video')
+                                final List<String> videoPaths = chronological
+                                    .where(
+                                      (m) =>
+                                          m.kind == MessageKind.video &&
+                                          m.filePath != null,
+                                    )
                                     .map((m) => m.filePath!)
                                     .toList();
                                 final int vIndex = videoPaths.indexOf(
@@ -589,8 +565,8 @@ class _ChatScreenState extends State<ChatScreen> {
                                     barrierDismissible: true,
                                   ),
                                 );
-                              } else if (msg.type == 'file') {
-                                if (!msg.isMe && msg.status != 1.0) {
+                              } else if (msg.kind == MessageKind.file) {
+                                if (!isAttachmentReady(msg)) {
                                   return;
                                 }
                                 final result = await OpenFile.open(
@@ -604,18 +580,18 @@ class _ChatScreenState extends State<ChatScreen> {
                               }
                             },
                             child: Container(
-                              color: _selectedMessages.containsKey(index)
+                              color: _selectedMessages.containsKey(msg.id)
                                   ? Colors.blue.withValues(alpha: .2)
                                   : Colors.transparent,
                               padding: EdgeInsets.symmetric(horizontal: 16),
                               margin: const EdgeInsets.symmetric(vertical: 4),
                               child: Column(
-                                crossAxisAlignment: msg.isMe
+                                crossAxisAlignment: msg.outgoing
                                     ? CrossAxisAlignment.end
                                     : CrossAxisAlignment.start,
                                 children: [
                                   Align(
-                                    alignment: msg.isMe
+                                    alignment: msg.outgoing
                                         ? Alignment.centerRight
                                         : Alignment.centerLeft,
                                     child: Container(
@@ -625,7 +601,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                             0.8,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: msg.isMe
+                                        color: msg.outgoing
                                             ? Theme.of(context).primaryColor
                                             : colorScheme.secondary,
                                         borderRadius: BorderRadius.circular(16),
@@ -762,9 +738,10 @@ class _ChatScreenState extends State<ChatScreen> {
                                                               context,
                                                             );
                                                             pickImage(
-                                                              _userBox,
-                                                              widget.user.id,
-                                                              _scrollToBottom,
+                                                              ref.read(
+                                                                chatServiceProvider,
+                                                              ),
+                                                              _peerId,
                                                               showSnackbar,
                                                             );
                                                           },
@@ -780,9 +757,10 @@ class _ChatScreenState extends State<ChatScreen> {
                                                               context,
                                                             );
                                                             pickVideo(
-                                                              _userBox,
-                                                              widget.user.id,
-                                                              _scrollToBottom,
+                                                              ref.read(
+                                                                chatServiceProvider,
+                                                              ),
+                                                              _peerId,
                                                               showSnackbar,
                                                             );
                                                           },
@@ -797,10 +775,11 @@ class _ChatScreenState extends State<ChatScreen> {
                                                               context,
                                                             );
                                                             pickFile(
-                                                              'audio',
-                                                              _userBox,
-                                                              widget.user.id,
-                                                              _scrollToBottom,
+                                                              MessageKind.audio,
+                                                              ref.read(
+                                                                chatServiceProvider,
+                                                              ),
+                                                              _peerId,
                                                               showSnackbar,
                                                             );
                                                           },
@@ -816,10 +795,11 @@ class _ChatScreenState extends State<ChatScreen> {
                                                               context,
                                                             );
                                                             pickFile(
-                                                              'file',
-                                                              _userBox,
-                                                              widget.user.id,
-                                                              _scrollToBottom,
+                                                              MessageKind.file,
+                                                              ref.read(
+                                                                chatServiceProvider,
+                                                              ),
+                                                              _peerId,
                                                               showSnackbar,
                                                             );
                                                           },
@@ -856,9 +836,8 @@ class _ChatScreenState extends State<ChatScreen> {
                                 IconButton(
                                   onPressed: () => isConnected
                                       ? openCamera(
-                                          _userBox,
-                                          widget.user.id,
-                                          _scrollToBottom,
+                                          ref.read(chatServiceProvider),
+                                          _peerId,
                                           showSnackbar,
                                         )
                                       : null,

@@ -1,0 +1,2212 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+
+part of 'app_database.dart';
+
+// ignore_for_file: type=lint
+class $PeersTable extends Peers with TableInfo<$PeersTable, PeerRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PeersTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _displayNameMeta = const VerificationMeta(
+    'displayName',
+  );
+  @override
+  late final GeneratedColumn<String> displayName = GeneratedColumn<String>(
+    'display_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _lastSeenAtMeta = const VerificationMeta(
+    'lastSeenAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> lastSeenAt = GeneratedColumn<DateTime>(
+    'last_seen_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _identityKeyMeta = const VerificationMeta(
+    'identityKey',
+  );
+  @override
+  late final GeneratedColumn<Uint8List> identityKey =
+      GeneratedColumn<Uint8List>(
+        'identity_key',
+        aliasedName,
+        true,
+        type: DriftSqlType.blob,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _verifiedMeta = const VerificationMeta(
+    'verified',
+  );
+  @override
+  late final GeneratedColumn<bool> verified = GeneratedColumn<bool>(
+    'verified',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("verified" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    displayName,
+    lastSeenAt,
+    createdAt,
+    identityKey,
+    verified,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'peers';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PeerRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('display_name')) {
+      context.handle(
+        _displayNameMeta,
+        displayName.isAcceptableOrUnknown(
+          data['display_name']!,
+          _displayNameMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_displayNameMeta);
+    }
+    if (data.containsKey('last_seen_at')) {
+      context.handle(
+        _lastSeenAtMeta,
+        lastSeenAt.isAcceptableOrUnknown(
+          data['last_seen_at']!,
+          _lastSeenAtMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_lastSeenAtMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('identity_key')) {
+      context.handle(
+        _identityKeyMeta,
+        identityKey.isAcceptableOrUnknown(
+          data['identity_key']!,
+          _identityKeyMeta,
+        ),
+      );
+    }
+    if (data.containsKey('verified')) {
+      context.handle(
+        _verifiedMeta,
+        verified.isAcceptableOrUnknown(data['verified']!, _verifiedMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  PeerRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PeerRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      displayName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}display_name'],
+      )!,
+      lastSeenAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_seen_at'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      identityKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}identity_key'],
+      ),
+      verified: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}verified'],
+      )!,
+    );
+  }
+
+  @override
+  $PeersTable createAlias(String alias) {
+    return $PeersTable(attachedDatabase, alias);
+  }
+}
+
+class PeerRow extends DataClass implements Insertable<PeerRow> {
+  /// The peer's stable `userId` (see docs/transport/protocol.md).
+  final String id;
+  final String displayName;
+  final DateTime lastSeenAt;
+  final DateTime createdAt;
+
+  /// Long-term identity public key, once transport v2 provides one.
+  final Uint8List? identityKey;
+
+  /// Whether the user has verified [identityKey] (QR / safety number).
+  final bool verified;
+  const PeerRow({
+    required this.id,
+    required this.displayName,
+    required this.lastSeenAt,
+    required this.createdAt,
+    this.identityKey,
+    required this.verified,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['display_name'] = Variable<String>(displayName);
+    map['last_seen_at'] = Variable<DateTime>(lastSeenAt);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    if (!nullToAbsent || identityKey != null) {
+      map['identity_key'] = Variable<Uint8List>(identityKey);
+    }
+    map['verified'] = Variable<bool>(verified);
+    return map;
+  }
+
+  PeersCompanion toCompanion(bool nullToAbsent) {
+    return PeersCompanion(
+      id: Value(id),
+      displayName: Value(displayName),
+      lastSeenAt: Value(lastSeenAt),
+      createdAt: Value(createdAt),
+      identityKey: identityKey == null && nullToAbsent
+          ? const Value.absent()
+          : Value(identityKey),
+      verified: Value(verified),
+    );
+  }
+
+  factory PeerRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PeerRow(
+      id: serializer.fromJson<String>(json['id']),
+      displayName: serializer.fromJson<String>(json['displayName']),
+      lastSeenAt: serializer.fromJson<DateTime>(json['lastSeenAt']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      identityKey: serializer.fromJson<Uint8List?>(json['identityKey']),
+      verified: serializer.fromJson<bool>(json['verified']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'displayName': serializer.toJson<String>(displayName),
+      'lastSeenAt': serializer.toJson<DateTime>(lastSeenAt),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'identityKey': serializer.toJson<Uint8List?>(identityKey),
+      'verified': serializer.toJson<bool>(verified),
+    };
+  }
+
+  PeerRow copyWith({
+    String? id,
+    String? displayName,
+    DateTime? lastSeenAt,
+    DateTime? createdAt,
+    Value<Uint8List?> identityKey = const Value.absent(),
+    bool? verified,
+  }) => PeerRow(
+    id: id ?? this.id,
+    displayName: displayName ?? this.displayName,
+    lastSeenAt: lastSeenAt ?? this.lastSeenAt,
+    createdAt: createdAt ?? this.createdAt,
+    identityKey: identityKey.present ? identityKey.value : this.identityKey,
+    verified: verified ?? this.verified,
+  );
+  PeerRow copyWithCompanion(PeersCompanion data) {
+    return PeerRow(
+      id: data.id.present ? data.id.value : this.id,
+      displayName: data.displayName.present
+          ? data.displayName.value
+          : this.displayName,
+      lastSeenAt: data.lastSeenAt.present
+          ? data.lastSeenAt.value
+          : this.lastSeenAt,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      identityKey: data.identityKey.present
+          ? data.identityKey.value
+          : this.identityKey,
+      verified: data.verified.present ? data.verified.value : this.verified,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PeerRow(')
+          ..write('id: $id, ')
+          ..write('displayName: $displayName, ')
+          ..write('lastSeenAt: $lastSeenAt, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('identityKey: $identityKey, ')
+          ..write('verified: $verified')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    displayName,
+    lastSeenAt,
+    createdAt,
+    $driftBlobEquality.hash(identityKey),
+    verified,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PeerRow &&
+          other.id == this.id &&
+          other.displayName == this.displayName &&
+          other.lastSeenAt == this.lastSeenAt &&
+          other.createdAt == this.createdAt &&
+          $driftBlobEquality.equals(other.identityKey, this.identityKey) &&
+          other.verified == this.verified);
+}
+
+class PeersCompanion extends UpdateCompanion<PeerRow> {
+  final Value<String> id;
+  final Value<String> displayName;
+  final Value<DateTime> lastSeenAt;
+  final Value<DateTime> createdAt;
+  final Value<Uint8List?> identityKey;
+  final Value<bool> verified;
+  final Value<int> rowid;
+  const PeersCompanion({
+    this.id = const Value.absent(),
+    this.displayName = const Value.absent(),
+    this.lastSeenAt = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.identityKey = const Value.absent(),
+    this.verified = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PeersCompanion.insert({
+    required String id,
+    required String displayName,
+    required DateTime lastSeenAt,
+    this.createdAt = const Value.absent(),
+    this.identityKey = const Value.absent(),
+    this.verified = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       displayName = Value(displayName),
+       lastSeenAt = Value(lastSeenAt);
+  static Insertable<PeerRow> custom({
+    Expression<String>? id,
+    Expression<String>? displayName,
+    Expression<DateTime>? lastSeenAt,
+    Expression<DateTime>? createdAt,
+    Expression<Uint8List>? identityKey,
+    Expression<bool>? verified,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (displayName != null) 'display_name': displayName,
+      if (lastSeenAt != null) 'last_seen_at': lastSeenAt,
+      if (createdAt != null) 'created_at': createdAt,
+      if (identityKey != null) 'identity_key': identityKey,
+      if (verified != null) 'verified': verified,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PeersCompanion copyWith({
+    Value<String>? id,
+    Value<String>? displayName,
+    Value<DateTime>? lastSeenAt,
+    Value<DateTime>? createdAt,
+    Value<Uint8List?>? identityKey,
+    Value<bool>? verified,
+    Value<int>? rowid,
+  }) {
+    return PeersCompanion(
+      id: id ?? this.id,
+      displayName: displayName ?? this.displayName,
+      lastSeenAt: lastSeenAt ?? this.lastSeenAt,
+      createdAt: createdAt ?? this.createdAt,
+      identityKey: identityKey ?? this.identityKey,
+      verified: verified ?? this.verified,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (displayName.present) {
+      map['display_name'] = Variable<String>(displayName.value);
+    }
+    if (lastSeenAt.present) {
+      map['last_seen_at'] = Variable<DateTime>(lastSeenAt.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (identityKey.present) {
+      map['identity_key'] = Variable<Uint8List>(identityKey.value);
+    }
+    if (verified.present) {
+      map['verified'] = Variable<bool>(verified.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PeersCompanion(')
+          ..write('id: $id, ')
+          ..write('displayName: $displayName, ')
+          ..write('lastSeenAt: $lastSeenAt, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('identityKey: $identityKey, ')
+          ..write('verified: $verified, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $MessagesTable extends Messages
+    with TableInfo<$MessagesTable, MessageRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $MessagesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _peerIdMeta = const VerificationMeta('peerId');
+  @override
+  late final GeneratedColumn<String> peerId = GeneratedColumn<String>(
+    'peer_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES peers (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _outgoingMeta = const VerificationMeta(
+    'outgoing',
+  );
+  @override
+  late final GeneratedColumn<bool> outgoing = GeneratedColumn<bool>(
+    'outgoing',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("outgoing" IN (0, 1))',
+    ),
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<MessageKind, String> kind =
+      GeneratedColumn<String>(
+        'kind',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<MessageKind>($MessagesTable.$converterkind);
+  static const VerificationMeta _bodyMeta = const VerificationMeta('body');
+  @override
+  late final GeneratedColumn<String> body = GeneratedColumn<String>(
+    'body',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<DeliveryStatus, String> delivery =
+      GeneratedColumn<String>(
+        'delivery',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<DeliveryStatus>($MessagesTable.$converterdelivery);
+  static const VerificationMeta _isReadMeta = const VerificationMeta('isRead');
+  @override
+  late final GeneratedColumn<bool> isRead = GeneratedColumn<bool>(
+    'is_read',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_read" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _fileNameMeta = const VerificationMeta(
+    'fileName',
+  );
+  @override
+  late final GeneratedColumn<String> fileName = GeneratedColumn<String>(
+    'file_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _filePathMeta = const VerificationMeta(
+    'filePath',
+  );
+  @override
+  late final GeneratedColumn<String> filePath = GeneratedColumn<String>(
+    'file_path',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _mimeTypeMeta = const VerificationMeta(
+    'mimeType',
+  );
+  @override
+  late final GeneratedColumn<String> mimeType = GeneratedColumn<String>(
+    'mime_type',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _fileSizeMeta = const VerificationMeta(
+    'fileSize',
+  );
+  @override
+  late final GeneratedColumn<int> fileSize = GeneratedColumn<int>(
+    'file_size',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<TransferState?, String>
+  transferState = GeneratedColumn<String>(
+    'transfer_state',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  ).withConverter<TransferState?>($MessagesTable.$convertertransferStaten);
+  static const VerificationMeta _transferProgressMeta = const VerificationMeta(
+    'transferProgress',
+  );
+  @override
+  late final GeneratedColumn<double> transferProgress = GeneratedColumn<double>(
+    'transfer_progress',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _callDurationMeta = const VerificationMeta(
+    'callDuration',
+  );
+  @override
+  late final GeneratedColumn<String> callDuration = GeneratedColumn<String>(
+    'call_duration',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    peerId,
+    id,
+    outgoing,
+    kind,
+    body,
+    createdAt,
+    delivery,
+    isRead,
+    fileName,
+    filePath,
+    mimeType,
+    fileSize,
+    transferState,
+    transferProgress,
+    callDuration,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'messages';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<MessageRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('peer_id')) {
+      context.handle(
+        _peerIdMeta,
+        peerId.isAcceptableOrUnknown(data['peer_id']!, _peerIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_peerIdMeta);
+    }
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('outgoing')) {
+      context.handle(
+        _outgoingMeta,
+        outgoing.isAcceptableOrUnknown(data['outgoing']!, _outgoingMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_outgoingMeta);
+    }
+    if (data.containsKey('body')) {
+      context.handle(
+        _bodyMeta,
+        body.isAcceptableOrUnknown(data['body']!, _bodyMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('is_read')) {
+      context.handle(
+        _isReadMeta,
+        isRead.isAcceptableOrUnknown(data['is_read']!, _isReadMeta),
+      );
+    }
+    if (data.containsKey('file_name')) {
+      context.handle(
+        _fileNameMeta,
+        fileName.isAcceptableOrUnknown(data['file_name']!, _fileNameMeta),
+      );
+    }
+    if (data.containsKey('file_path')) {
+      context.handle(
+        _filePathMeta,
+        filePath.isAcceptableOrUnknown(data['file_path']!, _filePathMeta),
+      );
+    }
+    if (data.containsKey('mime_type')) {
+      context.handle(
+        _mimeTypeMeta,
+        mimeType.isAcceptableOrUnknown(data['mime_type']!, _mimeTypeMeta),
+      );
+    }
+    if (data.containsKey('file_size')) {
+      context.handle(
+        _fileSizeMeta,
+        fileSize.isAcceptableOrUnknown(data['file_size']!, _fileSizeMeta),
+      );
+    }
+    if (data.containsKey('transfer_progress')) {
+      context.handle(
+        _transferProgressMeta,
+        transferProgress.isAcceptableOrUnknown(
+          data['transfer_progress']!,
+          _transferProgressMeta,
+        ),
+      );
+    }
+    if (data.containsKey('call_duration')) {
+      context.handle(
+        _callDurationMeta,
+        callDuration.isAcceptableOrUnknown(
+          data['call_duration']!,
+          _callDurationMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {peerId, id};
+  @override
+  MessageRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return MessageRow(
+      peerId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}peer_id'],
+      )!,
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      outgoing: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}outgoing'],
+      )!,
+      kind: $MessagesTable.$converterkind.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}kind'],
+        )!,
+      ),
+      body: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}body'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      delivery: $MessagesTable.$converterdelivery.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}delivery'],
+        )!,
+      ),
+      isRead: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_read'],
+      )!,
+      fileName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}file_name'],
+      ),
+      filePath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}file_path'],
+      ),
+      mimeType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}mime_type'],
+      ),
+      fileSize: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}file_size'],
+      ),
+      transferState: $MessagesTable.$convertertransferStaten.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}transfer_state'],
+        ),
+      ),
+      transferProgress: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}transfer_progress'],
+      ),
+      callDuration: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}call_duration'],
+      ),
+    );
+  }
+
+  @override
+  $MessagesTable createAlias(String alias) {
+    return $MessagesTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<MessageKind, String, String> $converterkind =
+      const EnumNameConverter<MessageKind>(MessageKind.values);
+  static JsonTypeConverter2<DeliveryStatus, String, String> $converterdelivery =
+      const EnumNameConverter<DeliveryStatus>(DeliveryStatus.values);
+  static JsonTypeConverter2<TransferState, String, String>
+  $convertertransferState = const EnumNameConverter<TransferState>(
+    TransferState.values,
+  );
+  static JsonTypeConverter2<TransferState?, String?, String?>
+  $convertertransferStaten = JsonTypeConverter2.asNullable(
+    $convertertransferState,
+  );
+}
+
+class MessageRow extends DataClass implements Insertable<MessageRow> {
+  final String peerId;
+  final String id;
+  final bool outgoing;
+  final MessageKind kind;
+
+  /// Message text. For calls: `Incoming` or `Outgoing`.
+  final String body;
+  final DateTime createdAt;
+  final DeliveryStatus delivery;
+
+  /// For incoming messages: whether the user has seen it.
+  final bool isRead;
+  final String? fileName;
+  final String? filePath;
+  final String? mimeType;
+  final int? fileSize;
+  final TransferState? transferState;
+  final double? transferProgress;
+
+  /// Call length as `mm:ss`, for answered calls.
+  final String? callDuration;
+  const MessageRow({
+    required this.peerId,
+    required this.id,
+    required this.outgoing,
+    required this.kind,
+    required this.body,
+    required this.createdAt,
+    required this.delivery,
+    required this.isRead,
+    this.fileName,
+    this.filePath,
+    this.mimeType,
+    this.fileSize,
+    this.transferState,
+    this.transferProgress,
+    this.callDuration,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['peer_id'] = Variable<String>(peerId);
+    map['id'] = Variable<String>(id);
+    map['outgoing'] = Variable<bool>(outgoing);
+    {
+      map['kind'] = Variable<String>($MessagesTable.$converterkind.toSql(kind));
+    }
+    map['body'] = Variable<String>(body);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    {
+      map['delivery'] = Variable<String>(
+        $MessagesTable.$converterdelivery.toSql(delivery),
+      );
+    }
+    map['is_read'] = Variable<bool>(isRead);
+    if (!nullToAbsent || fileName != null) {
+      map['file_name'] = Variable<String>(fileName);
+    }
+    if (!nullToAbsent || filePath != null) {
+      map['file_path'] = Variable<String>(filePath);
+    }
+    if (!nullToAbsent || mimeType != null) {
+      map['mime_type'] = Variable<String>(mimeType);
+    }
+    if (!nullToAbsent || fileSize != null) {
+      map['file_size'] = Variable<int>(fileSize);
+    }
+    if (!nullToAbsent || transferState != null) {
+      map['transfer_state'] = Variable<String>(
+        $MessagesTable.$convertertransferStaten.toSql(transferState),
+      );
+    }
+    if (!nullToAbsent || transferProgress != null) {
+      map['transfer_progress'] = Variable<double>(transferProgress);
+    }
+    if (!nullToAbsent || callDuration != null) {
+      map['call_duration'] = Variable<String>(callDuration);
+    }
+    return map;
+  }
+
+  MessagesCompanion toCompanion(bool nullToAbsent) {
+    return MessagesCompanion(
+      peerId: Value(peerId),
+      id: Value(id),
+      outgoing: Value(outgoing),
+      kind: Value(kind),
+      body: Value(body),
+      createdAt: Value(createdAt),
+      delivery: Value(delivery),
+      isRead: Value(isRead),
+      fileName: fileName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fileName),
+      filePath: filePath == null && nullToAbsent
+          ? const Value.absent()
+          : Value(filePath),
+      mimeType: mimeType == null && nullToAbsent
+          ? const Value.absent()
+          : Value(mimeType),
+      fileSize: fileSize == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fileSize),
+      transferState: transferState == null && nullToAbsent
+          ? const Value.absent()
+          : Value(transferState),
+      transferProgress: transferProgress == null && nullToAbsent
+          ? const Value.absent()
+          : Value(transferProgress),
+      callDuration: callDuration == null && nullToAbsent
+          ? const Value.absent()
+          : Value(callDuration),
+    );
+  }
+
+  factory MessageRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return MessageRow(
+      peerId: serializer.fromJson<String>(json['peerId']),
+      id: serializer.fromJson<String>(json['id']),
+      outgoing: serializer.fromJson<bool>(json['outgoing']),
+      kind: $MessagesTable.$converterkind.fromJson(
+        serializer.fromJson<String>(json['kind']),
+      ),
+      body: serializer.fromJson<String>(json['body']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      delivery: $MessagesTable.$converterdelivery.fromJson(
+        serializer.fromJson<String>(json['delivery']),
+      ),
+      isRead: serializer.fromJson<bool>(json['isRead']),
+      fileName: serializer.fromJson<String?>(json['fileName']),
+      filePath: serializer.fromJson<String?>(json['filePath']),
+      mimeType: serializer.fromJson<String?>(json['mimeType']),
+      fileSize: serializer.fromJson<int?>(json['fileSize']),
+      transferState: $MessagesTable.$convertertransferStaten.fromJson(
+        serializer.fromJson<String?>(json['transferState']),
+      ),
+      transferProgress: serializer.fromJson<double?>(json['transferProgress']),
+      callDuration: serializer.fromJson<String?>(json['callDuration']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'peerId': serializer.toJson<String>(peerId),
+      'id': serializer.toJson<String>(id),
+      'outgoing': serializer.toJson<bool>(outgoing),
+      'kind': serializer.toJson<String>(
+        $MessagesTable.$converterkind.toJson(kind),
+      ),
+      'body': serializer.toJson<String>(body),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'delivery': serializer.toJson<String>(
+        $MessagesTable.$converterdelivery.toJson(delivery),
+      ),
+      'isRead': serializer.toJson<bool>(isRead),
+      'fileName': serializer.toJson<String?>(fileName),
+      'filePath': serializer.toJson<String?>(filePath),
+      'mimeType': serializer.toJson<String?>(mimeType),
+      'fileSize': serializer.toJson<int?>(fileSize),
+      'transferState': serializer.toJson<String?>(
+        $MessagesTable.$convertertransferStaten.toJson(transferState),
+      ),
+      'transferProgress': serializer.toJson<double?>(transferProgress),
+      'callDuration': serializer.toJson<String?>(callDuration),
+    };
+  }
+
+  MessageRow copyWith({
+    String? peerId,
+    String? id,
+    bool? outgoing,
+    MessageKind? kind,
+    String? body,
+    DateTime? createdAt,
+    DeliveryStatus? delivery,
+    bool? isRead,
+    Value<String?> fileName = const Value.absent(),
+    Value<String?> filePath = const Value.absent(),
+    Value<String?> mimeType = const Value.absent(),
+    Value<int?> fileSize = const Value.absent(),
+    Value<TransferState?> transferState = const Value.absent(),
+    Value<double?> transferProgress = const Value.absent(),
+    Value<String?> callDuration = const Value.absent(),
+  }) => MessageRow(
+    peerId: peerId ?? this.peerId,
+    id: id ?? this.id,
+    outgoing: outgoing ?? this.outgoing,
+    kind: kind ?? this.kind,
+    body: body ?? this.body,
+    createdAt: createdAt ?? this.createdAt,
+    delivery: delivery ?? this.delivery,
+    isRead: isRead ?? this.isRead,
+    fileName: fileName.present ? fileName.value : this.fileName,
+    filePath: filePath.present ? filePath.value : this.filePath,
+    mimeType: mimeType.present ? mimeType.value : this.mimeType,
+    fileSize: fileSize.present ? fileSize.value : this.fileSize,
+    transferState: transferState.present
+        ? transferState.value
+        : this.transferState,
+    transferProgress: transferProgress.present
+        ? transferProgress.value
+        : this.transferProgress,
+    callDuration: callDuration.present ? callDuration.value : this.callDuration,
+  );
+  MessageRow copyWithCompanion(MessagesCompanion data) {
+    return MessageRow(
+      peerId: data.peerId.present ? data.peerId.value : this.peerId,
+      id: data.id.present ? data.id.value : this.id,
+      outgoing: data.outgoing.present ? data.outgoing.value : this.outgoing,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      body: data.body.present ? data.body.value : this.body,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      delivery: data.delivery.present ? data.delivery.value : this.delivery,
+      isRead: data.isRead.present ? data.isRead.value : this.isRead,
+      fileName: data.fileName.present ? data.fileName.value : this.fileName,
+      filePath: data.filePath.present ? data.filePath.value : this.filePath,
+      mimeType: data.mimeType.present ? data.mimeType.value : this.mimeType,
+      fileSize: data.fileSize.present ? data.fileSize.value : this.fileSize,
+      transferState: data.transferState.present
+          ? data.transferState.value
+          : this.transferState,
+      transferProgress: data.transferProgress.present
+          ? data.transferProgress.value
+          : this.transferProgress,
+      callDuration: data.callDuration.present
+          ? data.callDuration.value
+          : this.callDuration,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MessageRow(')
+          ..write('peerId: $peerId, ')
+          ..write('id: $id, ')
+          ..write('outgoing: $outgoing, ')
+          ..write('kind: $kind, ')
+          ..write('body: $body, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('delivery: $delivery, ')
+          ..write('isRead: $isRead, ')
+          ..write('fileName: $fileName, ')
+          ..write('filePath: $filePath, ')
+          ..write('mimeType: $mimeType, ')
+          ..write('fileSize: $fileSize, ')
+          ..write('transferState: $transferState, ')
+          ..write('transferProgress: $transferProgress, ')
+          ..write('callDuration: $callDuration')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    peerId,
+    id,
+    outgoing,
+    kind,
+    body,
+    createdAt,
+    delivery,
+    isRead,
+    fileName,
+    filePath,
+    mimeType,
+    fileSize,
+    transferState,
+    transferProgress,
+    callDuration,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is MessageRow &&
+          other.peerId == this.peerId &&
+          other.id == this.id &&
+          other.outgoing == this.outgoing &&
+          other.kind == this.kind &&
+          other.body == this.body &&
+          other.createdAt == this.createdAt &&
+          other.delivery == this.delivery &&
+          other.isRead == this.isRead &&
+          other.fileName == this.fileName &&
+          other.filePath == this.filePath &&
+          other.mimeType == this.mimeType &&
+          other.fileSize == this.fileSize &&
+          other.transferState == this.transferState &&
+          other.transferProgress == this.transferProgress &&
+          other.callDuration == this.callDuration);
+}
+
+class MessagesCompanion extends UpdateCompanion<MessageRow> {
+  final Value<String> peerId;
+  final Value<String> id;
+  final Value<bool> outgoing;
+  final Value<MessageKind> kind;
+  final Value<String> body;
+  final Value<DateTime> createdAt;
+  final Value<DeliveryStatus> delivery;
+  final Value<bool> isRead;
+  final Value<String?> fileName;
+  final Value<String?> filePath;
+  final Value<String?> mimeType;
+  final Value<int?> fileSize;
+  final Value<TransferState?> transferState;
+  final Value<double?> transferProgress;
+  final Value<String?> callDuration;
+  final Value<int> rowid;
+  const MessagesCompanion({
+    this.peerId = const Value.absent(),
+    this.id = const Value.absent(),
+    this.outgoing = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.body = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.delivery = const Value.absent(),
+    this.isRead = const Value.absent(),
+    this.fileName = const Value.absent(),
+    this.filePath = const Value.absent(),
+    this.mimeType = const Value.absent(),
+    this.fileSize = const Value.absent(),
+    this.transferState = const Value.absent(),
+    this.transferProgress = const Value.absent(),
+    this.callDuration = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  MessagesCompanion.insert({
+    required String peerId,
+    required String id,
+    required bool outgoing,
+    required MessageKind kind,
+    this.body = const Value.absent(),
+    required DateTime createdAt,
+    required DeliveryStatus delivery,
+    this.isRead = const Value.absent(),
+    this.fileName = const Value.absent(),
+    this.filePath = const Value.absent(),
+    this.mimeType = const Value.absent(),
+    this.fileSize = const Value.absent(),
+    this.transferState = const Value.absent(),
+    this.transferProgress = const Value.absent(),
+    this.callDuration = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : peerId = Value(peerId),
+       id = Value(id),
+       outgoing = Value(outgoing),
+       kind = Value(kind),
+       createdAt = Value(createdAt),
+       delivery = Value(delivery);
+  static Insertable<MessageRow> custom({
+    Expression<String>? peerId,
+    Expression<String>? id,
+    Expression<bool>? outgoing,
+    Expression<String>? kind,
+    Expression<String>? body,
+    Expression<DateTime>? createdAt,
+    Expression<String>? delivery,
+    Expression<bool>? isRead,
+    Expression<String>? fileName,
+    Expression<String>? filePath,
+    Expression<String>? mimeType,
+    Expression<int>? fileSize,
+    Expression<String>? transferState,
+    Expression<double>? transferProgress,
+    Expression<String>? callDuration,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (peerId != null) 'peer_id': peerId,
+      if (id != null) 'id': id,
+      if (outgoing != null) 'outgoing': outgoing,
+      if (kind != null) 'kind': kind,
+      if (body != null) 'body': body,
+      if (createdAt != null) 'created_at': createdAt,
+      if (delivery != null) 'delivery': delivery,
+      if (isRead != null) 'is_read': isRead,
+      if (fileName != null) 'file_name': fileName,
+      if (filePath != null) 'file_path': filePath,
+      if (mimeType != null) 'mime_type': mimeType,
+      if (fileSize != null) 'file_size': fileSize,
+      if (transferState != null) 'transfer_state': transferState,
+      if (transferProgress != null) 'transfer_progress': transferProgress,
+      if (callDuration != null) 'call_duration': callDuration,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  MessagesCompanion copyWith({
+    Value<String>? peerId,
+    Value<String>? id,
+    Value<bool>? outgoing,
+    Value<MessageKind>? kind,
+    Value<String>? body,
+    Value<DateTime>? createdAt,
+    Value<DeliveryStatus>? delivery,
+    Value<bool>? isRead,
+    Value<String?>? fileName,
+    Value<String?>? filePath,
+    Value<String?>? mimeType,
+    Value<int?>? fileSize,
+    Value<TransferState?>? transferState,
+    Value<double?>? transferProgress,
+    Value<String?>? callDuration,
+    Value<int>? rowid,
+  }) {
+    return MessagesCompanion(
+      peerId: peerId ?? this.peerId,
+      id: id ?? this.id,
+      outgoing: outgoing ?? this.outgoing,
+      kind: kind ?? this.kind,
+      body: body ?? this.body,
+      createdAt: createdAt ?? this.createdAt,
+      delivery: delivery ?? this.delivery,
+      isRead: isRead ?? this.isRead,
+      fileName: fileName ?? this.fileName,
+      filePath: filePath ?? this.filePath,
+      mimeType: mimeType ?? this.mimeType,
+      fileSize: fileSize ?? this.fileSize,
+      transferState: transferState ?? this.transferState,
+      transferProgress: transferProgress ?? this.transferProgress,
+      callDuration: callDuration ?? this.callDuration,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (peerId.present) {
+      map['peer_id'] = Variable<String>(peerId.value);
+    }
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (outgoing.present) {
+      map['outgoing'] = Variable<bool>(outgoing.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(
+        $MessagesTable.$converterkind.toSql(kind.value),
+      );
+    }
+    if (body.present) {
+      map['body'] = Variable<String>(body.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (delivery.present) {
+      map['delivery'] = Variable<String>(
+        $MessagesTable.$converterdelivery.toSql(delivery.value),
+      );
+    }
+    if (isRead.present) {
+      map['is_read'] = Variable<bool>(isRead.value);
+    }
+    if (fileName.present) {
+      map['file_name'] = Variable<String>(fileName.value);
+    }
+    if (filePath.present) {
+      map['file_path'] = Variable<String>(filePath.value);
+    }
+    if (mimeType.present) {
+      map['mime_type'] = Variable<String>(mimeType.value);
+    }
+    if (fileSize.present) {
+      map['file_size'] = Variable<int>(fileSize.value);
+    }
+    if (transferState.present) {
+      map['transfer_state'] = Variable<String>(
+        $MessagesTable.$convertertransferStaten.toSql(transferState.value),
+      );
+    }
+    if (transferProgress.present) {
+      map['transfer_progress'] = Variable<double>(transferProgress.value);
+    }
+    if (callDuration.present) {
+      map['call_duration'] = Variable<String>(callDuration.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MessagesCompanion(')
+          ..write('peerId: $peerId, ')
+          ..write('id: $id, ')
+          ..write('outgoing: $outgoing, ')
+          ..write('kind: $kind, ')
+          ..write('body: $body, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('delivery: $delivery, ')
+          ..write('isRead: $isRead, ')
+          ..write('fileName: $fileName, ')
+          ..write('filePath: $filePath, ')
+          ..write('mimeType: $mimeType, ')
+          ..write('fileSize: $fileSize, ')
+          ..write('transferState: $transferState, ')
+          ..write('transferProgress: $transferProgress, ')
+          ..write('callDuration: $callDuration, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+abstract class _$AppDatabase extends GeneratedDatabase {
+  _$AppDatabase(QueryExecutor e) : super(e);
+  $AppDatabaseManager get managers => $AppDatabaseManager(this);
+  late final $PeersTable peers = $PeersTable(this);
+  late final $MessagesTable messages = $MessagesTable(this);
+  late final Index messagesByPeerTime = Index(
+    'messages_by_peer_time',
+    'CREATE INDEX messages_by_peer_time ON messages (peer_id, created_at)',
+  );
+  @override
+  Iterable<TableInfo<Table, Object?>> get allTables =>
+      allSchemaEntities.whereType<TableInfo<Table, Object?>>();
+  @override
+  List<DatabaseSchemaEntity> get allSchemaEntities => [
+    peers,
+    messages,
+    messagesByPeerTime,
+  ];
+  @override
+  StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'peers',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('messages', kind: UpdateKind.delete)],
+    ),
+  ]);
+}
+
+typedef $$PeersTableCreateCompanionBuilder =
+    PeersCompanion Function({
+      required String id,
+      required String displayName,
+      required DateTime lastSeenAt,
+      Value<DateTime> createdAt,
+      Value<Uint8List?> identityKey,
+      Value<bool> verified,
+      Value<int> rowid,
+    });
+typedef $$PeersTableUpdateCompanionBuilder =
+    PeersCompanion Function({
+      Value<String> id,
+      Value<String> displayName,
+      Value<DateTime> lastSeenAt,
+      Value<DateTime> createdAt,
+      Value<Uint8List?> identityKey,
+      Value<bool> verified,
+      Value<int> rowid,
+    });
+
+final class $$PeersTableReferences
+    extends BaseReferences<_$AppDatabase, $PeersTable, PeerRow> {
+  $$PeersTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static MultiTypedResultKey<$MessagesTable, List<MessageRow>>
+  _messagesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.messages,
+    aliasName: 'peers__id__messages__peer_id',
+  );
+
+  $$MessagesTableProcessedTableManager get messagesRefs {
+    final manager = $$MessagesTableTableManager(
+      $_db,
+      $_db.messages,
+    ).filter((f) => f.peerId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_messagesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$PeersTableFilterComposer extends Composer<_$AppDatabase, $PeersTable> {
+  $$PeersTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get displayName => $composableBuilder(
+    column: $table.displayName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastSeenAt => $composableBuilder(
+    column: $table.lastSeenAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<Uint8List> get identityKey => $composableBuilder(
+    column: $table.identityKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get verified => $composableBuilder(
+    column: $table.verified,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  Expression<bool> messagesRefs(
+    Expression<bool> Function($$MessagesTableFilterComposer f) f,
+  ) {
+    final $$MessagesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.messages,
+      getReferencedColumn: (t) => t.peerId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MessagesTableFilterComposer(
+            $db: $db,
+            $table: $db.messages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$PeersTableOrderingComposer
+    extends Composer<_$AppDatabase, $PeersTable> {
+  $$PeersTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get displayName => $composableBuilder(
+    column: $table.displayName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastSeenAt => $composableBuilder(
+    column: $table.lastSeenAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<Uint8List> get identityKey => $composableBuilder(
+    column: $table.identityKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get verified => $composableBuilder(
+    column: $table.verified,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PeersTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PeersTable> {
+  $$PeersTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get displayName => $composableBuilder(
+    column: $table.displayName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get lastSeenAt => $composableBuilder(
+    column: $table.lastSeenAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<Uint8List> get identityKey => $composableBuilder(
+    column: $table.identityKey,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get verified =>
+      $composableBuilder(column: $table.verified, builder: (column) => column);
+
+  Expression<T> messagesRefs<T extends Object>(
+    Expression<T> Function($$MessagesTableAnnotationComposer a) f,
+  ) {
+    final $$MessagesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.messages,
+      getReferencedColumn: (t) => t.peerId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MessagesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.messages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$PeersTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PeersTable,
+          PeerRow,
+          $$PeersTableFilterComposer,
+          $$PeersTableOrderingComposer,
+          $$PeersTableAnnotationComposer,
+          $$PeersTableCreateCompanionBuilder,
+          $$PeersTableUpdateCompanionBuilder,
+          (PeerRow, $$PeersTableReferences),
+          PeerRow,
+          PrefetchHooks Function({bool messagesRefs})
+        > {
+  $$PeersTableTableManager(_$AppDatabase db, $PeersTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PeersTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PeersTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PeersTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> displayName = const Value.absent(),
+                Value<DateTime> lastSeenAt = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<Uint8List?> identityKey = const Value.absent(),
+                Value<bool> verified = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PeersCompanion(
+                id: id,
+                displayName: displayName,
+                lastSeenAt: lastSeenAt,
+                createdAt: createdAt,
+                identityKey: identityKey,
+                verified: verified,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String displayName,
+                required DateTime lastSeenAt,
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<Uint8List?> identityKey = const Value.absent(),
+                Value<bool> verified = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PeersCompanion.insert(
+                id: id,
+                displayName: displayName,
+                lastSeenAt: lastSeenAt,
+                createdAt: createdAt,
+                identityKey: identityKey,
+                verified: verified,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PeersTable, PeerRow>(table),
+                  $$PeersTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({messagesRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [if (messagesRefs) db.messages],
+              addJoins: null,
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (messagesRefs)
+                    await $_getPrefetchedDataByColumns<
+                      PeerRow,
+                      $PeersTable,
+                      MessageRow,
+                      $MessagesTable
+                    >(
+                      currentTable: table,
+                      referencedTable: $$PeersTableReferences
+                          ._messagesRefsTable(db),
+                      managerFromTypedResult: (p0) =>
+                          $$PeersTableReferences(db, table, p0).messagesRefs,
+                      currentColumn: 'id',
+                      referencedColumn: 'peer_id',
+                      typedResults: items,
+                    ),
+                ];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$PeersTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PeersTable,
+      PeerRow,
+      $$PeersTableFilterComposer,
+      $$PeersTableOrderingComposer,
+      $$PeersTableAnnotationComposer,
+      $$PeersTableCreateCompanionBuilder,
+      $$PeersTableUpdateCompanionBuilder,
+      (PeerRow, $$PeersTableReferences),
+      PeerRow,
+      PrefetchHooks Function({bool messagesRefs})
+    >;
+typedef $$MessagesTableCreateCompanionBuilder =
+    MessagesCompanion Function({
+      required String peerId,
+      required String id,
+      required bool outgoing,
+      required MessageKind kind,
+      Value<String> body,
+      required DateTime createdAt,
+      required DeliveryStatus delivery,
+      Value<bool> isRead,
+      Value<String?> fileName,
+      Value<String?> filePath,
+      Value<String?> mimeType,
+      Value<int?> fileSize,
+      Value<TransferState?> transferState,
+      Value<double?> transferProgress,
+      Value<String?> callDuration,
+      Value<int> rowid,
+    });
+typedef $$MessagesTableUpdateCompanionBuilder =
+    MessagesCompanion Function({
+      Value<String> peerId,
+      Value<String> id,
+      Value<bool> outgoing,
+      Value<MessageKind> kind,
+      Value<String> body,
+      Value<DateTime> createdAt,
+      Value<DeliveryStatus> delivery,
+      Value<bool> isRead,
+      Value<String?> fileName,
+      Value<String?> filePath,
+      Value<String?> mimeType,
+      Value<int?> fileSize,
+      Value<TransferState?> transferState,
+      Value<double?> transferProgress,
+      Value<String?> callDuration,
+      Value<int> rowid,
+    });
+
+final class $$MessagesTableReferences
+    extends BaseReferences<_$AppDatabase, $MessagesTable, MessageRow> {
+  $$MessagesTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $PeersTable _peerIdTable(_$AppDatabase db) =>
+      db.peers.createAlias('messages__peer_id__peers__id');
+
+  $$PeersTableProcessedTableManager get peerId {
+    final $_column = $_itemColumn<String>('peer_id')!;
+
+    final manager = $$PeersTableTableManager(
+      $_db,
+      $_db.peers,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_peerIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$MessagesTableFilterComposer
+    extends Composer<_$AppDatabase, $MessagesTable> {
+  $$MessagesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get outgoing => $composableBuilder(
+    column: $table.outgoing,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<MessageKind, MessageKind, String> get kind =>
+      $composableBuilder(
+        column: $table.kind,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnFilters<String> get body => $composableBuilder(
+    column: $table.body,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<DeliveryStatus, DeliveryStatus, String>
+  get delivery => $composableBuilder(
+    column: $table.delivery,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<bool> get isRead => $composableBuilder(
+    column: $table.isRead,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fileName => $composableBuilder(
+    column: $table.fileName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get filePath => $composableBuilder(
+    column: $table.filePath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get mimeType => $composableBuilder(
+    column: $table.mimeType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get fileSize => $composableBuilder(
+    column: $table.fileSize,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<TransferState?, TransferState, String>
+  get transferState => $composableBuilder(
+    column: $table.transferState,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<double> get transferProgress => $composableBuilder(
+    column: $table.transferProgress,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get callDuration => $composableBuilder(
+    column: $table.callDuration,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$PeersTableFilterComposer get peerId {
+    final $$PeersTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.peerId,
+      referencedTable: $db.peers,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PeersTableFilterComposer(
+            $db: $db,
+            $table: $db.peers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$MessagesTableOrderingComposer
+    extends Composer<_$AppDatabase, $MessagesTable> {
+  $$MessagesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get outgoing => $composableBuilder(
+    column: $table.outgoing,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get body => $composableBuilder(
+    column: $table.body,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get delivery => $composableBuilder(
+    column: $table.delivery,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isRead => $composableBuilder(
+    column: $table.isRead,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fileName => $composableBuilder(
+    column: $table.fileName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get filePath => $composableBuilder(
+    column: $table.filePath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get mimeType => $composableBuilder(
+    column: $table.mimeType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get fileSize => $composableBuilder(
+    column: $table.fileSize,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get transferState => $composableBuilder(
+    column: $table.transferState,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get transferProgress => $composableBuilder(
+    column: $table.transferProgress,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get callDuration => $composableBuilder(
+    column: $table.callDuration,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$PeersTableOrderingComposer get peerId {
+    final $$PeersTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.peerId,
+      referencedTable: $db.peers,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PeersTableOrderingComposer(
+            $db: $db,
+            $table: $db.peers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$MessagesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $MessagesTable> {
+  $$MessagesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<bool> get outgoing =>
+      $composableBuilder(column: $table.outgoing, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<MessageKind, String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<String> get body =>
+      $composableBuilder(column: $table.body, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DeliveryStatus, String> get delivery =>
+      $composableBuilder(column: $table.delivery, builder: (column) => column);
+
+  GeneratedColumn<bool> get isRead =>
+      $composableBuilder(column: $table.isRead, builder: (column) => column);
+
+  GeneratedColumn<String> get fileName =>
+      $composableBuilder(column: $table.fileName, builder: (column) => column);
+
+  GeneratedColumn<String> get filePath =>
+      $composableBuilder(column: $table.filePath, builder: (column) => column);
+
+  GeneratedColumn<String> get mimeType =>
+      $composableBuilder(column: $table.mimeType, builder: (column) => column);
+
+  GeneratedColumn<int> get fileSize =>
+      $composableBuilder(column: $table.fileSize, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<TransferState?, String> get transferState =>
+      $composableBuilder(
+        column: $table.transferState,
+        builder: (column) => column,
+      );
+
+  GeneratedColumn<double> get transferProgress => $composableBuilder(
+    column: $table.transferProgress,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get callDuration => $composableBuilder(
+    column: $table.callDuration,
+    builder: (column) => column,
+  );
+
+  $$PeersTableAnnotationComposer get peerId {
+    final $$PeersTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.peerId,
+      referencedTable: $db.peers,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PeersTableAnnotationComposer(
+            $db: $db,
+            $table: $db.peers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$MessagesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $MessagesTable,
+          MessageRow,
+          $$MessagesTableFilterComposer,
+          $$MessagesTableOrderingComposer,
+          $$MessagesTableAnnotationComposer,
+          $$MessagesTableCreateCompanionBuilder,
+          $$MessagesTableUpdateCompanionBuilder,
+          (MessageRow, $$MessagesTableReferences),
+          MessageRow,
+          PrefetchHooks Function({bool peerId})
+        > {
+  $$MessagesTableTableManager(_$AppDatabase db, $MessagesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$MessagesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$MessagesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$MessagesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> peerId = const Value.absent(),
+                Value<String> id = const Value.absent(),
+                Value<bool> outgoing = const Value.absent(),
+                Value<MessageKind> kind = const Value.absent(),
+                Value<String> body = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DeliveryStatus> delivery = const Value.absent(),
+                Value<bool> isRead = const Value.absent(),
+                Value<String?> fileName = const Value.absent(),
+                Value<String?> filePath = const Value.absent(),
+                Value<String?> mimeType = const Value.absent(),
+                Value<int?> fileSize = const Value.absent(),
+                Value<TransferState?> transferState = const Value.absent(),
+                Value<double?> transferProgress = const Value.absent(),
+                Value<String?> callDuration = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => MessagesCompanion(
+                peerId: peerId,
+                id: id,
+                outgoing: outgoing,
+                kind: kind,
+                body: body,
+                createdAt: createdAt,
+                delivery: delivery,
+                isRead: isRead,
+                fileName: fileName,
+                filePath: filePath,
+                mimeType: mimeType,
+                fileSize: fileSize,
+                transferState: transferState,
+                transferProgress: transferProgress,
+                callDuration: callDuration,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String peerId,
+                required String id,
+                required bool outgoing,
+                required MessageKind kind,
+                Value<String> body = const Value.absent(),
+                required DateTime createdAt,
+                required DeliveryStatus delivery,
+                Value<bool> isRead = const Value.absent(),
+                Value<String?> fileName = const Value.absent(),
+                Value<String?> filePath = const Value.absent(),
+                Value<String?> mimeType = const Value.absent(),
+                Value<int?> fileSize = const Value.absent(),
+                Value<TransferState?> transferState = const Value.absent(),
+                Value<double?> transferProgress = const Value.absent(),
+                Value<String?> callDuration = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => MessagesCompanion.insert(
+                peerId: peerId,
+                id: id,
+                outgoing: outgoing,
+                kind: kind,
+                body: body,
+                createdAt: createdAt,
+                delivery: delivery,
+                isRead: isRead,
+                fileName: fileName,
+                filePath: filePath,
+                mimeType: mimeType,
+                fileSize: fileSize,
+                transferState: transferState,
+                transferProgress: transferProgress,
+                callDuration: callDuration,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$MessagesTable, MessageRow>(table),
+                  $$MessagesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({peerId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (peerId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.peerId,
+                                referencedTable: $$MessagesTableReferences
+                                    ._peerIdTable(db),
+                                referencedColumn: $$MessagesTableReferences
+                                    ._peerIdTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$MessagesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $MessagesTable,
+      MessageRow,
+      $$MessagesTableFilterComposer,
+      $$MessagesTableOrderingComposer,
+      $$MessagesTableAnnotationComposer,
+      $$MessagesTableCreateCompanionBuilder,
+      $$MessagesTableUpdateCompanionBuilder,
+      (MessageRow, $$MessagesTableReferences),
+      MessageRow,
+      PrefetchHooks Function({bool peerId})
+    >;
+
+class $AppDatabaseManager {
+  final _$AppDatabase _db;
+  $AppDatabaseManager(this._db);
+  $$PeersTableTableManager get peers =>
+      $$PeersTableTableManager(_db, _db.peers);
+  $$MessagesTableTableManager get messages =>
+      $$MessagesTableTableManager(_db, _db.messages);
+}

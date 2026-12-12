@@ -1,8 +1,6 @@
-import 'dart:developer';
 import 'dart:io';
 
-import 'package:airchat/data/models/chat_message.dart';
-import 'package:airchat/data/models/chat_user.dart';
+import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/shared/media/audio_player.dart';
 import 'package:airchat/shared/media/video_viewer.dart';
 import 'package:flutter/foundation.dart'
@@ -97,8 +95,16 @@ String formatFileSize(String? filePath) {
   }
 }
 
-Widget buildStatusLabel(ChatMessage msg) {
-  if (msg.status == 2) {
+/// Whether an attachment can be opened: sent by us, or fully received.
+bool isAttachmentReady(MessageRow msg) =>
+    msg.outgoing || msg.transferState == TransferState.completed;
+
+bool _transferring(MessageRow msg) =>
+    msg.transferState == TransferState.inProgress;
+
+Widget buildStatusLabel(MessageRow msg) {
+  if (msg.transferState == TransferState.failed ||
+      msg.delivery == DeliveryStatus.failed) {
     return Padding(
       padding: const EdgeInsets.only(top: 2, left: 8, right: 8),
       child: Text(
@@ -111,7 +117,7 @@ Widget buildStatusLabel(ChatMessage msg) {
         ),
       ),
     );
-  } else if (msg.status == 4) {
+  } else if (msg.transferState == TransferState.canceled) {
     return Padding(
       padding: const EdgeInsets.only(top: 2, left: 8, right: 8),
       child: Text(
@@ -125,13 +131,12 @@ Widget buildStatusLabel(ChatMessage msg) {
       ),
     );
   }
-  // For status 3 (in_progress), progress loader is already shown
-  // For status == null or 1 (success), show nothing
+  // In-progress transfers show a progress indicator on the bubble itself.
   return const SizedBox.shrink();
 }
 
-Widget getWidgetForMsg(ChatMessage msg, BuildContext context) {
-  if (msg.type == 'image') {
+Widget getWidgetForMsg(MessageRow msg, BuildContext context) {
+  if (msg.kind == MessageKind.image) {
     return Stack(
       alignment: Alignment.center,
       children: [
@@ -139,12 +144,14 @@ Widget getWidgetForMsg(ChatMessage msg, BuildContext context) {
           // margin: const EdgeInsets.symmetric(vertical: 4),
           padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
-            color: msg.isMe ? Theme.of(context).primaryColor : Colors.grey[200],
+            color: msg.outgoing
+                ? Theme.of(context).primaryColor
+                : Colors.grey[200],
             borderRadius: BorderRadius.circular(16),
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(12),
-            child: (!msg.isMe && msg.status != 1.0)
+            child: !isAttachmentReady(msg)
                 ? SizedBox(height: 180, width: 180)
                 : Image.file(
                     File(msg.filePath!),
@@ -160,7 +167,7 @@ Widget getWidgetForMsg(ChatMessage msg, BuildContext context) {
                           child: Text(
                             'Image not found',
                             style: TextStyle(
-                              color: msg.isMe ? Colors.white : Colors.black,
+                              color: msg.outgoing ? Colors.white : Colors.black,
                             ),
                           ),
                         ),
@@ -169,7 +176,7 @@ Widget getWidgetForMsg(ChatMessage msg, BuildContext context) {
                   ),
           ),
         ),
-        if (msg.transferProgress != null && msg.status == 3)
+        if (msg.transferProgress != null && _transferring(msg))
           Positioned.fill(
             child: Container(
               margin: const EdgeInsets.symmetric(vertical: 4),
@@ -197,7 +204,7 @@ Widget getWidgetForMsg(ChatMessage msg, BuildContext context) {
           ),
       ],
     );
-  } else if (msg.type == 'audio') {
+  } else if (msg.kind == MessageKind.audio) {
     return KeepAliveMessageItem(
       child: Stack(
         children: [
@@ -205,8 +212,11 @@ Widget getWidgetForMsg(ChatMessage msg, BuildContext context) {
             width: MediaQuery.of(context).size.width * (isMobile() ? 0.7 : 0.3),
             child: Padding(
               padding: const EdgeInsets.all(0.0),
-              child: msg.filePath != null && msg.status == 1
-                  ? AudioPlayerWidget(filePath: msg.filePath!, isMe: msg.isMe)
+              child: msg.filePath != null && isAttachmentReady(msg)
+                  ? AudioPlayerWidget(
+                      filePath: msg.filePath!,
+                      isMe: msg.outgoing,
+                    )
                   : Container(
                       height: 40,
                       padding: const EdgeInsets.symmetric(
@@ -214,7 +224,7 @@ Widget getWidgetForMsg(ChatMessage msg, BuildContext context) {
                         horizontal: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: msg.isMe
+                        color: msg.outgoing
                             ? Theme.of(context).primaryColor
                             : Colors.grey[200],
                         borderRadius: BorderRadius.circular(12),
@@ -223,14 +233,16 @@ Widget getWidgetForMsg(ChatMessage msg, BuildContext context) {
                         children: [
                           Icon(
                             Icons.audiotrack,
-                            color: msg.isMe ? Colors.white : Colors.black54,
+                            color: msg.outgoing ? Colors.white : Colors.black54,
                           ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               msg.fileName ?? 'Audio',
                               style: TextStyle(
-                                color: msg.isMe ? Colors.white : Colors.black87,
+                                color: msg.outgoing
+                                    ? Colors.white
+                                    : Colors.black87,
                               ),
                               overflow: TextOverflow.ellipsis,
                               maxLines: 1,
@@ -243,7 +255,7 @@ Widget getWidgetForMsg(ChatMessage msg, BuildContext context) {
           ),
           if (msg.transferProgress != null &&
               msg.transferProgress! < 1.0 &&
-              msg.status == 3)
+              _transferring(msg))
             Positioned.fill(
               child: Padding(
                 padding: const EdgeInsets.only(top: 0.0),
@@ -265,7 +277,7 @@ Widget getWidgetForMsg(ChatMessage msg, BuildContext context) {
         ],
       ),
     );
-  } else if (msg.type == 'video') {
+  } else if (msg.kind == MessageKind.video) {
     return KeepAliveMessageItem(
       child: Stack(
         alignment: Alignment.center,
@@ -276,14 +288,14 @@ Widget getWidgetForMsg(ChatMessage msg, BuildContext context) {
             // margin: const EdgeInsets.symmetric(vertical: 4),
             padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
-              color: msg.isMe
+              color: msg.outgoing
                   ? Theme.of(context).primaryColor
                   : Theme.of(context).colorScheme.secondary,
               borderRadius: BorderRadius.circular(16),
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(12),
-              child: (!msg.isMe && msg.status != 1.0)
+              child: !isAttachmentReady(msg)
                   ? SizedBox(height: 180, width: 180)
                   : Stack(
                       alignment: Alignment.center,
@@ -305,7 +317,7 @@ Widget getWidgetForMsg(ChatMessage msg, BuildContext context) {
                     ),
             ),
           ),
-          if (msg.transferProgress != null && msg.status == 3)
+          if (msg.transferProgress != null && _transferring(msg))
             Positioned.fill(
               child: Container(
                 decoration: BoxDecoration(
@@ -330,7 +342,7 @@ Widget getWidgetForMsg(ChatMessage msg, BuildContext context) {
         ],
       ),
     );
-  } else if (msg.type == 'file') {
+  } else if (msg.kind == MessageKind.file) {
     return Stack(
       alignment: Alignment.center,
       children: [
@@ -338,7 +350,7 @@ Widget getWidgetForMsg(ChatMessage msg, BuildContext context) {
           // padding: const EdgeInsets.all(2),
           // margin: const EdgeInsets.symmetric(vertical: 4),
           decoration: BoxDecoration(
-            color: msg.isMe
+            color: msg.outgoing
                 ? Theme.of(context).primaryColor
                 : Theme.of(context).colorScheme.secondary,
             borderRadius: BorderRadius.circular(16),
@@ -350,7 +362,7 @@ Widget getWidgetForMsg(ChatMessage msg, BuildContext context) {
               title: Text(
                 msg.fileName ?? 'File',
                 style: TextStyle(
-                  color: msg.isMe ? Colors.white : Colors.black87,
+                  color: msg.outgoing ? Colors.white : Colors.black87,
                 ),
                 overflow: TextOverflow.ellipsis,
                 maxLines: 1,
@@ -362,7 +374,7 @@ Widget getWidgetForMsg(ChatMessage msg, BuildContext context) {
                     getFileType(msg.fileName),
                     style: TextStyle(
                       fontSize: 10,
-                      color: msg.isMe ? Colors.white70 : Colors.black54,
+                      color: msg.outgoing ? Colors.white70 : Colors.black54,
                     ),
                   ),
                   msg.filePath != null
@@ -370,7 +382,9 @@ Widget getWidgetForMsg(ChatMessage msg, BuildContext context) {
                           ' \u2022 ${formatFileSize(msg.filePath)}',
                           style: TextStyle(
                             fontSize: 10,
-                            color: msg.isMe ? Colors.white70 : Colors.black54,
+                            color: msg.outgoing
+                                ? Colors.white70
+                                : Colors.black54,
                           ),
                         )
                       : const SizedBox.shrink(),
@@ -379,7 +393,7 @@ Widget getWidgetForMsg(ChatMessage msg, BuildContext context) {
             ),
           ),
         ),
-        if (msg.transferProgress != null && msg.status == 3)
+        if (msg.transferProgress != null && _transferring(msg))
           Positioned.fill(
             child: Container(
               decoration: BoxDecoration(
@@ -403,7 +417,7 @@ Widget getWidgetForMsg(ChatMessage msg, BuildContext context) {
           ),
       ],
     );
-  } else if (msg.type == 'call') {
+  } else if (msg.kind == MessageKind.call) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       // width: MediaQuery.of(context).size.width * 0.5,
@@ -420,8 +434,8 @@ Widget getWidgetForMsg(ChatMessage msg, BuildContext context) {
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
-            msg.isMe ? Icons.call_made : Icons.call_received,
-            color: msg.isMe ? Colors.indigo : Colors.green,
+            msg.outgoing ? Icons.call_made : Icons.call_received,
+            color: msg.outgoing ? Colors.indigo : Colors.green,
             size: 20,
           ),
           const SizedBox(width: 8),
@@ -429,9 +443,9 @@ Widget getWidgetForMsg(ChatMessage msg, BuildContext context) {
             child: Builder(
               builder: (_) {
                 // Outgoing
-                if (msg.isMe) {
-                  if (msg.text == 'Outgoing') {
-                    if (msg.duration == null || msg.duration!.isEmpty) {
+                if (msg.outgoing) {
+                  if (msg.body == 'Outgoing') {
+                    if (msg.callDuration == null || msg.callDuration!.isEmpty) {
                       // Not answered
                       return Text(
                         'Not answered',
@@ -442,7 +456,7 @@ Widget getWidgetForMsg(ChatMessage msg, BuildContext context) {
                       );
                     } else {
                       return Text(
-                        'Outgoing • ${msg.duration}',
+                        'Outgoing • ${msg.callDuration}',
                         style: TextStyle(
                           // color: Theme.of(context).primaryColor,
                           fontWeight: FontWeight.w500,
@@ -452,9 +466,9 @@ Widget getWidgetForMsg(ChatMessage msg, BuildContext context) {
                   }
                 } else {
                   // Incoming
-                  // if (msg.text == 'Outgoing') {
+                  // if (msg.body == 'Outgoing') {
                   // This is an incoming missed call
-                  if (msg.duration == null || msg.duration!.isEmpty) {
+                  if (msg.callDuration == null || msg.callDuration!.isEmpty) {
                     return Text(
                       'Missed Voice call',
                       style: TextStyle(
@@ -464,7 +478,7 @@ Widget getWidgetForMsg(ChatMessage msg, BuildContext context) {
                     );
                   } else {
                     return Text(
-                      'Incoming • ${msg.duration}',
+                      'Incoming • ${msg.callDuration}',
                       style: TextStyle(
                         color: Colors.green,
                         fontWeight: FontWeight.w500,
@@ -475,7 +489,7 @@ Widget getWidgetForMsg(ChatMessage msg, BuildContext context) {
                 }
                 // Fallback
                 return Text(
-                  msg.text,
+                  msg.body,
                   style: TextStyle(
                     color: Colors.black87,
                     fontWeight: FontWeight.w500,
@@ -491,9 +505,9 @@ Widget getWidgetForMsg(ChatMessage msg, BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10.0, horizontal: 16.0),
       child: Text(
-        msg.text,
+        msg.body,
         style: TextStyle(
-          color: msg.isMe
+          color: msg.outgoing
               ? Colors.white
               : Theme.of(context).colorScheme.onSecondary,
         ),
@@ -536,35 +550,6 @@ class KeepAliveMessageItemState extends State<KeepAliveMessageItem>
     super.build(context);
     return widget.child;
   }
-}
-
-// Helper to actually delete messages (and optionally media)
-Future<void> deleteMessages({
-  required bool deleteMedia,
-  required List<ChatMessage> messagesToDelete,
-  required ChatUser user,
-}) async {
-  for (var msg in List.of(messagesToDelete)) {
-    if (deleteMedia &&
-        (msg.type == 'image' ||
-            msg.type == 'file' ||
-            msg.type == 'audio' ||
-            msg.type == 'video')) {
-      // Try to delete the file from storage
-      if (msg.filePath != null && msg.filePath!.isNotEmpty) {
-        final file = File(msg.filePath!);
-        if (await file.exists()) {
-          try {
-            await file.delete();
-          } catch (e) {
-            log('Failed to delete file: $e');
-          }
-        }
-      }
-    }
-    user.messages.removeWhere((m) => m.id == msg.id);
-  }
-  await user.save();
 }
 
 class AttachmentAction extends StatelessWidget {

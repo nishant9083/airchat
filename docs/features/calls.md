@@ -8,7 +8,8 @@ The screens and state around voice calls. The networking side is in
 | File | Role |
 |---|---|
 | `features/calls/call_state_provider.dart` | Call state machine, timer, ringtones, 60 s unanswered timeout |
-| `features/calls/call_event_listener.dart` | Applies signalling events to the provider and writes the call log entry |
+| `features/calls/call_event_listener.dart` | Applies signalling events to `callStateProvider` and logs the call when the other side ends or rejects it |
+| `features/calls/call_peer.dart` | `CallPeer`: id and name of the other side, for the call screens |
 | `features/calls/calling_screen.dart` | Full-screen call UI (mute, speaker, end) |
 | `features/calls/call_overlay_service.dart` | Draggable floating call window used on desktop |
 | `features/calls/widgets/call_overlay_widget.dart` | Banner shown above every screen during a call when the call screen is closed |

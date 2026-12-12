@@ -1,0 +1,52 @@
+import 'dart:io';
+
+import 'package:airchat/data/db/tables.dart';
+import 'package:drift/drift.dart';
+import 'package:drift_flutter/drift_flutter.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+export 'package:airchat/data/db/tables.dart';
+
+part 'app_database.g.dart';
+
+/// The app's SQLite database (Drift).
+///
+/// Schema changes need a new [schemaVersion] and a step in [migration].
+/// See docs/data/storage.md.
+@DriftDatabase(tables: [Peers, Messages])
+class AppDatabase extends _$AppDatabase {
+  AppDatabase(super.e);
+
+  /// Opens `airchat.sqlite` in the platform's database folder.
+  factory AppDatabase.open() => AppDatabase(
+    driftDatabase(
+      name: 'airchat',
+      native: const DriftNativeOptions(databaseDirectory: databaseDirectory),
+    ),
+  );
+
+  @override
+  int get schemaVersion => 1;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (m) => m.createAll(),
+    beforeOpen: (details) async {
+      await customStatement('PRAGMA foreign_keys = ON');
+    },
+  );
+}
+
+/// Folder holding the database. Windows keeps everything in
+/// `%LOCALAPPDATA%\AirChat` (as v1 did); other platforms use the app support
+/// folder, which is private and not shown to the user.
+Future<String> databaseDirectory() async {
+  if (Platform.isWindows) {
+    final base =
+        Platform.environment['LOCALAPPDATA'] ??
+        (await getApplicationSupportDirectory()).path;
+    return p.join(base, 'AirChat');
+  }
+  return (await getApplicationSupportDirectory()).path;
+}

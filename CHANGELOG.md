@@ -2,6 +2,35 @@
 
 All notable changes to AirChat. Versions follow `pubspec.yaml`.
 
+## Unreleased: core rewrite (M2, in progress)
+
+Still compatible with 1.0 and 1.1 devices on the network.
+
+### Changed
+- **Chat history moved to an SQLite database (Drift).** Messages are stored
+  as separate rows with indexes, so opening a long chat no longer loads or
+  rewrites the whole conversation. Existing history is copied over
+  automatically on first start; the old files are kept as a backup.
+- **State management moved to Riverpod.** The `provider` package is gone.
+- One service (`ChatService`) now stores every message, file, transfer
+  update and call. Screens only read from the database.
+- Chats load 100 messages at a time and load more as you scroll up.
+- New message ids are UUIDv7.
+- A file transfer now carries its message id, so sender and receiver store
+  the file under the same id.
+
+### Fixed
+- **A peer could post messages under another device's id.** The sender id
+  is now taken from the connection instead of the message.
+- A file's final status could be lost if it arrived before the message was
+  saved; incoming events are now stored strictly in order.
+- Transfers interrupted by closing the app are shown as failed instead of
+  "in progress" forever.
+- The desktop chat pane leaked a keyboard focus node each time a chat was
+  opened.
+- Tapping the in-call banner crashed when the caller wasn't a saved contact.
+- Deleting a single message on desktop could delete the wrong one.
+
 ## 1.1.0: Stable base (M1)
 
 Compatible with 1.0: the same wire protocol and the same on-disk data, so

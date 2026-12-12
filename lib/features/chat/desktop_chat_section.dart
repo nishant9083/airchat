@@ -2,9 +2,10 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:airchat/app/providers/connection_state_provider.dart';
-import 'package:airchat/data/models/chat_message.dart';
-import 'package:airchat/data/models/chat_user.dart';
+import 'package:airchat/data/db/app_database.dart';
+import 'package:airchat/data/providers.dart';
 import 'package:airchat/features/calls/call_overlay_service.dart';
+import 'package:airchat/features/calls/call_peer.dart';
 import 'package:airchat/features/calls/call_state_provider.dart';
 import 'package:airchat/features/calls/calling_screen.dart';
 import 'package:airchat/features/chat/media_selection.dart';
@@ -14,62 +15,53 @@ import 'package:airchat/shared/media/image_viewer.dart';
 import 'package:airchat/shared/media/video_viewer.dart';
 import 'package:airchat/shared/widgets/snackbar_util.dart';
 import 'package:airchat/transport/connection_service.dart';
-import 'package:airchat/transport/transfer_progress.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:hive_ce/hive.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_file/open_file.dart';
-import 'package:provider/provider.dart';
 
-class DesktopChatSection extends StatefulWidget {
-  final ChatUser user;
+/// Conversation pane of the desktop layout.
+class DesktopChatSection extends ConsumerStatefulWidget {
+  final String peerId;
   final VoidCallback? onBack;
   final VoidCallback? onInfoToggle;
 
   const DesktopChatSection({
     super.key,
-    required this.user,
+    required this.peerId,
     this.onBack,
     this.onInfoToggle,
   });
 
   @override
-  State<DesktopChatSection> createState() => _DesktopChatSectionState();
+  ConsumerState<DesktopChatSection> createState() => _DesktopChatSectionState();
 }
 
-class _DesktopChatSectionState extends State<DesktopChatSection> {
+class _DesktopChatSectionState extends ConsumerState<DesktopChatSection> {
+  static const int _pageSize = 100;
+
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
-  late Box<ChatUser> _userBox;
   late final FocusNode _messageFocusNode;
-  int? _hoveredMessageIndex;
-  int _loadedCount = 10;
-  bool _isLoadingMore = false;
-  late List<ChatMessage> _allMessages;
+  String? _hoveredMessageId;
+
+  /// How many of the newest messages are loaded; grows as the user scrolls
+  /// back.
+  int _limit = _pageSize;
+
+  String get _peerId => widget.peerId;
 
   @override
   void initState() {
     super.initState();
-    _userBox = Hive.box<ChatUser>('chat_users');
-    // Mark all as read on open
-    final user = _userBox.get(widget.user.id);
-    if (user != null) {
-      for (var msg in user.messages) {
-        if (!msg.isMe && !msg.isRead) {
-          msg.isRead = true;
-        }
-      }
-      user.save();
-    }
-    _allMessages = user?.messages ?? [];
+    unawaited(ref.read(chatServiceProvider).markRead(_peerId));
 
     _messageFocusNode = FocusNode(
       onKeyEvent: (FocusNode node, KeyEvent evt) {
         if (!HardwareKeyboard.instance.isShiftPressed &&
             evt.logicalKey.keyLabel == 'Enter') {
           if (evt is KeyDownEvent) {
-            _sendMessage(widget.user);
+            unawaited(_sendMessage());
           }
           return KeyEventResult.handled;
         } else {
@@ -78,28 +70,32 @@ class _DesktopChatSectionState extends State<DesktopChatSection> {
       },
     );
 
-    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
     _scrollController.addListener(_onScroll);
   }
 
-  void _onScroll() async {
-    if (_scrollController.position.pixels <=
-            _scrollController.position.minScrollExtent &&
-        !_isLoadingMore) {
-      setState(() {
-        _isLoadingMore = true;
-        _loadedCount += 10;
-        _isLoadingMore = false;
-      });
+  /// The list is reversed (newest at offset 0), so the max extent is the
+  /// oldest loaded message.
+  void _onScroll() {
+    final pos = _scrollController.position;
+    if (pos.pixels >= pos.maxScrollExtent - 200) {
+      final loaded =
+          ref
+              .read(conversationProvider((peerId: _peerId, limit: _limit)))
+              .value
+              ?.length ??
+          0;
+      if (loaded >= _limit) setState(() => _limit += _pageSize);
     }
   }
 
   void _scrollToBottom() {
     if (_scrollController.hasClients) {
-      _scrollController.animateTo(
-        _scrollController.position.maxScrollExtent,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOut,
+      unawaited(
+        _scrollController.animateTo(
+          0,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        ),
       );
     }
   }
@@ -108,6 +104,7 @@ class _DesktopChatSectionState extends State<DesktopChatSection> {
   void dispose() {
     _messageController.dispose();
     _scrollController.dispose();
+    _messageFocusNode.dispose();
     super.dispose();
   }
 
@@ -115,13 +112,21 @@ class _DesktopChatSectionState extends State<DesktopChatSection> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final user = widget.user;
-
-    final messages = _allMessages.length > _loadedCount
-        ? _allMessages.sublist(_allMessages.length - _loadedCount)
-        : _allMessages;
-    return Consumer2<ConnectionStateProvider, CallStateProvider>(
-      builder: (context, connProvider, callProvider, _) {
+    final connProvider = ref.watch(connectionStateProvider);
+    final callProvider = ref.read(callStateProvider);
+    final peer = ref.watch(peerProvider(_peerId)).value;
+    final user = CallPeer(
+      id: _peerId,
+      name: peer?.displayName ?? connProvider.discovered[_peerId] ?? 'Unknown',
+    );
+    final messages =
+        ref
+            .watch(conversationProvider((peerId: _peerId, limit: _limit)))
+            .value ??
+        const <MessageRow>[];
+    final chronological = messages.reversed.toList();
+    return Builder(
+      builder: (context) {
         // Determine status
         String statusText;
         Color statusColor;
@@ -193,12 +198,9 @@ class _DesktopChatSectionState extends State<DesktopChatSection> {
                         ? () async {
                             try {
                               final id = DateTime.now().toIso8601String();
-                              callProvider.startOutgoingCall(
-                                widget.user.id,
-                                id,
-                              );
+                              callProvider.startOutgoingCall(user.id, id);
                               await ConnectionService.sendCallInvite(
-                                widget.user.id,
+                                user.id,
                                 id,
                               );
                               if (Platform.isAndroid || Platform.isIOS) {
@@ -251,7 +253,7 @@ class _DesktopChatSectionState extends State<DesktopChatSection> {
                             return StatefulBuilder(
                               builder: (context, setState) => AlertDialog(
                                 title: Text(
-                                  'Delete${user.messages.length > 1 ? ' ${user.messages.length}' : ''} message${user.messages.length > 1 ? 's' : ''}?',
+                                  'Clear this chat?',
                                   style: TextStyle(fontSize: 18),
                                 ),
                                 content: Column(
@@ -289,11 +291,12 @@ class _DesktopChatSectionState extends State<DesktopChatSection> {
                                   TextButton(
                                     onPressed: () async {
                                       Navigator.of(context).pop();
-                                      await deleteMessages(
-                                        deleteMedia: deleteMediaFromStorage,
-                                        messagesToDelete: user.messages,
-                                        user: user,
-                                      );
+                                      await ref
+                                          .read(chatServiceProvider)
+                                          .clearConversation(
+                                            _peerId,
+                                            deleteMedia: deleteMediaFromStorage,
+                                          );
                                     },
                                     child: const Text(
                                       'Delete',
@@ -322,11 +325,10 @@ class _DesktopChatSectionState extends State<DesktopChatSection> {
               ),
             ),
             // Messages area
-            if (_isLoadingMore)
-              const Center(child: CircularProgressIndicator()),
             Expanded(
               child: ListView.builder(
                 controller: _scrollController,
+                reverse: true,
                 scrollCacheExtent: const ScrollCacheExtent.pixels(500),
                 padding: const EdgeInsets.symmetric(vertical: 4),
                 itemCount: messages.length,
@@ -335,12 +337,16 @@ class _DesktopChatSectionState extends State<DesktopChatSection> {
 
                   final Widget bubble = GestureDetector(
                     onTap: () async {
-                      if (msg.type == 'image') {
-                        if (!msg.isMe && msg.status != 1.0) {
+                      if (msg.kind == MessageKind.image) {
+                        if (!isAttachmentReady(msg)) {
                           return;
                         }
-                        final List<String> filePaths = user.messages
-                            .where((m) => m.type == 'image')
+                        final List<String> filePaths = chronological
+                            .where(
+                              (m) =>
+                                  m.kind == MessageKind.image &&
+                                  m.filePath != null,
+                            )
                             .map((m) => m.filePath!)
                             .toList();
                         final int cIndex = filePaths.indexOf(msg.filePath!);
@@ -353,12 +359,16 @@ class _DesktopChatSectionState extends State<DesktopChatSection> {
                             barrierDismissible: true,
                           ),
                         );
-                      } else if (msg.type == 'video') {
-                        if (!msg.isMe && msg.status != 1.0) {
+                      } else if (msg.kind == MessageKind.video) {
+                        if (!isAttachmentReady(msg)) {
                           return;
                         }
-                        final List<String> videoPaths = user.messages
-                            .where((m) => m.type == 'video')
+                        final List<String> videoPaths = chronological
+                            .where(
+                              (m) =>
+                                  m.kind == MessageKind.video &&
+                                  m.filePath != null,
+                            )
                             .map((m) => m.filePath!)
                             .toList();
                         final int vIndex = videoPaths.indexOf(msg.filePath!);
@@ -372,8 +382,8 @@ class _DesktopChatSectionState extends State<DesktopChatSection> {
                             barrierDismissible: true,
                           ),
                         );
-                      } else if (msg.type == 'file') {
-                        if (!msg.isMe && msg.status != 1.0) {
+                      } else if (msg.kind == MessageKind.file) {
+                        if (!isAttachmentReady(msg)) {
                           return;
                         }
                         final result = await OpenFile.open(msg.filePath!);
@@ -391,12 +401,12 @@ class _DesktopChatSectionState extends State<DesktopChatSection> {
                       padding: EdgeInsets.symmetric(horizontal: 16),
                       margin: const EdgeInsets.symmetric(vertical: 4),
                       child: Column(
-                        crossAxisAlignment: msg.isMe
+                        crossAxisAlignment: msg.outgoing
                             ? CrossAxisAlignment.end
                             : CrossAxisAlignment.start,
                         children: [
                           Align(
-                            alignment: msg.isMe
+                            alignment: msg.outgoing
                                 ? Alignment.centerRight
                                 : Alignment.centerLeft,
                             child: Container(
@@ -405,7 +415,7 @@ class _DesktopChatSectionState extends State<DesktopChatSection> {
                                     MediaQuery.of(context).size.width * 0.4,
                               ),
                               decoration: BoxDecoration(
-                                color: msg.isMe
+                                color: msg.outgoing
                                     ? Theme.of(context).primaryColor
                                     : colorScheme.secondary,
                                 borderRadius: BorderRadius.circular(16),
@@ -426,17 +436,17 @@ class _DesktopChatSectionState extends State<DesktopChatSection> {
                     ),
                   );
                   return MessageBubbleWithMenu(
-                    msgType: msg.type,
-                    isMe: msg.isMe,
-                    idx: idx,
-                    hoveredIdx: _hoveredMessageIndex,
-                    onHover: (i) => setState(() => _hoveredMessageIndex = i),
-                    onExit: () => setState(() => _hoveredMessageIndex = null),
+                    key: ValueKey(msg.id),
+                    isText: msg.kind == MessageKind.text,
+                    isMe: msg.outgoing,
+                    hovered: _hoveredMessageId == msg.id,
+                    onHover: () => setState(() => _hoveredMessageId = msg.id),
+                    onExit: () => setState(() => _hoveredMessageId = null),
                     onMenuSelected: (action) async {
                       if (action == 'copy') {
-                        if (msg.type == 'text') {
+                        if (msg.kind == MessageKind.text) {
                           await Clipboard.setData(
-                            ClipboardData(text: msg.text),
+                            ClipboardData(text: msg.body),
                           );
                           showSnackbar('Message copied');
                         }
@@ -444,11 +454,10 @@ class _DesktopChatSectionState extends State<DesktopChatSection> {
                       } else if (action == 'forward') {
                         showSnackbar('Forward not implemented');
                       } else if (action == 'delete') {
-                        final user = _userBox.get(widget.user.id);
-                        if (user != null) {
-                          user.messages.removeAt(idx);
-                          unawaited(user.save());
-                        }
+                        await ref.read(chatServiceProvider).deleteMessages(
+                          _peerId,
+                          [msg.id],
+                        );
                       }
                     },
                     child: bubble,
@@ -513,9 +522,8 @@ class _DesktopChatSectionState extends State<DesktopChatSection> {
                                 onTap: () {
                                   Navigator.pop(context);
                                   pickImage(
-                                    _userBox,
-                                    user.id,
-                                    _scrollToBottom,
+                                    ref.read(chatServiceProvider),
+                                    _peerId,
                                     showSnackbar,
                                   );
                                 },
@@ -534,9 +542,8 @@ class _DesktopChatSectionState extends State<DesktopChatSection> {
                                 onTap: () {
                                   Navigator.pop(context);
                                   pickVideo(
-                                    _userBox,
-                                    user.id,
-                                    _scrollToBottom,
+                                    ref.read(chatServiceProvider),
+                                    _peerId,
                                     showSnackbar,
                                   );
                                 },
@@ -555,10 +562,9 @@ class _DesktopChatSectionState extends State<DesktopChatSection> {
                                 onTap: () {
                                   Navigator.pop(context);
                                   pickFile(
-                                    'audio',
-                                    _userBox,
-                                    user.id,
-                                    _scrollToBottom,
+                                    MessageKind.audio,
+                                    ref.read(chatServiceProvider),
+                                    _peerId,
                                     showSnackbar,
                                   );
                                 },
@@ -577,10 +583,9 @@ class _DesktopChatSectionState extends State<DesktopChatSection> {
                                 onTap: () {
                                   Navigator.pop(context);
                                   pickFile(
-                                    'file',
-                                    _userBox,
-                                    user.id,
-                                    _scrollToBottom,
+                                    MessageKind.file,
+                                    ref.read(chatServiceProvider),
+                                    _peerId,
                                     showSnackbar,
                                   );
                                 },
@@ -644,9 +649,8 @@ class _DesktopChatSectionState extends State<DesktopChatSection> {
                   IconButton(
                     onPressed: () => isConnected
                         ? openCamera(
-                            _userBox,
-                            widget.user.id,
-                            _scrollToBottom,
+                            ref.read(chatServiceProvider),
+                            _peerId,
                             showSnackbar,
                           )
                         : null,
@@ -669,8 +673,7 @@ class _DesktopChatSectionState extends State<DesktopChatSection> {
                           backgroundColor: isConnected
                               ? colorScheme.primary
                               : colorScheme.onSurface.withValues(alpha: 0.2),
-                          onPressed: () =>
-                              isConnected ? _sendMessage(user) : null,
+                          onPressed: () => isConnected ? _sendMessage() : null,
                           elevation: 0,
                           child: Icon(
                             Icons.send,
@@ -688,40 +691,15 @@ class _DesktopChatSectionState extends State<DesktopChatSection> {
     );
   }
 
-  void _sendMessage(ChatUser toUser) async {
+  Future<void> _sendMessage() async {
+    final text = _messageController.text.trim();
+    if (text.isEmpty) return;
+    _messageController.clear();
+    setState(() {});
+    _scrollToBottom();
     try {
-      final text = _messageController.text.trim();
-      if (text.isEmpty) return;
-
-      final user = _userBox.get(toUser.id);
-      if (user == null) return;
-
-      final id = DateTime.now().toIso8601String();
-      final msg = ChatMessage(
-        id: id,
-        senderId: 'me',
-        text: text,
-        timestamp: DateTime.now(),
-        isMe: true,
-        isRead: true,
-        type: 'text',
-      );
-
-      _messageController.clear();
-      user.messages.add(msg);
-      await user.save();
-      try {
-        await ConnectionService.sendMessage(id, user.id, text, 'message');
-      } catch (_) {
-        msg.status = TransferStatus.failed;
-        await user.save();
-        rethrow;
-      }
-      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
+      await ref.read(chatServiceProvider).sendText(_peerId, text);
     } catch (e) {
-      if (kDebugMode) {
-        print('Error sending message: $e');
-      }
       showSnackbar('Failed to send message: $e');
     }
   }
@@ -730,43 +708,18 @@ class _DesktopChatSectionState extends State<DesktopChatSection> {
     String filePath,
     String fileName,
   ) async {
+    _scrollToBottom();
     try {
-      final user = _userBox.get(widget.user.id);
-      if (user == null) return;
-
-      final String id = DateTime.now().toIso8601String();
-      final msg = ChatMessage(
-        id: id,
-        senderId: 'me',
-        text: '',
-        timestamp: DateTime.now(),
-        isMe: true,
-        isRead: true,
-        type: 'audio',
-        fileName: fileName,
-        filePath: filePath,
-        mimeType: 'audio/m4a',
-      );
-
-      user.messages.add(msg);
-      await user.save();
-      try {
-        await ConnectionService.sendFile(
-          id,
-          widget.user.id,
-          filePath,
-          fileName,
-        );
-      } catch (_) {
-        msg.status = TransferStatus.failed;
-        await user.save();
-        rethrow;
-      }
-      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
+      await ref
+          .read(chatServiceProvider)
+          .sendAttachment(
+            _peerId,
+            sourcePath: filePath,
+            name: fileName,
+            kind: MessageKind.audio,
+            copy: false,
+          );
     } catch (e) {
-      if (kDebugMode) {
-        print('Error sending audio recording: $e');
-      }
       showSnackbar('Failed to send audio recording: $e');
     }
   }
@@ -778,20 +731,18 @@ class _DesktopChatSectionState extends State<DesktopChatSection> {
 
 class MessageBubbleWithMenu extends StatelessWidget {
   final Widget child;
-  final String msgType;
+  final bool isText;
   final bool isMe;
-  final int idx;
-  final int? hoveredIdx;
-  final void Function(int) onHover;
-  final void Function() onExit;
+  final bool hovered;
+  final VoidCallback onHover;
+  final VoidCallback onExit;
   final void Function(String action) onMenuSelected;
 
   const MessageBubbleWithMenu({
     required this.child,
-    required this.msgType,
+    required this.isText,
     required this.isMe,
-    required this.idx,
-    required this.hoveredIdx,
+    required this.hovered,
     required this.onHover,
     required this.onExit,
     required this.onMenuSelected,
@@ -802,14 +753,14 @@ class MessageBubbleWithMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     bool isOpen = false;
     return MouseRegion(
-      onHover: (_) => onHover(idx),
+      onHover: (_) => onHover(),
       onExit: (_) => !isOpen ? onExit() : null,
       // hitTestBehavior: HitTestBehavior.translucent,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
           child,
-          if (hoveredIdx == idx)
+          if (hovered)
             Positioned(
               top: 5,
               right: isMe ? 20 : null,
@@ -821,7 +772,7 @@ class MessageBubbleWithMenu extends StatelessWidget {
                 onOpened: () => isOpen = true,
                 onCanceled: () => isOpen = false,
                 itemBuilder: (context) => [
-                  if (msgType == 'text')
+                  if (isText)
                     const PopupMenuItem(value: 'copy', child: Text('Copy')),
                   const PopupMenuItem(value: 'forward', child: Text('Forward')),
                   const PopupMenuItem(

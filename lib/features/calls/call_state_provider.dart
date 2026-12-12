@@ -1,14 +1,66 @@
 import 'dart:async';
 import 'dart:developer';
 
+import 'package:airchat/data/providers.dart';
 import 'package:airchat/transport/calls/lan_call_service.dart';
 import 'package:airchat/transport/connection_service.dart';
-import 'package:just_audio/just_audio.dart'; // Added for Timer
+import 'package:flutter_riverpod/legacy.dart';
+import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
 
 enum CallState { idle, calling, ringing, inCall, ended }
 
+final callStateProvider = ChangeNotifierProvider<CallStateProvider>(
+  (ref) => CallStateProvider(
+    recordCall: (peerId, {required id, required outgoing, duration}) => ref
+        .read(chatServiceProvider)
+        .recordCall(
+          peerId,
+          id: id,
+          outgoing: outgoing,
+          duration: duration,
+          peerName: ConnectionService.peerName(peerId),
+        ),
+  ),
+);
+
+/// Stores a finished call in the call log (see `ChatService.recordCall`).
+typedef CallRecorder =
+    Future<void> Function(
+      String peerId, {
+      required String id,
+      required bool outgoing,
+      String? duration,
+    });
+
 class CallStateProvider extends ChangeNotifier {
+  CallStateProvider({CallRecorder? recordCall})
+    : _recordCall = recordCall ?? _noRecord;
+
+  final CallRecorder _recordCall;
+
+  static Future<void> _noRecord(
+    String _, {
+    required String id,
+    required bool outgoing,
+    String? duration,
+  }) async {}
+
+  /// Adds the current call to the call log, with its duration if it was
+  /// answered. Does nothing when no call is active (e.g. a late end event).
+  Future<void> recordCallLog() async {
+    final peerId = currentCallUserId;
+    final id = callId;
+    final direction = callDirection;
+    if (peerId == null || id == null || direction == null) return;
+    await _recordCall(
+      peerId,
+      id: id,
+      outgoing: direction == 'Outgoing',
+      duration: callState == CallState.inCall ? formattedCallDuration : null,
+    );
+  }
+
   String? currentCallUserId;
   String? callId;
   CallState callState = CallState.idle;
@@ -115,12 +167,7 @@ class CallStateProvider extends ChangeNotifier {
 
   Future<void> endCallDueToTimeout() async {
     // Clean up call state and resources
-    await ConnectionService.updateCallDuration(
-      currentCallUserId!,
-      callId!,
-      null,
-      callDirection!,
-    );
+    await recordCallLog();
     endCall();
     await ConnectionService.sendCallEnd(currentCallUserId!, callId!);
     await LanCallService().endCall();

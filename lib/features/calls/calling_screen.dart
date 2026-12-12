@@ -2,23 +2,23 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:airchat/data/models/chat_user.dart';
+import 'package:airchat/features/calls/call_peer.dart';
 import 'package:airchat/features/calls/call_state_provider.dart';
 import 'package:airchat/transport/calls/lan_call_service.dart';
 import 'package:airchat/transport/connection_service.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 
-class CallScreen extends StatefulWidget {
-  final ChatUser user;
+class CallScreen extends ConsumerStatefulWidget {
+  final CallPeer user;
 
   const CallScreen({super.key, required this.user});
 
   @override
-  State<CallScreen> createState() => _CallScreenState();
+  ConsumerState<CallScreen> createState() => _CallScreenState();
 }
 
-class _CallScreenState extends State<CallScreen>
+class _CallScreenState extends ConsumerState<CallScreen>
     with SingleTickerProviderStateMixin {
   final LanCallService _callService = LanCallService();
   late AnimationController _avatarPulseController;
@@ -72,14 +72,7 @@ class _CallScreenState extends State<CallScreen>
   }
 
   Future<void> _rejectCall(CallStateProvider callProvider) async {
-    await ConnectionService.updateCallDuration(
-      callProvider.currentCallUserId!,
-      callProvider.callId!,
-      callProvider.callState == CallState.inCall
-          ? callProvider.formattedCallDuration
-          : null,
-      callProvider.callDirection!,
-    );
+    await callProvider.recordCallLog();
     callProvider.endCall();
     await ConnectionService.sendCallReject(widget.user.id);
     await _callService.endCall();
@@ -87,14 +80,7 @@ class _CallScreenState extends State<CallScreen>
   }
 
   Future<void> _endCall(CallStateProvider callProvider) async {
-    await ConnectionService.updateCallDuration(
-      callProvider.currentCallUserId!,
-      callProvider.callId!,
-      callProvider.callState == CallState.inCall
-          ? callProvider.formattedCallDuration
-          : null,
-      callProvider.callDirection!,
-    );
+    await callProvider.recordCallLog();
     callProvider.endCall();
     await ConnectionService.sendCallEnd(widget.user.id, callProvider.callId!);
     await _callService.endCall();
@@ -103,7 +89,7 @@ class _CallScreenState extends State<CallScreen>
   @override
   Widget build(BuildContext context) {
     final name = widget.user.name;
-    final callProvider = Provider.of<CallStateProvider>(context);
+    final callProvider = ref.watch(callStateProvider);
     final callState = callProvider.callState;
     if (callState == CallState.idle) {
       Future.microtask(() {
@@ -417,7 +403,7 @@ class _GlassActionButton extends StatelessWidget {
 
 // Draggable Overlay for calling screen in desktop
 class DraggableOverlayPositioned extends StatefulWidget {
-  final ChatUser user;
+  final CallPeer user;
   final Offset position;
   final ValueChanged<Offset> onPositionChanged;
   final VoidCallback onClose;
@@ -509,8 +495,8 @@ class _DraggableOverlayPositionedState
 }
 
 // The draggable overlay widget (compact calling screen for desktop, uses provider)
-class DraggableOverlayWidget extends StatefulWidget {
-  final ChatUser user;
+class DraggableOverlayWidget extends ConsumerStatefulWidget {
+  final CallPeer user;
   final VoidCallback onClose;
   const DraggableOverlayWidget({
     super.key,
@@ -519,10 +505,12 @@ class DraggableOverlayWidget extends StatefulWidget {
   });
 
   @override
-  State<DraggableOverlayWidget> createState() => _DraggableOverlayWidgetState();
+  ConsumerState<DraggableOverlayWidget> createState() =>
+      _DraggableOverlayWidgetState();
 }
 
-class _DraggableOverlayWidgetState extends State<DraggableOverlayWidget> {
+class _DraggableOverlayWidgetState
+    extends ConsumerState<DraggableOverlayWidget> {
   final LanCallService _callService = LanCallService();
   bool _isMuted = false;
   Timer? _uiTimer;
@@ -543,7 +531,7 @@ class _DraggableOverlayWidgetState extends State<DraggableOverlayWidget> {
 
   Future<void> _acceptCall(
     CallStateProvider callProvider,
-    ChatUser user,
+    CallPeer user,
   ) async {
     callProvider.acceptCall();
     await ConnectionService.sendCallAccept(user.id);
@@ -551,30 +539,16 @@ class _DraggableOverlayWidgetState extends State<DraggableOverlayWidget> {
 
   Future<void> _rejectCall(
     CallStateProvider callProvider,
-    ChatUser user,
+    CallPeer user,
   ) async {
-    await ConnectionService.updateCallDuration(
-      callProvider.currentCallUserId!,
-      callProvider.callId!,
-      callProvider.callState == CallState.inCall
-          ? callProvider.formattedCallDuration
-          : null,
-      callProvider.callDirection!,
-    );
+    await callProvider.recordCallLog();
     callProvider.endCall();
     await ConnectionService.sendCallReject(user.id);
     await _callService.endCall();
   }
 
-  Future<void> _endCall(CallStateProvider callProvider, ChatUser user) async {
-    await ConnectionService.updateCallDuration(
-      callProvider.currentCallUserId!,
-      callProvider.callId!,
-      callProvider.callState == CallState.inCall
-          ? callProvider.formattedCallDuration
-          : null,
-      callProvider.callDirection!,
-    );
+  Future<void> _endCall(CallStateProvider callProvider, CallPeer user) async {
+    await callProvider.recordCallLog();
     callProvider.endCall();
     await ConnectionService.sendCallEnd(user.id, callProvider.callId!);
     await _callService.endCall();
@@ -583,7 +557,7 @@ class _DraggableOverlayWidgetState extends State<DraggableOverlayWidget> {
   @override
   Widget build(BuildContext context) {
     final user = widget.user;
-    final callProvider = Provider.of<CallStateProvider>(context);
+    final callProvider = ref.watch(callStateProvider);
     final callState = callProvider.callState;
     final inCall = callState == CallState.inCall;
     final isIncoming = callState == CallState.ringing;

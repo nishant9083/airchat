@@ -3,10 +3,10 @@ import 'dart:io';
 import 'package:airchat/app/providers/theme_provider.dart';
 import 'package:airchat/core/storage/hive_boxes.dart';
 import 'package:airchat/features/settings/widgets/theme_mode_picker.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 
 void main() {
   late Directory dir;
@@ -25,12 +25,14 @@ void main() {
   testWidgets('selecting a mode updates the provider and is persisted', (
     tester,
   ) async {
-    final provider = ThemeProvider();
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final provider = container.read(themeModeProvider);
     expect(provider.themeMode, ThemeMode.system);
 
     await tester.pumpWidget(
-      ChangeNotifierProvider.value(
-        value: provider,
+      UncontrolledProviderScope(
+        container: container,
         child: const MaterialApp(home: Scaffold(body: ThemeModePicker())),
       ),
     );

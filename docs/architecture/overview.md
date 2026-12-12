@@ -8,12 +8,12 @@ code runs on every platform. There is no native networking code.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ app/        MaterialApp, theme, routes, app-wide providers   │
+│ app/        startup, MaterialApp, theme, routes, UI state    │
 ├──────────────────────────────────────────────────────────────┤
 │ features/   screens and their state (home, chat, calls, …)   │
 │ shared/     widgets used by several features (media viewers) │
 ├──────────────────────────────────────────────────────────────┤
-│ data/       stored models (Hive) and persistence services    │
+│ data/       database, repositories, ChatService, providers   │
 ├──────────────────────────────────────────────────────────────┤
 │ transport/  discovery, connections, messages, files, calls   │
 ├──────────────────────────────────────────────────────────────┤
@@ -25,7 +25,7 @@ code runs on every platform. There is no native networking code.
 
 | Layer | May import | Must not import |
 |---|---|---|
-| `core/` | packages only | anything else in `lib/` (except `data/models`, for box typing) |
+| `core/` | packages only | anything else in `lib/` (except `data/legacy`, for the v1 import box) |
 | `transport/` | `core/` | `data/`, `features/`, `app/`, Flutter UI |
 | `data/` | `core/`, `transport/` | `features/`, `app/` |
 | `features/` | everything below, other features only through public widgets | — |
@@ -33,60 +33,75 @@ code runs on every platform. There is no native networking code.
 
 `transport/` doesn't know about chats or the database: it emits events
 (`messageEventStream`, `fileEventStream`, `fileTransferProgressStream`) and
-`features/` and `data/` decide what to store. This keeps the networking code
+`data/` decides what to store. This keeps the networking code
 testable without a UI or database (see
 `test/transport/lan/lan_connection_service_test.dart`).
 
-> **Known exceptions (to be removed in M2):** `app/providers/connection_state_provider.dart`
-> reads `LanConnectionService` directly, and some screens call the static
-> `ConnectionService` facade. M2 replaces both with Riverpod providers and
-> repositories.
+> **Known exceptions (being removed during M2):** `app/providers/connection_state_provider.dart`
+> reads `LanConnectionService` directly, and screens still call the static
+> `ConnectionService` facade for discovery, connecting and call signalling.
+> Transport v2 replaces the facade with providers.
 
 ## Startup sequence
 
-`lib/main.dart` calls `bootstrap()` (`lib/app/bootstrap.dart`), then runs
-`AirChatRoot`.
+`lib/main.dart` calls `bootstrap()` (`lib/app/bootstrap.dart`), which returns
+the Riverpod `ProviderContainer`, then runs `AirChatRoot` inside an
+`UncontrolledProviderScope` with that container.
 
 1. `WidgetsFlutterBinding.ensureInitialized()`
 2. `MediaKit.ensureInitialized()` and `JustAudioMediaKit.ensureInitialized()`
    for audio/video playback on all platforms.
-3. **Storage:** `Hive.initFlutter()`. On Windows the path is changed to
-   `%LOCALAPPDATA%\AirChat`, where v1.0 stored data. Then the adapters are
-   registered and the `settings` and `chat_users` boxes are opened. A random
-   `userId` is created on first launch.
-4. **Notifications:** `NotificationUtil.initialize()`. On Android 13+ this
+3. **Settings:** `Hive.initFlutter()` (on Windows, `%LOCALAPPDATA%\AirChat`,
+   where v1.0 stored data), adapters registered, `settings` box opened. A
+   random `userId` is created on first launch.
+4. **Database:** `AppDatabase.open()`. On first start of 1.2 the v1 chat
+   history is imported from Hive (see
+   [storage](../data/storage.md#importing-v1-history)). Transfers left
+   in progress by the previous run are marked failed.
+5. **Notifications:** `NotificationUtil.initialize()`. On Android 13+ this
    asks for notification permission.
-5. **Call overlay:** `DraggableOverlayService.initialize(navigatorKey)`.
-6. **Transfer tracker:** `TransferTracker.instance.start()` begins saving
-   file-transfer progress (see [storage](../data/storage.md#transfer-progress)).
+6. **Call overlay:** `DraggableOverlayService.initialize(navigatorKey)`.
+7. **Chat service:** `ChatService` is created with the repositories, the
+   network transport and hooks that read UI state, then started. From here on
+   it stores every incoming message, file and transfer update.
+8. The `ProviderContainer` is created with the database and chat service as
+   overrides.
 
-`AirChatRoot` (`lib/app/app.dart`) registers the providers, wraps the app in
-`CallEventListener`, and builds `MaterialApp`. The first screen, `HomeScreen`,
-asks for a display name if none is set, then starts discovery and the TCP
-server.
+`AirChatRoot` (`lib/app/app.dart`) wraps the app in `CallEventListener` and
+builds `MaterialApp`. The first screen, `HomeScreen`, asks for a display name
+if none is set, then starts discovery and the TCP server.
 
 ## State management
 
-The app uses `provider` with `ChangeNotifier`s:
+[Riverpod](https://riverpod.dev) (`flutter_riverpod` 3).
 
-| Provider | Holds |
-|---|---|
-| `ConnectionStateProvider` | discovered peers, the open chat, app lifecycle state; notifies when a peer connects or disconnects |
-| `CallStateProvider` | current call state, direction, timer, ringtone |
-| `ThemeProvider` | light / dark / system theme choice |
+**Data** comes from stream providers in `data/providers.dart`, backed by
+Drift queries; see [storage](../data/storage.md#reading-providers). Writes
+go through `chatServiceProvider`.
 
-Chat data is read straight from Hive with `box.listenable()`.
+**UI state** is still held in `ChangeNotifier`s, exposed with Riverpod's
+`ChangeNotifierProvider` (from `flutter_riverpod/legacy.dart`) so screens
+use one API:
 
-M2 moves to Riverpod and a repository layer.
+| Provider | Class | Holds |
+|---|---|---|
+| `connectionStateProvider` | `ConnectionStateProvider` | discovered peers, the open chat, app lifecycle state; notifies when a peer connects or disconnects |
+| `callStateProvider` | `CallStateProvider` | current call state, direction, timer, ringtone; writes the call log through `ChatService` |
+| `themeModeProvider` | `ThemeProvider` | light / dark / system theme choice |
+
+Widgets are `ConsumerWidget` / `ConsumerStatefulWidget` and use
+`ref.watch` to rebuild and `ref.read` in callbacks. Tests override providers
+with in-memory databases or fakes.
 
 ## Events from the network
 
 ```
-LanConnectionService ──messageEventStream──▶ HomeScreen ──▶ Hive (chat_users)
-                     ──fileEventStream─────▶ HomeScreen ──▶ Hive
-                     ──fileTransferProgress▶ TransferTracker ──▶ Hive
+LanConnectionService ──messageEventStream──▶ ChatService ──▶ database
+                     ──fileEventStream─────▶ ChatService ──▶ database
+                     ──fileTransferProgress▶ ChatService ──▶ database
                      ──connectedPeerIds────▶ ConnectionStateProvider ──▶ UI
 ConnectionService.callEventsStream ────────▶ CallEventListener ──▶ CallStateProvider
+database ──Drift streams──▶ data/providers.dart ──▶ UI
 ```
 
 ## Related

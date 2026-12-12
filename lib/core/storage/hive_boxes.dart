@@ -1,7 +1,11 @@
-import 'package:airchat/data/models/chat_user.dart';
+import 'package:airchat/data/legacy/chat_user.dart';
 import 'package:hive_ce/hive.dart';
 
 /// Names of the Hive boxes and settings keys used by the app.
+///
+/// Since 1.2 Hive holds only settings; chat history lives in the SQLite
+/// database (`data/db/`). The v1 `chat_users` box is read once by the
+/// importer and then left on disk as a backup.
 ///
 /// Box names are part of the on-disk format: renaming one orphans existing
 /// user data. See `docs/data/storage.md`.
@@ -10,12 +14,10 @@ abstract final class HiveBoxes {
   static const String chatUsers = 'chat_users';
 
   static Box<dynamic> get settingsBox => Hive.box<dynamic>(settings);
-  static Box<ChatUser> get chatUsersBox => Hive.box<ChatUser>(chatUsers);
 
-  static Future<void> openAll() async {
-    await Hive.openBox<dynamic>(settings);
-    await Hive.openBox<ChatUser>(chatUsers);
-  }
+  /// Opens the v1 chat history box, for the one-time import.
+  static Future<Box<ChatUser>> openChatUsers() =>
+      Hive.openBox<ChatUser>(chatUsers);
 }
 
 /// Keys stored in the [HiveBoxes.settings] box.
@@ -24,4 +26,7 @@ abstract final class SettingsKeys {
   static const String displayName = 'displayName';
   static const String tcpPort = 'tcpPort';
   static const String themeMode = 'themeMode';
+
+  /// True once v1 chat history has been copied into the database.
+  static const String historyImported = 'historyImported';
 }

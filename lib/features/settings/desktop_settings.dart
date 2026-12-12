@@ -1,9 +1,7 @@
-import 'package:airchat/app/providers/theme_provider.dart';
 import 'package:airchat/core/storage/hive_boxes.dart';
 import 'package:airchat/features/settings/widgets/theme_mode_picker.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 
 class DesktopSettingsPage extends StatefulWidget {
   const DesktopSettingsPage({super.key});
@@ -110,8 +108,8 @@ class _DesktopSettingsPageState extends State<DesktopSettingsPage> {
               ),
               const SizedBox(height: 16),
               // Theme mode section
-              Consumer<ThemeProvider>(
-                builder: (context, themeProvider, _) {
+              Builder(
+                builder: (context) {
                   return Card(
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),

@@ -4,7 +4,7 @@
 
 | What | Where |
 |---|---|
-| Chat database (Hive) | `%LOCALAPPDATA%\AirChat` |
+| Chat database (`airchat.sqlite`) and settings (Hive) | `%LOCALAPPDATA%\AirChat` |
 | Sent and received files | `%USERPROFILE%\airchat` |
 
 ## Firewall

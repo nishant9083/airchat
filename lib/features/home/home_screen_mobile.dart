@@ -1,21 +1,19 @@
 import 'dart:async';
 
 import 'package:airchat/app/providers/connection_state_provider.dart';
-import 'package:airchat/data/models/chat_message.dart';
-import 'package:airchat/data/models/chat_user.dart';
-import 'package:airchat/features/calls/call_state_provider.dart';
+import 'package:airchat/data/db/app_database.dart';
+import 'package:airchat/data/providers.dart';
+import 'package:airchat/data/repositories/message_repository.dart';
 import 'package:airchat/features/chat/chat_screen.dart';
 import 'package:airchat/features/home/widgets/exit_popup.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:flutter/services.dart';
-import 'package:hive_ce_flutter/hive_flutter.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 
-class HomeScreenMobile extends StatefulWidget {
+class HomeScreenMobile extends ConsumerStatefulWidget {
   final String? error;
   final TabController tabController;
-  final Box<ChatUser> userBox;
   final TextEditingController searchController;
   final bool isChatTab;
   final Future<void> Function(ConnectionStateProvider) startDiscovery;
@@ -25,7 +23,6 @@ class HomeScreenMobile extends StatefulWidget {
     super.key,
     required this.error,
     required this.tabController,
-    required this.userBox,
     required this.searchController,
     required this.isChatTab,
     required this.startDiscovery,
@@ -33,20 +30,23 @@ class HomeScreenMobile extends StatefulWidget {
   });
 
   @override
-  State<HomeScreenMobile> createState() => _HomeScreenMobile();
+  ConsumerState<HomeScreenMobile> createState() => _HomeScreenMobile();
 }
 
-class _HomeScreenMobile extends State<HomeScreenMobile> {
+class _HomeScreenMobile extends ConsumerState<HomeScreenMobile> {
   bool _isSearching = false;
   String _searchQuery = '';
 
-  void _onUserTap(ChatUser user, ConnectionStateProvider connProvider) async {
-    connProvider.setInChatUserId(user.id);
-    await ConnectionService.connectToDevice(user.id);
+  Future<void> _onUserTap(
+    String peerId,
+    ConnectionStateProvider connProvider,
+  ) async {
+    connProvider.setInChatUserId(peerId);
+    await ConnectionService.connectToDevice(peerId);
     if (mounted) {
-      await Navigator.of(
-        context,
-      ).push(MaterialPageRoute<void>(builder: (_) => ChatScreen(user: user)));
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => ChatScreen(peerId: peerId)),
+      );
     }
     connProvider.setInChatUserId(null);
   }
@@ -77,8 +77,9 @@ class _HomeScreenMobile extends State<HomeScreenMobile> {
           // }
         }
       },
-      child: Consumer2<ConnectionStateProvider, CallStateProvider>(
-        builder: (context, connProvider, callProvider, _) {
+      child: Consumer(
+        builder: (context, ref, _) {
+          final connProvider = ref.watch(connectionStateProvider);
           return Scaffold(
             backgroundColor: colorScheme.surface,
             body: NestedScrollView(
@@ -345,25 +346,24 @@ class _HomeScreenMobile extends State<HomeScreenMobile> {
     ConnectionStateProvider connProvider,
     ColorScheme colorScheme,
   ) {
-    return ValueListenableBuilder(
-      valueListenable: widget.userBox.listenable(),
-      builder: (context, Box<ChatUser> box, _) {
-        final users =
-            box.values
-                .where(
-                  (user) =>
-                      _searchQuery.isEmpty ||
-                      user.name.toLowerCase().contains(
-                        _searchQuery.toLowerCase(),
-                      ),
-                )
-                .toList()
-              ..sort((a, b) => b.lastSeen.compareTo(a.lastSeen));
+    return Consumer(
+      builder: (context, ref, _) {
+        final chats = ref.watch(chatListProvider).value ?? const [];
+        final known = {for (final c in chats) c.peer.id};
+        final users = chats
+            .where(
+              (c) =>
+                  _searchQuery.isEmpty ||
+                  c.peer.displayName.toLowerCase().contains(
+                    _searchQuery.toLowerCase(),
+                  ),
+            )
+            .toList();
 
         final discoveredNotInHive = connProvider.discovered.entries
             .where(
               (e) =>
-                  box.get(e.key) == null &&
+                  !known.contains(e.key) &&
                   (_searchQuery.isEmpty ||
                       e.value.toLowerCase().contains(
                         _searchQuery.toLowerCase(),
@@ -482,27 +482,22 @@ class _HomeScreenMobile extends State<HomeScreenMobile> {
           ],
         ),
         onTap: () async {
-          await widget.userBox.put(
-            userId,
-            ChatUser(
-              id: userId,
-              name: name,
-              lastSeen: DateTime.now(),
-              messages: [],
-            ),
-          );
-          await Future<void>.delayed(const Duration(milliseconds: 100));
-          _onUserTap(widget.userBox.get(userId)!, connProvider);
+          await ref
+              .read(chatServiceProvider)
+              .ensurePeer(userId, displayName: name);
+          await _onUserTap(userId, connProvider);
         },
       ),
     );
   }
 
   Widget _buildChatTile(
-    ChatUser user,
+    ChatSummary chat,
     ConnectionStateProvider connProvider,
     ColorScheme colorScheme,
   ) {
+    final user = chat.peer;
+    final last = chat.lastMessage;
     String statusText;
     Color statusColor;
     Color statusBgColor;
@@ -524,18 +519,10 @@ class _HomeScreenMobile extends State<HomeScreenMobile> {
       statusBgColor = Colors.grey.withValues(alpha: .1);
     }
 
-    final int unreadCount = user.messages
-        .where((m) => !m.isMe && !m.isRead)
-        .length;
-    final String lastMsg = user.messages.isNotEmpty
-        ? user.messages.last.text
-        : '';
-    final String msgType = user.messages.isNotEmpty
-        ? user.messages.last.type
-        : '';
-    final String lastTime = user.messages.isNotEmpty
-        ? _formatTime(user.messages.last.timestamp)
-        : '';
+    final int unreadCount = chat.unreadCount;
+    final String lastMsg = last?.body ?? '';
+    final String msgType = last?.kind.name ?? '';
+    final String lastTime = last != null ? _formatTime(last.createdAt) : '';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -568,7 +555,9 @@ class _HomeScreenMobile extends State<HomeScreenMobile> {
               ),
               child: Center(
                 child: Text(
-                  user.name.isNotEmpty ? user.name[0].toUpperCase() : '?',
+                  user.displayName.isNotEmpty
+                      ? user.displayName[0].toUpperCase()
+                      : '?',
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 20,
@@ -583,7 +572,7 @@ class _HomeScreenMobile extends State<HomeScreenMobile> {
           children: [
             Expanded(
               child: Text(
-                user.name,
+                user.displayName,
                 style: const TextStyle(
                   fontWeight: FontWeight.w600,
                   fontSize: 16,
@@ -694,7 +683,7 @@ class _HomeScreenMobile extends State<HomeScreenMobile> {
             ),
           ],
         ),
-        onTap: () => _onUserTap(user, connProvider),
+        onTap: () => _onUserTap(user.id, connProvider),
       ),
     );
   }
@@ -743,24 +732,9 @@ class _HomeScreenMobile extends State<HomeScreenMobile> {
   }
 
   Widget _buildCallsTab(ColorScheme colorScheme) {
-    return ValueListenableBuilder(
-      valueListenable: widget.userBox.listenable(),
-      builder: (context, Box<ChatUser> box, _) {
-        // Gather all call messages from all users, and keep a reference to the user for each message
-        final List<Map<String, dynamic>> callEntries = [];
-        for (final user in box.values) {
-          for (final msg in user.messages) {
-            if (msg.type == 'call') {
-              callEntries.add({'msg': msg, 'user': user});
-            }
-          }
-        }
-        // Sort by timestamp descending
-        callEntries.sort(
-          (a, b) => (b['msg'] as ChatMessage).timestamp.compareTo(
-            (a['msg'] as ChatMessage).timestamp,
-          ),
-        );
+    return Consumer(
+      builder: (context, ref, _) {
+        final callEntries = ref.watch(callLogProvider).value ?? const [];
 
         if (callEntries.isEmpty) {
           return Center(
@@ -809,10 +783,10 @@ class _HomeScreenMobile extends State<HomeScreenMobile> {
           padding: const EdgeInsets.all(16),
           itemCount: callEntries.length,
           itemBuilder: (context, idx) {
-            final msg = callEntries[idx]['msg'] as ChatMessage;
-            final user = callEntries[idx]['user'] as ChatUser?;
-            final isMe = msg.isMe;
-            final isMissed = msg.duration == null || msg.duration!.isEmpty;
+            final (:call, peer: user) = callEntries[idx];
+            final isMe = call.outgoing;
+            final isMissed =
+                call.callDuration == null || call.callDuration!.isEmpty;
             final callTypeIcon = isMe ? Icons.call_made : Icons.call_received;
             final callTypeColor = isMe
                 ? colorScheme.primary
@@ -837,7 +811,7 @@ class _HomeScreenMobile extends State<HomeScreenMobile> {
                   child: Icon(callTypeIcon, color: callTypeColor),
                 ),
                 title: Text(
-                  user?.name ?? 'Unknown',
+                  user.displayName,
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     // color: colorScheme.primary,
@@ -856,7 +830,7 @@ class _HomeScreenMobile extends State<HomeScreenMobile> {
                         );
                       } else {
                         return Text(
-                          'Outgoing • ${msg.duration}',
+                          'Outgoing • ${call.callDuration}',
                           style: TextStyle(
                             color: colorScheme.primary,
                             fontWeight: FontWeight.w500,
@@ -874,7 +848,7 @@ class _HomeScreenMobile extends State<HomeScreenMobile> {
                         );
                       } else {
                         return Text(
-                          'Incoming • ${msg.duration}',
+                          'Incoming • ${call.callDuration}',
                           style: TextStyle(
                             color: Colors.green,
                             fontWeight: FontWeight.w500,
@@ -885,7 +859,7 @@ class _HomeScreenMobile extends State<HomeScreenMobile> {
                   },
                 ),
                 trailing: Text(
-                  _formatCallTimestamp(msg.timestamp),
+                  _formatCallTimestamp(call.createdAt),
                   style: TextStyle(color: Colors.grey[400], fontSize: 12),
                 ),
               ),
@@ -1039,13 +1013,13 @@ class _HomeScreenMobile extends State<HomeScreenMobile> {
     );
   }
 
-  Future<void> _showDeleteDialog(ChatUser user) async {
+  Future<void> _showDeleteDialog(PeerRow user) async {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text('Delete Chat'),
-        content: Text('Delete chat with ${user.name}?'),
+        content: Text('Delete chat with ${user.displayName}?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -1059,7 +1033,7 @@ class _HomeScreenMobile extends State<HomeScreenMobile> {
       ),
     );
     if (confirm == true) {
-      await user.delete();
+      await ref.read(peerRepositoryProvider).delete(user.id);
     }
   }
 

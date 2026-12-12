@@ -14,7 +14,6 @@ dependencies:
   material_ui: ^1.13.0
 
   # State
-  provider: ^6.1.5
 
   # Storage
   hive_ce: ^2.25.0
@@ -44,6 +43,9 @@ dependencies:
 
   # UI
   google_fonts: ^9.0.0
+  drift: ^2.36.0
+  drift_flutter: ^0.3.1
+  flutter_riverpod: ^3.5.0
 
 dev_dependencies:
   flutter_test:
@@ -53,6 +55,7 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   flutter_native_splash: ^2.4.4
   hive_ce_generator: ^1.12.2
+  drift_dev: ^2.36.0
 
 flutter:
   uses-material-design: true

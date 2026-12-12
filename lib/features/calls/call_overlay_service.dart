@@ -1,4 +1,4 @@
-import 'package:airchat/data/models/chat_user.dart';
+import 'package:airchat/features/calls/call_peer.dart';
 import 'package:airchat/features/calls/calling_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -19,7 +19,7 @@ class DraggableOverlayService {
     _navigatorKey = navigatorKey;
   }
 
-  void showOverlay(ChatUser user) {
+  void showOverlay(CallPeer user) {
     if (_isVisible || _navigatorKey?.currentContext == null) return;
 
     _overlayEntry = OverlayEntry(

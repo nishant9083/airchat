@@ -58,10 +58,10 @@ Everything about how AirChat works and how to work on it is in
 | Area | Technology |
 |---|---|
 | UI | Flutter, `material_ui` |
-| State | Provider (moving to Riverpod in M2) |
+| State | Riverpod |
 | Networking | `dart:io`: UDP broadcast discovery, TCP messaging |
 | Encryption | `cryptography`: X25519, HKDF-SHA256, AES-256-GCM |
-| Storage | `hive_ce` (moving to Drift/SQLite in M2) |
+| Storage | SQLite via Drift (chat history), `hive_ce` (settings) |
 | Media | `media_kit`, `just_audio`, `record` |
 
 ## Contributing

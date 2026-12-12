@@ -1,13 +1,13 @@
 import 'dart:io';
 
-import 'package:airchat/data/models/chat_user.dart';
+import 'package:airchat/data/providers.dart';
 import 'package:airchat/features/calls/call_overlay_service.dart';
+import 'package:airchat/features/calls/call_peer.dart';
 import 'package:airchat/features/calls/call_state_provider.dart';
 import 'package:airchat/features/calls/calling_screen.dart';
 import 'package:airchat/transport/connection_service.dart';
-import 'package:hive_ce_flutter/hive_flutter.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 
 class CallOverlayWidget extends StatelessWidget {
   final GlobalKey<NavigatorState> navigatorKey;
@@ -58,17 +58,21 @@ class CallOverlayWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<CallStateProvider>(
-      builder: (context, callProvider, _) {
+    return Consumer(
+      builder: (context, ref, _) {
+        final callProvider = ref.watch(callStateProvider);
         final String? userId = callProvider.currentCallUserId;
         final CallState callState = callProvider.callState;
-        return FutureBuilder<Box<ChatUser>>(
-          future: Hive.openBox<ChatUser>('chat_users'),
-          builder: (context, snapshot) {
-            ChatUser? user;
-            if (snapshot.hasData && userId != null) {
-              user = snapshot.data!.get(userId);
-            }
+        return Builder(
+          builder: (context) {
+            if (userId == null) return const SizedBox.shrink();
+            final user = CallPeer(
+              id: userId,
+              name:
+                  ref.watch(peerProvider(userId)).value?.displayName ??
+                  ConnectionService.peerName(userId) ??
+                  'Unknown',
+            );
             final Color bgColor = _getBgColor(callState);
 
             // Modern glassmorphic overlay with floating controls
@@ -80,11 +84,11 @@ class CallOverlayWidget extends StatelessWidget {
                   if (Platform.isAndroid || Platform.isIOS) {
                     navigatorKey.currentState?.push(
                       MaterialPageRoute<void>(
-                        builder: (_) => CallScreen(user: user!),
+                        builder: (_) => CallScreen(user: user),
                       ),
                     );
                   } else {
-                    DraggableOverlayService().showOverlay(user!);
+                    DraggableOverlayService().showOverlay(user);
                   }
                 },
                 child: Container(
@@ -131,9 +135,7 @@ class CallOverlayWidget extends StatelessWidget {
                             backgroundColor: Colors.white,
                             radius: 22,
                             child: Text(
-                              user?.name.isNotEmpty == true
-                                  ? user!.name[0]
-                                  : '?',
+                              user.name.isNotEmpty ? user.name[0] : '?',
                               style: TextStyle(
                                 color: bgColor,
                                 fontSize: 22,
@@ -159,7 +161,7 @@ class CallOverlayWidget extends StatelessWidget {
                                 const SizedBox(width: 6),
                                 Flexible(
                                   child: Text(
-                                    user?.name ?? 'Unknown',
+                                    user.name,
                                     style: const TextStyle(
                                       color: Colors.white,
                                       fontWeight: FontWeight.w600,
@@ -211,14 +213,14 @@ class CallOverlayWidget extends StatelessWidget {
                               if (context.mounted) {
                                 navigatorKey.currentState?.push(
                                   MaterialPageRoute<void>(
-                                    builder: (_) => CallScreen(user: user!),
+                                    builder: (_) => CallScreen(user: user),
                                   ),
                                 );
                               }
                             } else {
-                              DraggableOverlayService().showOverlay(user!);
+                              DraggableOverlayService().showOverlay(user);
                             }
-                            await ConnectionService.sendCallAccept(user!.id);
+                            await ConnectionService.sendCallAccept(user.id);
                           },
                         ),
                         const SizedBox(width: 10),
@@ -227,16 +229,9 @@ class CallOverlayWidget extends StatelessWidget {
                           color: Colors.red[700]!,
                           label: 'Reject',
                           onTap: () async {
-                            await ConnectionService.updateCallDuration(
-                              callProvider.currentCallUserId!,
-                              callProvider.callId!,
-                              callProvider.callState == CallState.inCall
-                                  ? callProvider.formattedCallDuration
-                                  : null,
-                              callProvider.callDirection!,
-                            );
+                            await callProvider.recordCallLog();
                             callProvider.endCall();
-                            await ConnectionService.sendCallReject(user!.id);
+                            await ConnectionService.sendCallReject(user.id);
                           },
                         ),
                       ] else if (callState == CallState.calling) ...[
@@ -245,18 +240,11 @@ class CallOverlayWidget extends StatelessWidget {
                           color: Colors.red[700]!,
                           label: 'Cancel',
                           onTap: () async {
-                            await ConnectionService.updateCallDuration(
-                              callProvider.currentCallUserId!,
-                              callProvider.callId!,
-                              callProvider.callState == CallState.inCall
-                                  ? callProvider.formattedCallDuration
-                                  : null,
-                              callProvider.callDirection!,
-                            );
+                            await callProvider.recordCallLog();
 
                             callProvider.endCall();
                             await ConnectionService.sendCallEnd(
-                              user!.id,
+                              user.id,
                               callProvider.callId!,
                             );
                           },
@@ -267,18 +255,11 @@ class CallOverlayWidget extends StatelessWidget {
                           color: Colors.red[700]!,
                           label: 'End',
                           onTap: () async {
-                            await ConnectionService.updateCallDuration(
-                              callProvider.currentCallUserId!,
-                              callProvider.callId!,
-                              callProvider.callState == CallState.inCall
-                                  ? callProvider.formattedCallDuration
-                                  : null,
-                              callProvider.callDirection!,
-                            );
+                            await callProvider.recordCallLog();
 
                             callProvider.endCall();
                             await ConnectionService.sendCallEnd(
-                              user!.id,
+                              user.id,
                               callProvider.callId!,
                             );
                           },

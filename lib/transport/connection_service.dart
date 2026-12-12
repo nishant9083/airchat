@@ -1,12 +1,9 @@
 import 'dart:async';
 
 import 'package:airchat/core/storage/hive_boxes.dart';
-import 'package:airchat/data/models/chat_message.dart';
-import 'package:airchat/data/models/chat_user.dart';
 import 'package:airchat/transport/calls/lan_call_service.dart';
 import 'package:airchat/transport/lan/lan_connection_service.dart';
 import 'package:airchat/transport/lan/lan_peer.dart';
-import 'package:hive_ce_flutter/hive_flutter.dart';
 
 class ConnectionService {
   static final LanConnectionService _lan = LanConnectionService();
@@ -50,42 +47,12 @@ class ConnectionService {
     // _callEventsController.add({'type': 'call_end', 'from': userId, 'id': id});
   }
 
-  static Future<void> updateCallDuration(
-    String userId,
-    String id,
-    String? duration,
-    String message,
-  ) async {
-    final box = Hive.box<ChatUser>('chat_users');
-    ChatUser? user = box.get(userId);
-    if (user == null) {
-      // The peer may already have disconnected when a call ends.
-      final peer =
-          await _findConnectedPeerById(userId) ?? await _findPeerById(userId);
-      user = ChatUser(
-        id: userId,
-        name: peer?.name ?? 'Unknown',
-        lastSeen: DateTime.now(),
-        messages: [],
-      );
-      await box.put(userId, user);
+  /// The display name a discovered peer announces, if it is on the network.
+  static String? peerName(String userId) {
+    for (final peer in _lan.discoveredPeers.value) {
+      if (peer.userId == userId) return peer.name;
     }
-
-    final msg = ChatMessage(
-      id: id,
-      senderId: message == 'Outgoing' ? 'me' : userId,
-      text: message,
-      timestamp: DateTime.now(),
-      isMe: message == 'Outgoing' ? true : false,
-      type: 'call',
-      isRead: true,
-    );
-    if (duration != null) {
-      msg.duration = duration;
-    }
-    user.messages.add(msg);
-    user.lastSeen = DateTime.now();
-    await user.save();
+    return null;
   }
 
   // Listen for incoming call messages and add to callEventsStream

@@ -1,0 +1,31 @@
+import 'package:airchat/data/chat_service.dart';
+import 'package:airchat/transport/connection_service.dart';
+
+/// [ChatTransport] backed by the app-wide [ConnectionService].
+class ConnectionServiceTransport implements ChatTransport {
+  const ConnectionServiceTransport();
+
+  @override
+  Stream<Map<String, dynamic>> get messageEvents =>
+      ConnectionService.messageEventsStream;
+
+  @override
+  Stream<Map<String, dynamic>> get fileEvents =>
+      ConnectionService.fileEventsStream;
+
+  @override
+  Stream<Map<String, dynamic>> get transferProgress =>
+      ConnectionService.fileTransferProgressStream;
+
+  @override
+  Future<void> sendText(String id, String peerId, String text) =>
+      ConnectionService.sendMessage(id, peerId, text, 'message');
+
+  @override
+  Future<void> sendFile(
+    String id,
+    String peerId,
+    String filePath,
+    String fileName,
+  ) => ConnectionService.sendFile(id, peerId, filePath, fileName);
+}

@@ -21,11 +21,12 @@ Caller                                   Callee
 |---|---|
 | `ConnectionService.sendCallInvite/Accept/Reject/End` | sends signalling messages |
 | `ConnectionService.listenForCallEvents` | turns incoming signalling into `callEventsStream` events and starts/stops audio |
-| `CallEventListener` (`features/calls/`) | applies those events to `CallStateProvider` and writes the call log entry |
+| `CallEventListener` (`features/calls/`) | applies those events to `CallStateProvider` and logs the call |
 | `CallStateProvider` | state machine `idle → calling/ringing → inCall → ended → idle`, ringtones, 60 s unanswered timeout |
 
-The call log is stored as a `ChatMessage` with `type: 'call'`, `text`
-`Incoming`/`Outgoing` and an optional `duration` (`mm:ss`).
+`CallStateProvider.recordCallLog()` stores the call through
+`ChatService.recordCall`: a message with `kind = call`, body
+`Incoming`/`Outgoing` and `call_duration` (`mm:ss`) if it was answered.
 
 ## Audio
 

@@ -1,22 +1,20 @@
 import 'dart:io';
 
 import 'package:airchat/app/providers/connection_state_provider.dart';
-import 'package:airchat/data/models/chat_user.dart';
-import 'package:airchat/features/calls/call_state_provider.dart';
+import 'package:airchat/data/db/app_database.dart';
+import 'package:airchat/data/providers.dart';
 import 'package:airchat/features/chat/desktop_chat_section.dart';
 import 'package:airchat/features/settings/desktop_settings.dart';
 import 'package:airchat/shared/media/video_viewer.dart';
 import 'package:airchat/transport/connection_service.dart';
-import 'package:hive_ce_flutter/hive_flutter.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 
-class HomeScreenDesktop extends StatefulWidget {
+class HomeScreenDesktop extends ConsumerStatefulWidget {
   const HomeScreenDesktop({
     super.key,
     required this.error,
     required this.tabController,
-    required this.userBox,
     required this.searchController,
     required this.isChatTab,
     required this.startDiscovery,
@@ -25,54 +23,58 @@ class HomeScreenDesktop extends StatefulWidget {
 
   final String? error;
   final TabController tabController;
-  final Box<ChatUser> userBox;
   final TextEditingController searchController;
   final bool isChatTab;
   final Future<void> Function(ConnectionStateProvider) startDiscovery;
   final VoidCallback stopDiscovery;
 
   @override
-  State<HomeScreenDesktop> createState() => _HomeScreenDesktopState();
+  ConsumerState<HomeScreenDesktop> createState() => _HomeScreenDesktopState();
 }
 
-class _HomeScreenDesktopState extends State<HomeScreenDesktop> {
+class _HomeScreenDesktopState extends ConsumerState<HomeScreenDesktop> {
   int? selectedChatIndex;
   String? selectedUserId;
   String _searchQuery = '';
   bool showUserInfo = false;
-  ChatUser? selectedUser;
 
-  void _onUserTap(ChatUser user, ConnectionStateProvider connProvider) async {
-    connProvider.setInChatUserId(user.id);
-    await ConnectionService.connectToDevice(user.id);
+  Future<void> _onUserTap(
+    String peerId,
+    ConnectionStateProvider connProvider,
+  ) async {
+    connProvider.setInChatUserId(peerId);
+    await ConnectionService.connectToDevice(peerId);
   }
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
-    return Consumer<CallStateProvider>(
-      builder: (context, callProvider, _) {
-        return Consumer<ConnectionStateProvider>(
-          builder: (context, connProvider, _) {
-            return ValueListenableBuilder(
-              valueListenable: widget.userBox.listenable(),
-              builder: (context, Box<ChatUser> box, _) {
-                final users =
-                    box.values
-                        .where(
-                          (user) =>
-                              _searchQuery.isEmpty ||
-                              user.name.toLowerCase().contains(
-                                _searchQuery.toLowerCase(),
-                              ),
-                        )
-                        .toList()
-                      ..sort((a, b) => b.lastSeen.compareTo(a.lastSeen));
+    return Consumer(
+      builder: (context, ref, _) {
+        return Builder(
+          builder: (context) {
+            final connProvider = ref.watch(connectionStateProvider);
+            return Builder(
+              builder: (context) {
+                final chats = ref.watch(chatListProvider).value ?? const [];
+                final known = {for (final c in chats) c.peer.id};
+                final selectedUser = selectedUserId == null
+                    ? null
+                    : ref.watch(peerProvider(selectedUserId!)).value;
+                final users = chats
+                    .where(
+                      (c) =>
+                          _searchQuery.isEmpty ||
+                          c.peer.displayName.toLowerCase().contains(
+                            _searchQuery.toLowerCase(),
+                          ),
+                    )
+                    .toList();
                 final discoveredNotInHive = connProvider.discovered.entries
                     .where(
                       (e) =>
-                          box.get(e.key) == null &&
+                          !known.contains(e.key) &&
                           (_searchQuery.isEmpty ||
                               e.value.toLowerCase().contains(
                                 _searchQuery.toLowerCase(),
@@ -84,16 +86,13 @@ class _HomeScreenDesktopState extends State<HomeScreenDesktop> {
                     (e) => {'type': 'discovered', 'id': e.key, 'name': e.value},
                   ),
                   ...users.map(
-                    (u) => {
+                    (c) => {
                       'type': 'chat',
-                      'id': u.id,
-                      'name': u.name,
-                      'msgType': u.messages.isNotEmpty
-                          ? u.messages[u.messages.length - 1].type
-                          : '',
-                      'lstMsg': u.messages.isNotEmpty
-                          ? u.messages[u.messages.length - 1].text
-                          : '',
+                      'id': c.peer.id,
+                      'name': c.peer.displayName,
+                      'msgType': c.lastMessage?.kind.name ?? '',
+                      'lstMsg': c.lastMessage?.body ?? '',
+                      'unread': c.unreadCount,
                     },
                   ),
                 ];
@@ -245,26 +244,10 @@ class _HomeScreenDesktopState extends State<HomeScreenDesktop> {
                                               (item['id'] as String),
                                         );
                                     final unreadCount =
-                                        !isDiscovered &&
-                                            item['id'] != null &&
-                                            (item['id'] as String).isNotEmpty &&
-                                            box.containsKey(
-                                              item['id'] as String,
-                                            ) &&
-                                            box.get(item['id'] as String) !=
-                                                null
-                                        ? box
-                                              .get(item['id'] as String)!
-                                              .messages
-                                              .where(
-                                                (m) => !m.isMe && !m.isRead,
-                                              )
-                                              .length
-                                        : 0;
-
+                                        item['unread'] as int? ?? 0;
                                     final String msgType =
                                         item['type'] == 'chat'
-                                        ? item['msgType']!
+                                        ? item['msgType'] as String
                                         : '';
                                     return _SidebarItemModern(
                                       item: item,
@@ -274,45 +257,29 @@ class _HomeScreenDesktopState extends State<HomeScreenDesktop> {
                                       isConnected: isConnected,
                                       unreadCount: unreadCount,
                                       msgType: msgType,
-                                      box: box,
                                       idx: idx,
                                       onTap: () async {
+                                        final id = item['id'] as String;
+                                        await ref
+                                            .read(chatServiceProvider)
+                                            .ensurePeer(
+                                              id,
+                                              displayName:
+                                                  item['name'] as String?,
+                                            );
                                         setState(() {
-                                          selectedUserId = item['id'];
-                                          selectedUser = box.get(
-                                            selectedUserId!,
-                                          );
+                                          selectedUserId = id;
                                           selectedChatIndex = idx;
-                                          if (selectedUser != null) {
-                                            _onUserTap(
-                                              selectedUser!,
-                                              connProvider,
-                                            );
-                                          } else {
-                                            widget.userBox.put(
-                                              selectedUserId,
-                                              ChatUser(
-                                                id: selectedUserId!,
-                                                name: item['name']!,
-                                                lastSeen: DateTime.now(),
-                                                messages: [],
-                                              ),
-                                            );
-                                            _onUserTap(
-                                              widget.userBox.get(
-                                                selectedUserId,
-                                              )!,
-                                              connProvider,
-                                            );
-                                          }
                                         });
+                                        await _onUserTap(id, connProvider);
                                       },
                                       onDelete: () async {
-                                        await box.delete(item['id'] as String);
+                                        await ref
+                                            .read(peerRepositoryProvider)
+                                            .delete(item['id'] as String);
                                         setState(() {
                                           if (selectedUserId == item['id']) {
                                             selectedUserId = null;
-                                            selectedUser = null;
                                           }
                                         });
                                       },
@@ -376,11 +343,10 @@ class _HomeScreenDesktopState extends State<HomeScreenDesktop> {
                               ? _NoChatSelectedModern()
                               : DesktopChatSection(
                                   key: ValueKey(selectedUserId),
-                                  user: selectedUser!,
+                                  peerId: selectedUser.id,
                                   onBack: () {
                                     setState(() {
                                       selectedUserId = null;
-                                      selectedUser = null;
                                     });
                                     connProvider.setInChatUserId(null);
                                   },
@@ -433,8 +399,8 @@ class _HomeScreenDesktopState extends State<HomeScreenDesktop> {
                                           backgroundColor: colorScheme.primary
                                               .withValues(alpha: 0.12),
                                           child: Text(
-                                            selectedUser!.name.isNotEmpty
-                                                ? selectedUser!.name[0]
+                                            selectedUser.displayName.isNotEmpty
+                                                ? selectedUser.displayName[0]
                                                 : '?',
                                             style: TextStyle(
                                               fontSize: 28,
@@ -450,7 +416,7 @@ class _HomeScreenDesktopState extends State<HomeScreenDesktop> {
                                                 CrossAxisAlignment.start,
                                             children: [
                                               Text(
-                                                selectedUser!.name,
+                                                selectedUser.displayName,
                                                 style: theme
                                                     .textTheme
                                                     .titleMedium
@@ -464,7 +430,7 @@ class _HomeScreenDesktopState extends State<HomeScreenDesktop> {
                                               ),
                                               const SizedBox(height: 4),
                                               Text(
-                                                'Last seen: ${_formatLastSeen(selectedUser!.lastSeen)}',
+                                                'Last seen: ${_formatLastSeen(selectedUser.lastSeenAt)}',
                                                 style: theme.textTheme.bodySmall
                                                     ?.copyWith(
                                                       color: colorScheme
@@ -492,19 +458,22 @@ class _HomeScreenDesktopState extends State<HomeScreenDesktop> {
                                     // Media Grid
                                     Builder(
                                       builder: (context) {
-                                        final mediaMessages =
-                                            selectedUser!.messages
-                                                .where(
-                                                  (m) =>
-                                                      m.type == 'image' ||
-                                                      m.type == 'video',
+                                        final shared =
+                                            ref
+                                                .watch(
+                                                  sharedMediaProvider(
+                                                    selectedUser.id,
+                                                  ),
                                                 )
-                                                .toList()
-                                              ..sort(
-                                                (a, b) => b.timestamp.compareTo(
-                                                  a.timestamp,
-                                                ),
-                                              );
+                                                .value ??
+                                            const <MessageRow>[];
+                                        final mediaMessages = shared
+                                            .where(
+                                              (m) =>
+                                                  m.kind == MessageKind.image ||
+                                                  m.kind == MessageKind.video,
+                                            )
+                                            .toList();
                                         if (mediaMessages.isEmpty) {
                                           return Padding(
                                             padding: const EdgeInsets.symmetric(
@@ -534,7 +503,8 @@ class _HomeScreenDesktopState extends State<HomeScreenDesktop> {
                                                 ),
                                             itemBuilder: (context, idx) {
                                               final msg = mediaMessages[idx];
-                                              if (msg.type == 'image' &&
+                                              if (msg.kind ==
+                                                      MessageKind.image &&
                                                   msg.filePath != null) {
                                                 return GestureDetector(
                                                   onTap: () {
@@ -565,7 +535,8 @@ class _HomeScreenDesktopState extends State<HomeScreenDesktop> {
                                                     ),
                                                   ),
                                                 );
-                                              } else if (msg.type == 'video' &&
+                                              } else if (msg.kind ==
+                                                      MessageKind.video &&
                                                   msg.filePath != null) {
                                                 return GestureDetector(
                                                   onTap: () {
@@ -611,14 +582,20 @@ class _HomeScreenDesktopState extends State<HomeScreenDesktop> {
                                     Builder(
                                       builder: (context) {
                                         final fileMessages =
-                                            selectedUser!.messages
-                                                .where((m) => m.type == 'file')
-                                                .toList()
-                                              ..sort(
-                                                (a, b) => b.timestamp.compareTo(
-                                                  a.timestamp,
-                                                ),
-                                              );
+                                            (ref
+                                                        .watch(
+                                                          sharedMediaProvider(
+                                                            selectedUser.id,
+                                                          ),
+                                                        )
+                                                        .value ??
+                                                    const <MessageRow>[])
+                                                .where(
+                                                  (m) =>
+                                                      m.kind ==
+                                                      MessageKind.file,
+                                                )
+                                                .toList();
                                         if (fileMessages.isEmpty) {
                                           return const SizedBox.shrink();
                                         }
@@ -701,7 +678,6 @@ class _SidebarItemModern extends StatefulWidget {
   final bool isConnected;
   final int unreadCount;
   final String msgType;
-  final Box<ChatUser> box;
   final int idx;
   final void Function()? onTap;
   final void Function()? onDelete;
@@ -714,7 +690,6 @@ class _SidebarItemModern extends StatefulWidget {
     required this.isConnected,
     required this.unreadCount,
     required this.msgType,
-    required this.box,
     required this.idx,
     this.onTap,
     this.onDelete,
@@ -730,7 +705,6 @@ class _SidebarItemModernState extends State<_SidebarItemModern> {
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
-    final box = widget.box;
     final msgType = widget.msgType;
     final isDiscovered = widget.isDiscovered;
     final isOnline = widget.isOnline;
@@ -929,7 +903,7 @@ class _SidebarItemModernState extends State<_SidebarItemModern> {
                           )
                         else if (msgType == 'text')
                           Text(
-                            box.get(item['id'] as String)!.messages.last.text,
+                            item['lstMsg'] as String? ?? '',
                             style: const TextStyle(
                               color: Colors.white70,
                               fontSize: 13,

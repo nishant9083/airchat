@@ -158,6 +158,16 @@ void main() {
     await peer.close();
   });
 
+  test('sender id comes from the connection, not the payload', () async {
+    final peer = await newPeer();
+    final received = service.messageEventStream.first;
+    peer.socket.add(
+      await peer.chatFrame({'from': 'someone-else', 'message': 'spoofed'}),
+    );
+    expect((await received)['from'], peer.userId);
+    await peer.close();
+  });
+
   test('messages from two peers both decrypt (multi-peer key bug)', () async {
     final a = await newPeer();
     final b = await newPeer();
@@ -216,6 +226,24 @@ void main() {
     expect(p.isWithin(receivedDir, path), isTrue);
     expect(p.basename(path), 'escape.bin');
     expect(await File(path).readAsBytes(), content);
+    await peer.close();
+  });
+
+  test('an outgoing file header carries the message id', () async {
+    final peer = await newPeer();
+    final file = File(p.join(filesDir.path, 'out.txt'))
+      ..writeAsStringSync('payload');
+    final sending = service.sendFile(
+      'msg-42',
+      LanPeer(userId: peer.userId, name: 'Fake', ip: '127.0.0.1', port: 0),
+      file.path,
+    );
+    final frame = await peer.next();
+    expect(frame.type, FrameType.fileHeader);
+    final header =
+        jsonDecode(utf8.decode(frame.payload)) as Map<String, dynamic>;
+    expect(header['timestamp'], 'msg-42');
+    await sending;
     await peer.close();
   });
 

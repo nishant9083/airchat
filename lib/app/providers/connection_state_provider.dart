@@ -1,6 +1,11 @@
 import 'package:airchat/transport/lan/lan_connection_service.dart';
 import 'package:airchat/transport/lan/lan_peer.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:material_ui/material_ui.dart';
+
+final connectionStateProvider = ChangeNotifierProvider<ConnectionStateProvider>(
+  (ref) => ConnectionStateProvider(),
+);
 
 /// UI-facing connection state: discovered peers, which chat is open, and
 /// the app lifecycle state. Rebuilds listeners when a peer connects or

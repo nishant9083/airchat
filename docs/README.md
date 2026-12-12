@@ -27,7 +27,7 @@ to work on it.
 - [Threat model](security/threat-model.md): what is and isn't protected
 
 **Data**
-- [Storage](data/storage.md): Hive boxes, models, file locations, compatibility rules
+- [Storage](data/storage.md): database tables, providers, `ChatService`, v1 import, file locations, compatibility rules
 
 **Features**
 - [Home](features/home.md) · [Chat](features/chat.md) · [Calls](features/calls.md) ·

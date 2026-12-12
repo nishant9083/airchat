@@ -1,4 +1,4 @@
-import 'package:airchat/data/models/chat_message.dart';
+import 'package:airchat/data/legacy/chat_message.dart';
 import 'package:hive_ce/hive.dart';
 
 part 'chat_user.g.dart';
