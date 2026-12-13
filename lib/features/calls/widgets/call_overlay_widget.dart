@@ -1,12 +1,8 @@
-import 'dart:async';
-import 'dart:io';
-
-import 'package:airchat/app/router.dart';
 import 'package:airchat/data/providers.dart';
 import 'package:airchat/features/calls/call_actions.dart';
-import 'package:airchat/features/calls/call_overlay_service.dart';
 import 'package:airchat/features/calls/call_peer.dart';
 import 'package:airchat/features/calls/call_state_provider.dart';
+import 'package:airchat/features/calls/call_window.dart';
 import 'package:airchat/features/calls/widgets/call_media_badges.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,13 +12,6 @@ import 'package:material_ui/material_ui.dart';
 /// it navigates through the router instead of a [BuildContext].
 class CallOverlayWidget extends StatelessWidget {
   const CallOverlayWidget({super.key});
-
-  static OverlayState? _rootOverlay(WidgetRef ref) => ref
-      .read(routerProvider)
-      .routerDelegate
-      .navigatorKey
-      .currentState
-      ?.overlay;
 
   Color _getBgColor(CallState callState) {
     switch (callState) {
@@ -75,21 +64,8 @@ class CallOverlayWidget extends StatelessWidget {
             return Material(
               color: Colors.transparent,
               child: GestureDetector(
-                onTap: () {
-                  callProvider.setCallingScreen(true);
-                  if (Platform.isAndroid ||
-                      Platform.isIOS ||
-                      callProvider.isVideo) {
-                    unawaited(
-                      ref.read(routerProvider).push(AppRoutes.callOf(user)),
-                    );
-                  } else {
-                    DraggableOverlayService().showOverlay(
-                      user,
-                      overlay: _rootOverlay(ref),
-                    );
-                  }
-                },
+                onTap: () =>
+                    presentCall(ref, user, video: callProvider.isVideo),
                 child: Container(
                   decoration: BoxDecoration(
                     color: bgColor.withValues(alpha: 0.85),
@@ -196,20 +172,7 @@ class CallOverlayWidget extends StatelessWidget {
                             final accepted = ref
                                 .read(callActionsProvider)
                                 .accept(user.id);
-                            if (Platform.isAndroid ||
-                                Platform.isIOS ||
-                                callProvider.isVideo) {
-                              unawaited(
-                                ref
-                                    .read(routerProvider)
-                                    .push(AppRoutes.callOf(user)),
-                              );
-                            } else {
-                              DraggableOverlayService().showOverlay(
-                                user,
-                                overlay: _rootOverlay(ref),
-                              );
-                            }
+                            presentCall(ref, user, video: callProvider.isVideo);
                             await accepted;
                           },
                         ),

@@ -474,7 +474,9 @@ class CallButton extends StatelessWidget {
 // Draggable Overlay for calling screen in desktop
 class DraggableOverlayPositioned extends StatefulWidget {
   final CallPeer user;
-  final Offset position;
+
+  /// Top-left corner; null places it at the bottom right.
+  final Offset? position;
   final ValueChanged<Offset> onPositionChanged;
   final VoidCallback onClose;
 
@@ -493,7 +495,7 @@ class DraggableOverlayPositioned extends StatefulWidget {
 
 class _DraggableOverlayPositionedState
     extends State<DraggableOverlayPositioned> {
-  late Offset _position;
+  Offset? _position;
   Offset? _dragStart;
   Offset? _startPosition;
 
@@ -509,7 +511,16 @@ class _DraggableOverlayPositionedState
 
   void _onPanStart(DragStartDetails details) {
     _dragStart = details.globalPosition;
-    _startPosition = _position;
+    _startPosition = _clamped(MediaQuery.sizeOf(context));
+  }
+
+  /// Where to draw it: the chosen position, or bottom right, kept on
+  /// screen when the window is smaller than where it was left.
+  Offset _clamped(Size screen) {
+    final maxX = (screen.width - overlayWidth).clamp(0.0, double.infinity);
+    final maxY = (screen.height - overlayHeight).clamp(0.0, double.infinity);
+    final p = _position ?? Offset(maxX - 24, maxY - 24);
+    return Offset(p.dx.clamp(0.0, maxX), p.dy.clamp(0.0, maxY));
   }
 
   void _onPanUpdate(DragUpdateDetails details) {
@@ -533,7 +544,8 @@ class _DraggableOverlayPositionedState
   }
 
   void _onPanEnd(DragEndDetails details) {
-    widget.onPositionChanged(_position);
+    final p = _position;
+    if (p != null) widget.onPositionChanged(p);
     _dragStart = null;
     _startPosition = null;
   }
@@ -548,9 +560,10 @@ class _DraggableOverlayPositionedState
 
   @override
   Widget build(BuildContext context) {
+    final at = _clamped(MediaQuery.sizeOf(context));
     return Positioned(
-      left: _position.dx,
-      top: _position.dy,
+      left: at.dx,
+      top: at.dy,
       child: GestureDetector(
         onPanStart: _onPanStart,
         onPanUpdate: _onPanUpdate,
@@ -639,10 +652,7 @@ class _DraggableOverlayWidgetState extends ConsumerState<DraggableOverlayWidget>
                     IconButton(
                       icon: const Icon(Icons.close),
                       tooltip: 'Hide',
-                      onPressed: () {
-                        call.setCallingScreen(false);
-                        widget.onClose();
-                      },
+                      onPressed: widget.onClose,
                     ),
                   ],
                 ),

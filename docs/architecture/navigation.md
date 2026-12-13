@@ -48,10 +48,14 @@ navigator, so it has no `GoRouter` in its context. It reads the router from
 ref.read(routerProvider).push(AppRoutes.callOf(peer));
 ```
 
-The floating desktop call window (`DraggableOverlayService`) is inserted
-into the root navigator's overlay. Callers pass the overlay in. Pages use
-`Overlay.of(context, rootOverlay: true)`, and the banner uses the router's
-navigator. There is no global navigator key.
+To show a call, use `presentCall(ref, peer, video:)`
+(`features/calls/call_window.dart`). It opens the call page on phones and
+for video calls, and otherwise shows the floating desktop call window.
+That window is state (`callWindowProvider`), drawn by `CallWindowLayer`
+next to the call banner, above the navigator. The layer has its own
+`Overlay` for tooltips, and taps on its empty space reach the page below.
+There is no global navigator key, and nothing inserts overlay entries by
+hand.
 
 ## Tests
 

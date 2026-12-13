@@ -13,7 +13,17 @@ All notable changes to AirChat. Versions follow `pubspec.yaml`.
 - **Android: battery optimisation hint** in Settings while AirChat isn't
   exempt, opening the system list.
 
+### Fixed
+- **Desktop:** after a voice call ended without closing its floating
+  window, the next call's window never appeared.
+- The floating call window could open off screen in small app windows; it
+  now starts at the bottom right and stays on screen when the window
+  shrinks.
+
 ### Changed
+- No app-wide singletons left in calls: the floating call window is app
+  state drawn above every page, and the old (1.0/1.1) call audio belongs
+  to the call media that uses it.
 - Android builds are now one APK per processor type (55–74 MB instead of
   166 MB) plus an App Bundle for the Play Store.
 

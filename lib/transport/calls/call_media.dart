@@ -74,12 +74,15 @@ abstract interface class CallMedia {
 class LegacyCallMedia implements CallMedia {
   final _status = StreamController<CallMediaStatus>.broadcast();
 
+  /// Created on first use: it opens the recorder and player.
+  late final LanCallService _audio = LanCallService();
+
   @override
   Stream<CallMediaStatus> get status => _status.stream;
 
   @override
   Future<void> start(CallMediaStart call) async {
-    await LanCallService().startBidirectionalCall(call.peerIp);
+    await _audio.startBidirectionalCall(call.peerIp);
     // Fire and forget UDP: "connected" as soon as it sends.
     _status.add(
       const CallMediaStatus(link: CallLink.connected, encrypted: false),
@@ -90,10 +93,10 @@ class LegacyCallMedia implements CallMedia {
   Future<void> onSignal(String peerId, Map<String, dynamic> signal) async {}
 
   @override
-  Future<void> setMuted(bool muted) async => LanCallService().setMuted(muted);
+  Future<void> setMuted(bool muted) async => _audio.setMuted(muted);
 
   @override
-  Future<void> setSpeaker(bool on) => LanCallService().setSpeakerMode(on);
+  Future<void> setSpeaker(bool on) => _audio.setSpeakerMode(on);
 
   @override
   Future<void> setCamera(bool on) async {}
@@ -108,7 +111,7 @@ class LegacyCallMedia implements CallMedia {
   MediaStream? get remoteStream => null;
 
   @override
-  Future<void> stop() => LanCallService().endCall();
+  Future<void> stop() => _audio.endCall();
 }
 
 /// A WebRTC call: Opus audio and, for video calls, VP8/H.264 video,

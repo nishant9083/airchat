@@ -4,6 +4,7 @@ import 'package:airchat/app/router.dart';
 import 'package:airchat/app/theme/app_theme.dart';
 import 'package:airchat/features/calls/call_event_listener.dart';
 import 'package:airchat/features/calls/call_state_provider.dart';
+import 'package:airchat/features/calls/call_window.dart';
 import 'package:airchat/features/calls/widgets/call_overlay_widget.dart';
 import 'package:airchat/l10n/l10n.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -41,7 +42,7 @@ class AirChatApp extends ConsumerWidget {
 }
 
 /// Shows the in-call banner above every route while a call is active and the
-/// full calling screen is not open.
+/// full calling screen is not open, and the desktop floating call window.
 class _CallBannerHost extends ConsumerWidget {
   const _CallBannerHost({required this.child});
 
@@ -57,10 +58,15 @@ class _CallBannerHost extends ConsumerWidget {
             c.callState != CallState.ended,
       ),
     );
-    return Column(
+    return Stack(
       children: [
-        if (showBanner) const CallOverlayWidget(),
-        Expanded(child: child ?? const SizedBox.shrink()),
+        Column(
+          children: [
+            if (showBanner) const CallOverlayWidget(),
+            Expanded(child: child ?? const SizedBox.shrink()),
+          ],
+        ),
+        const Positioned.fill(child: CallWindowLayer()),
       ],
     );
   }

@@ -97,17 +97,6 @@ class LivePcmAudioSource extends StreamAudioSource {
 }
 
 class LanCallService {
-  // 1. Private constructor
-  LanCallService._privateConstructor();
-
-  // 2. The single instance
-  static final LanCallService _instance = LanCallService._privateConstructor();
-
-  // 3. Factory constructor returns the same instance
-  factory LanCallService() {
-    return _instance;
-  }
-
   final AudioRecorder _recorder = AudioRecorder();
   final AudioPlayer _player = AudioPlayer();
   RawDatagramSocket? _udpSocket;

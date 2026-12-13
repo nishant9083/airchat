@@ -111,7 +111,8 @@ ephemeral UDP ports chosen by WebRTC; port 5555 is only used for calls with
 
 ## Old audio (1.0/1.1 peers)
 
-`LanCallService` (`lan_call_service.dart`) records 16-bit PCM and sends it
+`LanCallService` (`lan_call_service.dart`), owned by `LegacyCallMedia` and
+created on the first call with an old device, records 16-bit PCM and sends it
 as UDP datagrams to port 5555: unencrypted, ~1.4 Mbit/s, no echo
 cancellation or jitter buffer. Kept only until those devices update.
 

@@ -16,7 +16,7 @@ The screens and state around voice calls. The networking side is in
 | `features/calls/calling_screen.dart` | `CallScreen` (full-screen call), `DraggableOverlayWidget` (desktop floating window) and `CallButton`; both share accept, decline, mute, speaker and hang up |
 | `features/calls/widgets/call_video_view.dart` | `CallVideoView` (one video stream on a native renderer) and `callStreamsProvider` (where the screen gets the streams) |
 | `features/calls/widgets/call_media_badges.dart` | `callStatusLabel` (the status line) and `CallMediaBadges` (encryption, connection quality, audio error) |
-| `features/calls/call_overlay_service.dart` | Draggable floating call window used on desktop |
+| `features/calls/call_window.dart` | `CallWindow` / `callWindowProvider` (the desktop floating window: which call, where; hides itself when the call ends), `CallWindowLayer` (draws it above every page) and `presentCall` (call page or floating window, one rule for every caller) |
 | `features/calls/widgets/call_overlay_widget.dart` | Banner shown above every screen during a call when the call screen is closed |
 
 ## States
@@ -124,6 +124,12 @@ the system suspends it (a foreground service is planned in M5).
 active. v1.0 crashed on a late or duplicate `call_end`.
 
 ## Tests
+
+`test/features/calls/call_window_test.dart`: the floating window shows for
+a voice call and hides when the call ends, shows again for the next call
+(1.1 kept it hidden if a call ended without the user closing it), *Hide*
+brings the banner back, taps beside it reach the page, and it stays on
+screen (bottom right by default, clamped when the app window shrinks).
 
 `test/features/calls/system_call_bridge_test.dart`: shown only in the
 background and with the setting on, accept/decline/end from the system
