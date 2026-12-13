@@ -46,6 +46,14 @@ final chatListProvider = StreamProvider<List<ChatSummary>>(
   (ref) => ref.watch(messageRepositoryProvider).watchChatList(),
 );
 
+/// One message, by conversation and id.
+typedef MessageRef = ({String peerId, String id});
+
+/// A single message, kept up to date (for reply quotes).
+final messageProvider = StreamProvider.family<MessageRow?, MessageRef>(
+  (ref, m) => ref.watch(messageRepositoryProvider).watchOne(m.peerId, m.id),
+);
+
 /// Which part of a conversation to load.
 typedef ConversationQuery = ({String peerId, int limit});
 

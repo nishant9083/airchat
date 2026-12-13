@@ -89,6 +89,36 @@ class Messages extends Table {
   /// Call length as `mm:ss`, for answered calls.
   TextColumn get callDuration => text().nullable()();
 
+  // Added in schema 2 (M3 step 4).
+
+  /// The message this one replies to (same conversation). It may since have
+  /// been deleted.
+  TextColumn get replyToId => text().nullable()();
+
+  /// When the author last edited the text.
+  DateTimeColumn get editedAt => dateTime().nullable()();
+
+  /// When the author deleted it for everyone. The row stays, without its
+  /// text or file, so the conversation shows where it was.
+  DateTimeColumn get deletedAt => dateTime().nullable()();
+
+  /// This user's reaction (one emoji), and the peer's.
+  TextColumn get myReaction => text().nullable()();
+  TextColumn get theirReaction => text().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {peerId, id};
+}
+
+/// Reactions, edits and deletions for a peer that is not connected, sent in
+/// order when it is (protocol v2 only). Schema 2.
+@DataClassName('PendingActionRow')
+class PendingActions extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get peerId =>
+      text().references(Peers, #id, onDelete: KeyAction.cascade)();
+
+  /// The action as sent: JSON with `type` and its fields.
+  TextColumn get payload => text()();
+  DateTimeColumn get createdAt => dateTime()();
 }

@@ -16,6 +16,13 @@ All notable changes to AirChat. Versions follow `pubspec.yaml`.
 - **Nearby** tab listing devices on the network, with the discovery switch
   and connect by address in one place.
 - **Search** in chats, nearby devices and calls.
+- **Reply, react, edit, forward and delete for everyone.** Long-press a
+  message for the actions. Replies quote the original (tap to jump to
+  it); edited messages say so; deleted ones leave a placeholder on both
+  devices. Changes made while the other device is away are sent when it
+  is back.
+- **Search in a chat**, with the match highlighted and a jump to the
+  message.
 - **QR codes**: show your code (Nearby or Settings) and scan another
   device's to connect and verify it in one step, even on networks that
   block discovery. Scanning works on Android, iOS and macOS; Windows and
@@ -38,6 +45,8 @@ All notable changes to AirChat. Versions follow `pubspec.yaml`.
   separate phone and desktop versions, so features no longer differ by
   platform.
 - **Delete chat** now offers to delete the chat's media from the device.
+- Database schema 2 (upgraded automatically on first start).
+- Protocol v2 gains replies and message actions (section 4.7).
 - Voice notes start with a tap on every platform (before: tap on Windows,
   long-press elsewhere), with pause, discard and send.
 - Clearer wording: "On this network" and "Last seen …" instead of "Not

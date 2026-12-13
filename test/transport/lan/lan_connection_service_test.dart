@@ -52,6 +52,18 @@ void main() {
     await peer.close();
   });
 
+  test(
+    'no actions are sent to a v1 peer (it would show them as text)',
+    () async {
+      final peer = await newPeer();
+      expect(
+        () => service.sendAction(peer.userId, {'type': 'reaction'}),
+        throwsStateError,
+      );
+      await peer.close();
+    },
+  );
+
   test('sender id comes from the connection, not the payload', () async {
     final peer = await newPeer();
     final received = service.messageEventStream.first;

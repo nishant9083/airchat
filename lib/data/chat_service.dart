@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:airchat/core/logging/log.dart';
@@ -24,7 +25,17 @@ abstract interface class ChatTransport {
   /// Transfer progress: `id`, `progress`, `status` ([TransferStatus]).
   Stream<Map<String, dynamic>> get transferProgress;
 
-  Future<void> sendText(String id, String peerId, String text);
+  /// [replyTo] is the id of the message this one answers.
+  Future<void> sendText(
+    String id,
+    String peerId,
+    String text, {
+    String? replyTo,
+  });
+
+  /// Sends a reaction, edit or deletion (`type` plus its fields). Throws
+  /// unless the peer is connected and speaks protocol v2.
+  Future<void> sendAction(String peerId, Map<String, dynamic> action);
 
   Future<void> sendFile(
     String id,
@@ -120,10 +131,14 @@ class ChatService {
       ..add(_transport.transferProgress.listen(_enqueue(_onProgress)))
       ..add(_transport.receipts.listen(_enqueue(_onReceipt)))
       ..add(_transport.peerConnected.listen(_onPeerConnected));
-    // Ask the transport to reach every peer that still has queued messages.
+    // Ask the transport to reach every peer that still has queued messages
+    // or actions.
     unawaited(
-      _messages.peersWithQueued().then((ids) {
-        for (final id in ids) {
+      Future.wait([
+        _messages.peersWithQueued(),
+        _messages.peersWithPendingActions(),
+      ]).then((lists) {
+        for (final id in lists.expand((ids) => ids).toSet()) {
           _transport.setWanted(id, wanted: true);
         }
       }),
@@ -166,6 +181,15 @@ class ChatService {
     final name = event['name'] as String?;
     final text = event['message'] as String? ?? '';
 
+    switch (event['type']) {
+      case 'reaction':
+        return _onReaction(peerId, event);
+      case 'edit':
+        return _onEdit(peerId, event);
+      case 'delete':
+        return _onDelete(peerId, event);
+    }
+
     if (event['type'] == 'call') {
       // Signalling only; ConnectionService turns it into call events and the
       // call log is written when the call ends.
@@ -190,6 +214,7 @@ class ChatService {
           createdAt: DateTime.now(),
           delivery: DeliveryStatus.received,
           isRead: Value(seen),
+          replyToId: Value(_shortId(event['replyTo'])),
         ),
       );
       if (!hooks.isInForeground()) {
@@ -198,6 +223,51 @@ class ChatService {
     }
     // Acknowledge duplicates too: the sender resends until it gets a receipt.
     await _receipt(peerId, [id], read: existing?.isRead ?? seen);
+  }
+
+  /// Message ids from the network are opaque strings; anything else, or an
+  /// absurdly long one, is ignored.
+  static String? _shortId(Object? id) =>
+      id is String && id.isNotEmpty && id.length <= 128 ? id : null;
+
+  /// Longest reaction accepted: one emoji, possibly with modifiers.
+  static const int maxReactionLength = 16;
+
+  Future<void> _onReaction(String peerId, Map<String, dynamic> event) async {
+    final id = _shortId(event['id']);
+    final emoji = event['emoji'];
+    if (id == null || emoji is! String || emoji.length > maxReactionLength) {
+      return;
+    }
+    await _messages.setReaction(
+      peerId,
+      id,
+      mine: false,
+      emoji: emoji.isEmpty ? null : emoji,
+    );
+  }
+
+  /// Applies an edit only to a text message the peer wrote.
+  Future<void> _onEdit(String peerId, Map<String, dynamic> event) async {
+    final id = _shortId(event['id']);
+    final text = event['message'];
+    if (id == null || text is! String) return;
+    final target = await _messages.find(peerId, id);
+    if (target == null || target.outgoing) return;
+    await _messages.editText(peerId, id, text);
+  }
+
+  /// Deletes, for everyone, only messages the peer wrote.
+  Future<void> _onDelete(String peerId, Map<String, dynamic> event) async {
+    final ids = event['ids'];
+    if (ids is! List) return;
+    final theirs = <String>[];
+    for (final id in ids.map(_shortId).nonNulls.take(500)) {
+      final target = await _messages.find(peerId, id);
+      if (target != null && !target.outgoing) theirs.add(id);
+    }
+    if (theirs.isEmpty) return;
+    await _deleteFiles(await _messages.markDeleted(peerId, theirs));
   }
 
   Future<void> _onReceipt(Map<String, dynamic> event) async {
@@ -311,7 +381,7 @@ class ChatService {
   /// it is sent right away; otherwise it waits in the outbox and the
   /// transport is asked to connect. Completes when the outbox for this peer
   /// has been worked through (or the peer is unreachable).
-  Future<void> sendText(String peerId, String text) async {
+  Future<void> sendText(String peerId, String text, {String? replyTo}) async {
     await _peers.recordSeen(peerId);
     await _messages.insert(
       MessagesCompanion.insert(
@@ -323,9 +393,141 @@ class ChatService {
         createdAt: DateTime.now(),
         delivery: DeliveryStatus.queued,
         isRead: const Value(true),
+        replyToId: Value(replyTo),
       ),
     );
     await flush(peerId);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Reactions, edits, deletion for everyone, forwarding
+  // ---------------------------------------------------------------------------
+
+  /// Sets this user's reaction to a message (null removes it).
+  Future<void> react(String peerId, String id, String? emoji) async {
+    await _messages.setReaction(peerId, id, mine: true, emoji: emoji);
+    await _sendAction(peerId, {
+      'type': 'reaction',
+      'id': id,
+      'emoji': emoji ?? '',
+    });
+  }
+
+  /// Changes the text of one of this user's text messages. A message still
+  /// in the outbox is just changed; the peer gets the new text with it.
+  Future<void> editMessage(String peerId, String id, String text) async {
+    final m = await _messages.find(peerId, id);
+    if (m == null ||
+        !m.outgoing ||
+        m.kind != MessageKind.text ||
+        m.deletedAt != null) {
+      return;
+    }
+    await _messages.editText(peerId, id, text);
+    if (m.delivery == DeliveryStatus.queued) return;
+    await _sendAction(peerId, {'type': 'edit', 'id': id, 'message': text});
+  }
+
+  /// Deletes this user's messages on both devices. Messages that never left
+  /// the outbox are simply deleted. Files sent from here are deleted too.
+  Future<void> deleteForEveryone(String peerId, Iterable<String> ids) async {
+    final sent = <String>[];
+    final unsent = <String>[];
+    for (final id in ids) {
+      final m = await _messages.find(peerId, id);
+      if (m == null || !m.outgoing || m.deletedAt != null) continue;
+      (m.delivery == DeliveryStatus.queued ? unsent : sent).add(id);
+    }
+    if (unsent.isNotEmpty) {
+      await _deleteFiles(await _messages.delete(peerId, unsent));
+    }
+    if (sent.isEmpty) return;
+    await _deleteFiles(await _messages.markDeleted(peerId, sent));
+    await _sendAction(peerId, {'type': 'delete', 'ids': sent});
+  }
+
+  /// Sends copies of messages [ids] from the chat with [fromPeerId] to each
+  /// of [peerIds], in conversation order: text as text, attachments as new
+  /// files. Deleted messages and attachments not fully received are
+  /// skipped.
+  Future<void> forward(
+    String fromPeerId,
+    Iterable<String> ids,
+    Iterable<String> peerIds,
+  ) async {
+    final ordered = await _messages.findOrdered(fromPeerId, ids);
+    for (final peerId in peerIds) {
+      for (final m in ordered) {
+        if (m.deletedAt != null) continue;
+        switch (m.kind) {
+          case MessageKind.text:
+            await sendText(peerId, m.body);
+          case MessageKind.image:
+          case MessageKind.video:
+          case MessageKind.audio:
+          case MessageKind.file:
+            final path = m.filePath;
+            if (path == null ||
+                m.transferState != TransferState.completed && !m.outgoing ||
+                !File(path).existsSync()) {
+              continue;
+            }
+            await sendAttachment(
+              peerId,
+              sourcePath: path,
+              name: m.fileName ?? p.basename(path),
+              kind: m.kind,
+            );
+          case MessageKind.call:
+          case MessageKind.system:
+            break;
+        }
+      }
+    }
+  }
+
+  /// Sends an action now if the peer is connected, otherwise keeps it until
+  /// it is. Peers on protocol v1 don't understand actions; they are dropped
+  /// for them (the change stays on this device).
+  Future<void> _sendAction(String peerId, Map<String, dynamic> action) async {
+    if (_transport.isConnected(peerId)) {
+      if (!_transport.supportsReceipts(peerId)) {
+        log('Not sending ${action['type']} to v1 peer $peerId');
+        return;
+      }
+      try {
+        await _transport.sendAction(peerId, action);
+        return;
+      } catch (e) {
+        log('Action to $peerId not sent, keeping it: $e');
+      }
+    }
+    await _messages.queueAction(peerId, jsonEncode(action));
+    _transport.setWanted(peerId, wanted: true);
+  }
+
+  /// Sends the actions waiting for [peerId], oldest first.
+  Future<void> _flushActions(String peerId) async {
+    final pending = await _messages.pendingActions(peerId);
+    if (pending.isEmpty) return;
+    if (!_transport.supportsReceipts(peerId)) {
+      log('Dropping ${pending.length} actions for v1 peer $peerId');
+      await _messages.clearActions(peerId);
+      return;
+    }
+    for (final a in pending) {
+      if (!_transport.isConnected(peerId)) return;
+      try {
+        await _transport.sendAction(
+          peerId,
+          jsonDecode(a.payload) as Map<String, dynamic>,
+        );
+      } catch (e) {
+        log('Action to $peerId not sent: $e');
+        return;
+      }
+      await _messages.removeAction(a.id);
+    }
   }
 
   /// Copies [sourcePath] into the sent-files folder, stores the message, and
@@ -375,6 +577,8 @@ class ChatService {
         await _messages.requeueUnacked(peerId);
       }
       await flush(peerId);
+      // After the messages, so edits and deletions find their targets.
+      await _flushActions(peerId);
     } catch (e, st) {
       log('Flushing outbox for $peerId failed', error: e, stackTrace: st);
     }
@@ -402,7 +606,9 @@ class ChatService {
       if (!_transport.isConnected(peerId)) break;
       if (!await _sendOne(message)) break;
     }
-    final waiting = (await _messages.outbox(peerId)).isNotEmpty;
+    final waiting =
+        (await _messages.outbox(peerId)).isNotEmpty ||
+        (await _messages.pendingActions(peerId)).isNotEmpty;
     _transport.setWanted(peerId, wanted: waiting);
   }
 
@@ -417,7 +623,7 @@ class ChatService {
         from: const [DeliveryStatus.queued],
       );
       try {
-        await _transport.sendText(m.id, m.peerId, m.body);
+        await _transport.sendText(m.id, m.peerId, m.body, replyTo: m.replyToId);
       } catch (e) {
         log('Send to ${m.peerId} failed, keeping it queued: $e');
         await _messages.setDeliveryIf(

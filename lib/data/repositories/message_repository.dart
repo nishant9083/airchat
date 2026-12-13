@@ -285,6 +285,107 @@ class MessageRepository {
     });
   }
 
+  /// Replaces the text of a text message and records when.
+  Future<void> editText(String peerId, String id, String body) =>
+      (_db.update(_db.messages)..where(
+            (m) =>
+                m.peerId.equals(peerId) &
+                m.id.equals(id) &
+                m.kind.equalsValue(MessageKind.text) &
+                m.deletedAt.isNull(),
+          ))
+          .write(
+            MessagesCompanion(
+              body: Value(body),
+              editedAt: Value(DateTime.now()),
+            ),
+          );
+
+  /// Marks messages deleted for everyone: the rows stay as placeholders
+  /// without text, file or reactions. Returns the rows as they were, so
+  /// callers can delete their files.
+  Future<List<MessageRow>> markDeleted(String peerId, Iterable<String> ids) {
+    final idList = ids.toList();
+    return _db.transaction(() async {
+      final rows =
+          await (_db.select(_db.messages)..where(
+                (m) =>
+                    m.peerId.equals(peerId) &
+                    m.id.isIn(idList) &
+                    m.deletedAt.isNull(),
+              ))
+              .get();
+      await (_db.update(
+        _db.messages,
+      )..where((m) => m.peerId.equals(peerId) & m.id.isIn(idList))).write(
+        MessagesCompanion(
+          body: const Value(''),
+          filePath: const Value(null),
+          deletedAt: Value(DateTime.now()),
+          myReaction: const Value(null),
+          theirReaction: const Value(null),
+        ),
+      );
+      return rows;
+    });
+  }
+
+  /// Sets (or with null clears) this user's or the peer's reaction.
+  Future<void> setReaction(
+    String peerId,
+    String id, {
+    required bool mine,
+    required String? emoji,
+  }) =>
+      (_db.update(_db.messages)..where(
+            (m) =>
+                m.peerId.equals(peerId) &
+                m.id.equals(id) &
+                m.deletedAt.isNull(),
+          ))
+          .write(
+            mine
+                ? MessagesCompanion(myReaction: Value(emoji))
+                : MessagesCompanion(theirReaction: Value(emoji)),
+          );
+
+  // ---------------------------------------------------------------------------
+  // Pending actions (reactions, edits, deletions for an offline peer)
+  // ---------------------------------------------------------------------------
+
+  Future<void> queueAction(String peerId, String payload) => _db
+      .into(_db.pendingActions)
+      .insert(
+        PendingActionsCompanion.insert(
+          peerId: peerId,
+          payload: payload,
+          createdAt: DateTime.now(),
+        ),
+      );
+
+  /// Actions waiting for [peerId], oldest first.
+  Future<List<PendingActionRow>> pendingActions(String peerId) =>
+      (_db.select(_db.pendingActions)
+            ..where((a) => a.peerId.equals(peerId))
+            ..orderBy([(a) => OrderingTerm.asc(a.id)]))
+          .get();
+
+  /// Peers with actions waiting.
+  Future<List<String>> peersWithPendingActions() async {
+    final q = _db.selectOnly(_db.pendingActions, distinct: true)
+      ..addColumns([_db.pendingActions.peerId]);
+    return [
+      for (final row in await q.get()) row.read(_db.pendingActions.peerId)!,
+    ];
+  }
+
+  Future<void> removeAction(int id) =>
+      (_db.delete(_db.pendingActions)..where((a) => a.id.equals(id))).go();
+
+  Future<void> clearActions(String peerId) => (_db.delete(
+    _db.pendingActions,
+  )..where((a) => a.peerId.equals(peerId))).go();
+
   /// Deletes a whole conversation (the peer stays) and returns the messages.
   Future<List<MessageRow>> clearConversation(String peerId) {
     return _db.transaction(() async {
@@ -329,6 +430,56 @@ class MessageRepository {
       )
       ..orderBy([(m) => OrderingTerm.desc(m.createdAt)]);
     return query.watch();
+  }
+
+  /// The given messages in conversation order (oldest first). Times are
+  /// stored to the second, so insertion order breaks ties.
+  Future<List<MessageRow>> findOrdered(String peerId, Iterable<String> ids) =>
+      (_db.select(_db.messages)
+            ..where((m) => m.peerId.equals(peerId) & m.id.isIn(ids.toList()))
+            ..orderBy([
+              (m) => OrderingTerm.asc(m.createdAt),
+              (_) => OrderingTerm.asc(const CustomExpression<int>('rowid')),
+            ]))
+          .get();
+
+  Stream<MessageRow?> watchOne(String peerId, String id) =>
+      (_db.select(_db.messages)
+            ..where((m) => m.peerId.equals(peerId) & m.id.equals(id)))
+          .watchSingleOrNull();
+
+  /// Text messages containing [query] (case-insensitive), newest first;
+  /// in one conversation, or all with [peerId] null.
+  Future<List<MessageRow>> search(
+    String query, {
+    String? peerId,
+    int limit = 100,
+  }) {
+    final pattern = '%${query.replaceAll(RegExp(r'[\\%_]'), '')}%';
+    final q = _db.select(_db.messages)
+      ..where(
+        (m) =>
+            m.kind.equalsValue(MessageKind.text) &
+            m.deletedAt.isNull() &
+            m.body.like(pattern) &
+            (peerId == null ? const Constant(true) : m.peerId.equals(peerId)),
+      )
+      ..orderBy([(m) => OrderingTerm.desc(m.createdAt)])
+      ..limit(limit);
+    return q.get();
+  }
+
+  /// How many messages with [peerId] are newer than [at]: where a message
+  /// sits in the newest-first list, for jumping to it.
+  Future<int> countNewerThan(String peerId, DateTime at) async {
+    final count = _db.messages.id.count();
+    final q = _db.selectOnly(_db.messages)
+      ..addColumns([count])
+      ..where(
+        _db.messages.peerId.equals(peerId) &
+            _db.messages.createdAt.isBiggerThanValue(at),
+      );
+    return (await q.getSingle()).read(count) ?? 0;
   }
 
   Future<MessageRow?> find(String peerId, String id) => (_db.select(

@@ -11,12 +11,14 @@ abstract class BaseConnectionService {
   Stream<Map<String, dynamic>> get fileEventStream;
   Stream<Map<String, dynamic>> get fileTransferProgressStream;
 
+  /// [extra] adds fields to the message (for example `replyTo`).
   Future<void> sendMessage(
     String id,
     dynamic peer,
     String message,
-    String? type,
-  );
+    String? type, {
+    Map<String, dynamic>? extra,
+  });
   Future<void> sendFile(
     String id,
     dynamic peer,

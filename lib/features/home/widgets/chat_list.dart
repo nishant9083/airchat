@@ -212,6 +212,7 @@ class ChatTile extends ConsumerWidget {
 /// The icon and one-line text shown for the last message of a chat.
 (IconData?, String) previewOf(MessageRow? msg) => switch (msg) {
   null => (null, 'No messages yet'),
+  MessageRow(deletedAt: _?) => (Icons.block, 'This message was deleted'),
   MessageRow(kind: MessageKind.text) => (null, msg.body),
   MessageRow(kind: MessageKind.image) => (Icons.image_outlined, 'Photo'),
   MessageRow(kind: MessageKind.video) => (Icons.videocam_outlined, 'Video'),

@@ -18,8 +18,22 @@ class ConnectionServiceTransport implements ChatTransport {
       _connection.transferProgress;
 
   @override
-  Future<void> sendText(String id, String peerId, String text) =>
-      _connection.sendMessage(id, peerId, text, 'message');
+  Future<void> sendText(
+    String id,
+    String peerId,
+    String text, {
+    String? replyTo,
+  }) => _connection.sendMessage(
+    id,
+    peerId,
+    text,
+    'message',
+    extra: replyTo == null ? null : {'replyTo': replyTo},
+  );
+
+  @override
+  Future<void> sendAction(String peerId, Map<String, dynamic> action) =>
+      _connection.sendAction(peerId, action);
 
   @override
   Future<void> sendFile(

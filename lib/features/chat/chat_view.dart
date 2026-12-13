@@ -57,6 +57,19 @@ class _ChatViewState extends ConsumerState<ChatView> {
   /// How many of the newest messages are loaded; grows while scrolling back.
   int _limit = _pageSize;
 
+  /// The message being answered or edited in the composer.
+  MessageRow? _replyTo;
+  MessageRow? _editing;
+
+  /// In-chat search: null when not searching.
+  String? _query;
+  List<MessageRow> _results = const [];
+  Timer? _searchDebounce;
+
+  /// A message briefly highlighted after jumping to it.
+  String? _highlight;
+  final _highlightKey = GlobalKey();
+
   // Read once: ref can't be used in dispose().
   late final ConnectionStateProvider _conn = ref.read(connectionStateProvider);
 
@@ -75,6 +88,10 @@ class _ChatViewState extends ConsumerState<ChatView> {
     if (old.peerId != widget.peerId) {
       _selected.clear();
       _limit = _pageSize;
+      _replyTo = null;
+      _editing = null;
+      _query = null;
+      _highlight = null;
       if (_scroll.hasClients) _scroll.jumpTo(0);
       _opened();
     }
@@ -89,6 +106,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
   @override
   void dispose() {
     if (_conn.inChatUserId == _peerId) _conn.setInChatUserId(null);
+    _searchDebounce?.cancel();
     _scroll.dispose();
     super.dispose();
   }
@@ -137,12 +155,132 @@ class _ChatViewState extends ConsumerState<ChatView> {
       context,
       count: rows.length,
       hasMedia: rows.any((m) => m.filePath != null),
+      canDeleteForEveryone: rows.every(_canDeleteForEveryone),
     );
     if (answer == null || !mounted) return;
     setState(_selected.clear);
-    await ref.read(chatServiceProvider).deleteMessages(_peerId, [
-      for (final m in rows) m.id,
-    ], deleteMedia: answer.deleteMedia);
+    final chat = ref.read(chatServiceProvider);
+    final ids = [for (final m in rows) m.id];
+    if (answer.forEveryone) {
+      await chat.deleteForEveryone(_peerId, ids);
+    } else {
+      await chat.deleteMessages(_peerId, ids, deleteMedia: answer.deleteMedia);
+    }
+  }
+
+  static bool _canDeleteForEveryone(MessageRow m) =>
+      m.outgoing &&
+      m.deletedAt == null &&
+      m.kind != MessageKind.call &&
+      m.kind != MessageKind.system;
+
+  static bool _isMessage(MessageRow m) =>
+      m.deletedAt == null &&
+      m.kind != MessageKind.call &&
+      m.kind != MessageKind.system;
+
+  void _reply(MessageRow m) => setState(() {
+    _selected.clear();
+    _editing = null;
+    _replyTo = m;
+  });
+
+  void _edit(MessageRow m) => setState(() {
+    _selected.clear();
+    _replyTo = null;
+    _editing = m;
+  });
+
+  Future<void> _react(MessageRow m) async {
+    final emoji = await pickReaction(context, current: m.myReaction);
+    if (emoji == null || !mounted) return;
+    setState(_selected.clear);
+    await ref
+        .read(chatServiceProvider)
+        .react(_peerId, m.id, emoji.isEmpty ? null : emoji);
+  }
+
+  Future<void> _forwardSelected() async {
+    final ids = [for (final m in _selected.values) m.id];
+    final targets = await pickForwardTargets(context);
+    if (targets == null || !mounted) return;
+    setState(_selected.clear);
+    await ref.read(chatServiceProvider).forward(_peerId, ids, targets);
+    if (mounted) {
+      SnackbarUtil.show(
+        context,
+        message: targets.length == 1
+            ? 'Forwarded'
+            : 'Forwarded to ${targets.length} chats',
+      );
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Search and jumping to a message
+  // ---------------------------------------------------------------------------
+
+  void _startSearch() => setState(() {
+    _selected.clear();
+    _query = '';
+    _results = const [];
+  });
+
+  void _endSearch() => setState(() {
+    _searchDebounce?.cancel();
+    _query = null;
+    _results = const [];
+  });
+
+  void _onQuery(String q) {
+    setState(() => _query = q);
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(Durations.medium1, () async {
+      final text = q.trim();
+      final results = text.isEmpty
+          ? const <MessageRow>[]
+          : await ref
+                .read(messageRepositoryProvider)
+                .search(text, peerId: _peerId);
+      if (mounted && _query == q) setState(() => _results = results);
+    });
+  }
+
+  /// Scrolls to message [id] (loading older messages if needed) and
+  /// highlights it for a moment.
+  Future<void> _jumpTo(String id) async {
+    final repo = ref.read(messageRepositoryProvider);
+    final target = await repo.find(_peerId, id);
+    if (target == null || !mounted) return;
+    final newer = await repo.countNewerThan(_peerId, target.createdAt);
+    if (!mounted) return;
+    setState(() {
+      _query = null;
+      _highlight = id;
+      if (newer + 20 > _limit) _limit = newer + _pageSize;
+    });
+    // The list builds lazily: scroll towards older messages until the
+    // target has been built, then bring it into view.
+    for (var i = 0; i < 60 && mounted; i++) {
+      await WidgetsBinding.instance.endOfFrame;
+      final ctx = _highlightKey.currentContext;
+      if (ctx != null && ctx.mounted) {
+        await Scrollable.ensureVisible(
+          ctx,
+          alignment: 0.5,
+          duration: Durations.medium2,
+        );
+        break;
+      }
+      if (!_scroll.hasClients) continue;
+      final pos = _scroll.position;
+      if (pos.pixels >= pos.maxScrollExtent) continue; // still loading
+      _scroll.jumpTo(
+        (pos.pixels + pos.viewportDimension).clamp(0, pos.maxScrollExtent),
+      );
+    }
+    await Future<void>.delayed(const Duration(seconds: 2));
+    if (mounted && _highlight == id) setState(() => _highlight = null);
   }
 
   Future<void> _clearChat() async {
@@ -173,15 +311,23 @@ class _ChatViewState extends ConsumerState<ChatView> {
             .value ??
         const <MessageRow>[];
 
+    final searching = _query != null;
     return PopScope(
-      canPop: !_selecting,
+      canPop: !_selecting && !searching,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _selecting) setState(_selected.clear);
+        if (didPop) return;
+        if (_selecting) {
+          setState(_selected.clear);
+        } else if (searching) {
+          _endSearch();
+        }
       },
       child: Scaffold(
         key: _scaffold,
         appBar: _selecting
             ? _selectionBar()
+            : searching
+            ? _searchBar()
             : _header(name: name, presence: presence, peer: peer),
         endDrawer: widget.onToggleInfo == null
             ? Drawer(
@@ -192,21 +338,40 @@ class _ChatViewState extends ConsumerState<ChatView> {
         body: Column(
           children: [
             Expanded(
-              child: messages.isEmpty
+              child: searching && _query!.trim().isNotEmpty
+                  ? _SearchResults(
+                      query: _query!.trim(),
+                      results: _results,
+                      name: name,
+                      onTap: (m) => _jumpTo(m.id),
+                    )
+                  : messages.isEmpty
                   ? _EmptyChat(name: name)
                   : _MessageList(
                       messages: messages,
                       controller: _scroll,
                       selected: _selected,
+                      highlight: _highlight,
+                      highlightKey: _highlightKey,
                       onTap: (msg) => _selecting
                           ? _toggle(msg)
                           : openAttachment(context, msg, messages),
                       onLongPress: _toggle,
                       onRetry: (msg) =>
                           ref.read(chatServiceProvider).retry(_peerId, msg.id),
+                      onQuoteTap: _jumpTo,
                     ),
             ),
-            Composer(peerId: _peerId, onSent: _scrollToBottom),
+            Composer(
+              peerId: _peerId,
+              onSent: _scrollToBottom,
+              replyTo: _replyTo,
+              editing: _editing,
+              onCancel: () => setState(() {
+                _replyTo = null;
+                _editing = null;
+              }),
+            ),
           ],
         ),
       ),
@@ -214,20 +379,51 @@ class _ChatViewState extends ConsumerState<ChatView> {
   }
 
   PreferredSizeWidget _selectionBar() {
-    final onlyText = _selected.values.every((m) => m.kind == MessageKind.text);
+    final rows = _selected.values.toList();
+    final single = rows.length == 1 ? rows.single : null;
+    final onlyText = rows.every(
+      (m) => m.kind == MessageKind.text && m.deletedAt == null,
+    );
     return AppBar(
       leading: IconButton(
         tooltip: 'Cancel selection',
         icon: const Icon(Icons.close),
         onPressed: () => setState(_selected.clear),
       ),
-      title: Text('${_selected.length} selected'),
+      title: Text('${_selected.length}'),
       actions: [
+        if (single != null && _isMessage(single)) ...[
+          IconButton(
+            tooltip: 'Reply',
+            icon: const Icon(Icons.reply),
+            onPressed: () => _reply(single),
+          ),
+          IconButton(
+            tooltip: 'React',
+            icon: const Icon(Icons.add_reaction_outlined),
+            onPressed: () => _react(single),
+          ),
+        ],
+        if (single != null &&
+            single.outgoing &&
+            single.kind == MessageKind.text &&
+            single.deletedAt == null)
+          IconButton(
+            tooltip: 'Edit',
+            icon: const Icon(Icons.edit_outlined),
+            onPressed: () => _edit(single),
+          ),
         if (onlyText)
           IconButton(
             tooltip: 'Copy',
             icon: const Icon(Icons.copy_outlined),
             onPressed: _copySelected,
+          ),
+        if (rows.every(_isMessage))
+          IconButton(
+            tooltip: 'Forward',
+            icon: const Icon(Icons.shortcut),
+            onPressed: _forwardSelected,
           ),
         IconButton(
           tooltip: 'Delete',
@@ -237,6 +433,26 @@ class _ChatViewState extends ConsumerState<ChatView> {
       ],
     );
   }
+
+  PreferredSizeWidget _searchBar() => AppBar(
+    leading: IconButton(
+      tooltip: 'Close search',
+      icon: const Icon(Icons.arrow_back),
+      onPressed: _endSearch,
+    ),
+    title: TextField(
+      autofocus: true,
+      decoration: const InputDecoration(
+        hintText: 'Search this chat',
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        filled: false,
+      ),
+      textInputAction: TextInputAction.search,
+      onChanged: _onQuery,
+    ),
+  );
 
   PreferredSizeWidget _header({
     required String name,
@@ -303,6 +519,11 @@ class _ChatViewState extends ConsumerState<ChatView> {
           selectedIcon: const Icon(Icons.info),
           onPressed: _showInfo,
         ),
+        IconButton(
+          tooltip: 'Search',
+          icon: const Icon(Icons.search),
+          onPressed: _startSearch,
+        ),
         PopupMenuButton<String>(
           tooltip: 'More',
           onSelected: (value) => switch (value) {
@@ -332,6 +553,9 @@ class _MessageList extends StatelessWidget {
     required this.onTap,
     required this.onLongPress,
     required this.onRetry,
+    required this.onQuoteTap,
+    this.highlight,
+    this.highlightKey,
   });
 
   /// Newest first.
@@ -341,6 +565,11 @@ class _MessageList extends StatelessWidget {
   final void Function(MessageRow) onTap;
   final void Function(MessageRow) onLongPress;
   final void Function(MessageRow) onRetry;
+  final void Function(String id) onQuoteTap;
+
+  /// A message to highlight, and the key to give it so it can be found.
+  final String? highlight;
+  final GlobalKey? highlightKey;
 
   @override
   Widget build(BuildContext context) {
@@ -352,15 +581,18 @@ class _MessageList extends StatelessWidget {
       itemBuilder: (context, i) {
         final msg = messages[i];
         final older = i + 1 < messages.length ? messages[i + 1] : null;
-        final Widget item = msg.kind == MessageKind.system
+        final highlighted = msg.id == highlight;
+        Widget item = msg.kind == MessageKind.system
             ? SystemNotice(msg: msg)
             : MessageBubble(
                 msg: msg,
-                selected: selected.containsKey(msg.id),
+                selected: selected.containsKey(msg.id) || highlighted,
                 onTap: () => onTap(msg),
                 onLongPress: () => onLongPress(msg),
                 onRetry: msg.outgoing ? () => onRetry(msg) : null,
+                onQuoteTap: onQuoteTap,
               );
+        if (highlighted) item = KeyedSubtree(key: highlightKey, child: item);
         // Reversed list: a widget above the item comes before it in time.
         if (older != null && isSameDay(older.createdAt, msg.createdAt)) {
           return KeyedSubtree(key: ValueKey(msg.id), child: item);
@@ -410,6 +642,75 @@ class _EmptyChat extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Messages matching an in-chat search, newest first.
+class _SearchResults extends StatelessWidget {
+  const _SearchResults({
+    required this.query,
+    required this.results,
+    required this.name,
+    required this.onTap,
+  });
+
+  final String query;
+  final List<MessageRow> results;
+  final String name;
+  final void Function(MessageRow) onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    if (results.isEmpty) {
+      return Center(
+        child: Text(
+          'No messages with "$query"',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      );
+    }
+    return ListView.builder(
+      itemCount: results.length,
+      itemBuilder: (context, i) {
+        final m = results[i];
+        return ListTile(
+          title: Text(m.outgoing ? 'You' : name),
+          subtitle: Text.rich(
+            _highlightMatch(m.body, query, theme),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          trailing: Text(
+            formatListTime(m.createdAt),
+            style: theme.textTheme.labelSmall,
+          ),
+          onTap: () => onTap(m),
+        );
+      },
+    );
+  }
+
+  static TextSpan _highlightMatch(String text, String query, ThemeData theme) {
+    final at = text.toLowerCase().indexOf(query.toLowerCase());
+    if (at < 0) return TextSpan(text: text);
+    // Start a little before the match so it is visible in two lines.
+    final start = at > 40 ? at - 30 : 0;
+    return TextSpan(
+      children: [
+        TextSpan(text: '${start > 0 ? '…' : ''}${text.substring(start, at)}'),
+        TextSpan(
+          text: text.substring(at, at + query.length),
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+            color: theme.colorScheme.primary,
+          ),
+        ),
+        TextSpan(text: text.substring(at + query.length)),
+      ],
     );
   }
 }

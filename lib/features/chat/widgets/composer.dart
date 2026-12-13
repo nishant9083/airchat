@@ -6,6 +6,7 @@ import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/providers.dart';
 import 'package:airchat/features/chat/media_selection.dart';
 import 'package:airchat/features/chat/widgets/audio_recorder.dart';
+import 'package:airchat/features/chat/widgets/message_bubble.dart';
 import 'package:airchat/shared/widgets/snackbar_util.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,14 +16,33 @@ import 'package:material_ui/material_ui.dart';
 /// or record.
 ///
 /// Messages can be written and sent offline; they wait in the outbox. On
-/// desktop, Enter sends and Shift+Enter starts a new line.
+/// desktop, Enter sends and Shift+Enter starts a new line, and Esc cancels a
+/// reply or edit.
 class Composer extends ConsumerStatefulWidget {
-  const Composer({super.key, required this.peerId, this.onSent});
+  const Composer({
+    super.key,
+    required this.peerId,
+    this.onSent,
+    this.replyTo,
+    this.editing,
+    this.onCancel,
+  });
 
   final String peerId;
 
   /// Called after something was sent, so the chat can scroll to it.
   final VoidCallback? onSent;
+
+  /// The message being answered: shown above the field and sent with the
+  /// text.
+  final MessageRow? replyTo;
+
+  /// One of this user's text messages being edited: its text fills the
+  /// field and sending saves the change.
+  final MessageRow? editing;
+
+  /// Ends replying or editing.
+  final VoidCallback? onCancel;
 
   @override
   ConsumerState<Composer> createState() => _ComposerState();
@@ -43,6 +63,24 @@ class _ComposerState extends ConsumerState<Composer> {
   }
 
   @override
+  void didUpdateWidget(Composer old) {
+    super.didUpdateWidget(old);
+    final editing = widget.editing;
+    if (editing != null && editing.id != old.editing?.id) {
+      _controller.text = editing.body;
+      _controller.selection = TextSelection.collapsed(
+        offset: editing.body.length,
+      );
+      _focus.requestFocus();
+    } else if (editing == null && old.editing != null) {
+      _controller.clear();
+    }
+    if (widget.replyTo != null && widget.replyTo?.id != old.replyTo?.id) {
+      _focus.requestFocus();
+    }
+  }
+
+  @override
   void dispose() {
     _controller.dispose();
     _focus.dispose();
@@ -56,10 +94,20 @@ class _ComposerState extends ConsumerState<Composer> {
   Future<void> _sendText() async {
     final text = _controller.text.trim();
     if (text.isEmpty) return;
+    final editing = widget.editing;
+    final replyTo = widget.replyTo;
     _controller.clear();
-    widget.onSent?.call();
+    widget.onCancel?.call();
+    final chat = ref.read(chatServiceProvider);
     try {
-      await ref.read(chatServiceProvider).sendText(widget.peerId, text);
+      if (editing != null) {
+        if (text != editing.body) {
+          await chat.editMessage(widget.peerId, editing.id, text);
+        }
+        return;
+      }
+      widget.onSent?.call();
+      await chat.sendText(widget.peerId, text, replyTo: replyTo?.id);
     } catch (e) {
       _snack('Could not send the message: $e');
     }
@@ -135,6 +183,9 @@ class _ComposerState extends ConsumerState<Composer> {
     if (_isDesktop) {
       field = CallbackShortcuts(
         bindings: {
+          if (widget.onCancel != null &&
+              (widget.replyTo != null || widget.editing != null))
+            const SingleActivator(LogicalKeyboardKey.escape): widget.onCancel!,
           const SingleActivator(LogicalKeyboardKey.enter): () =>
               unawaited(_sendText()),
           const SingleActivator(LogicalKeyboardKey.numpadEnter): () =>
@@ -155,29 +206,119 @@ class _ComposerState extends ConsumerState<Composer> {
             Spacing.s,
             Spacing.s,
           ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Expanded(child: field),
-              const SizedBox(width: Spacing.s),
-              AnimatedSwitcher(
-                duration: Durations.short4,
-                transitionBuilder: (child, animation) =>
-                    ScaleTransition(scale: animation, child: child),
-                child: hasText
-                    ? IconButton.filled(
-                        key: const ValueKey('send'),
-                        tooltip: 'Send',
-                        onPressed: _sendText,
-                        icon: const Icon(Icons.send_rounded),
-                      )
-                    : AudioRecorderWidget(
-                        key: const ValueKey('record'),
-                        onRecordingComplete: _sendVoiceNote,
-                      ),
+              if (widget.editing != null || widget.replyTo != null)
+                _ContextBar(
+                  peerId: widget.peerId,
+                  replyTo: widget.replyTo,
+                  editing: widget.editing,
+                  onCancel: widget.onCancel,
+                ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(child: field),
+                  const SizedBox(width: Spacing.s),
+                  AnimatedSwitcher(
+                    duration: Durations.short4,
+                    transitionBuilder: (child, animation) =>
+                        ScaleTransition(scale: animation, child: child),
+                    child: hasText || widget.editing != null
+                        ? IconButton.filled(
+                            key: ValueKey(
+                              widget.editing == null ? 'send' : 'save',
+                            ),
+                            tooltip: widget.editing == null ? 'Send' : 'Save',
+                            onPressed: hasText ? _sendText : null,
+                            icon: Icon(
+                              widget.editing == null
+                                  ? Icons.send_rounded
+                                  : Icons.check,
+                            ),
+                          )
+                        : AudioRecorderWidget(
+                            key: const ValueKey('record'),
+                            onRecordingComplete: _sendVoiceNote,
+                          ),
+                  ),
+                ],
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "Replying to …" or "Editing message" above the field, with a cancel
+/// button.
+class _ContextBar extends ConsumerWidget {
+  const _ContextBar({
+    required this.peerId,
+    required this.replyTo,
+    required this.editing,
+    required this.onCancel,
+  });
+
+  final String peerId;
+  final MessageRow? replyTo;
+  final MessageRow? editing;
+  final VoidCallback? onCancel;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final peer = ref.watch(peerProvider(peerId)).value;
+    final target = editing ?? replyTo!;
+    final title = editing != null
+        ? 'Editing message'
+        : 'Replying to ${target.outgoing ? 'yourself' : peer?.displayName ?? 'them'}';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Spacing.s),
+      child: Container(
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainer,
+          borderRadius: Radii.mediumAll,
+          border: Border(left: BorderSide(color: scheme.primary, width: 3)),
+        ),
+        padding: const EdgeInsets.only(left: Spacing.m),
+        child: Row(
+          children: [
+            Icon(
+              editing != null ? Icons.edit_outlined : Icons.reply,
+              size: 18,
+              color: scheme.primary,
+            ),
+            const SizedBox(width: Spacing.s),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: scheme.primary,
+                    ),
+                  ),
+                  Text(
+                    quoteText(target),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: editing != null ? 'Cancel edit' : 'Cancel reply',
+              icon: const Icon(Icons.close),
+              onPressed: onCancel,
+            ),
+          ],
         ),
       ),
     );

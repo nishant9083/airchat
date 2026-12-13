@@ -3,9 +3,11 @@ import 'dart:io';
 import 'package:airchat/app/theme/chat_colors.dart';
 import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/data/db/app_database.dart';
+import 'package:airchat/data/providers.dart';
 import 'package:airchat/shared/format/time_format.dart';
 import 'package:airchat/shared/media/audio_player.dart';
 import 'package:airchat/shared/media/video_viewer.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
@@ -27,12 +29,16 @@ class MessageBubble extends StatelessWidget {
     this.onTap,
     this.onLongPress,
     this.onRetry,
+    this.onQuoteTap,
   });
 
   final MessageRow msg;
   final bool selected;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
+
+  /// Tapping the quoted message of a reply (to jump to it).
+  final void Function(String id)? onQuoteTap;
 
   /// Shown as "Tap to retry" on failed outgoing messages.
   final VoidCallback? onRetry;
@@ -55,6 +61,8 @@ class MessageBubble extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         onLongPress: onLongPress,
+        // Right-click selects too, like a long press.
+        onSecondaryTap: onLongPress,
         child: Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: Spacing.l,
@@ -84,15 +92,193 @@ class MessageBubble extends StatelessWidget {
                       style: TextStyle(color: fg),
                       child: IconTheme.merge(
                         data: IconThemeData(color: fg),
-                        child: _Content(msg: msg, foreground: fg),
+                        child: msg.deletedAt != null
+                            ? _Deleted(foreground: fg)
+                            : Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (msg.replyToId case final id?)
+                                    ReplyQuote(
+                                      peerId: msg.peerId,
+                                      id: id,
+                                      foreground: fg,
+                                      onTap: onQuoteTap == null
+                                          ? null
+                                          : () => onQuoteTap!(id),
+                                    ),
+                                  _Content(msg: msg, foreground: fg),
+                                ],
+                              ),
                       ),
                     ),
                   ),
                 ),
+                if (msg.myReaction != null || msg.theirReaction != null)
+                  _Reactions(msg: msg),
                 MessageStatusLine(msg: msg, onRetry: onRetry),
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Where a message deleted for everyone was.
+class _Deleted extends StatelessWidget {
+  const _Deleted({required this.foreground});
+
+  final Color foreground;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(
+      horizontal: Spacing.m,
+      vertical: Spacing.s,
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.block, size: 16, color: foreground.withValues(alpha: 0.7)),
+        const SizedBox(width: Spacing.xs),
+        Flexible(
+          child: Text(
+            'This message was deleted',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: foreground.withValues(alpha: 0.7),
+              fontStyle: FontStyle.italic,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// The message a reply answers, shown at the top of the reply's bubble.
+class ReplyQuote extends ConsumerWidget {
+  const ReplyQuote({
+    super.key,
+    required this.peerId,
+    required this.id,
+    required this.foreground,
+    this.onTap,
+  });
+
+  final String peerId;
+  final String id;
+  final Color foreground;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final target = ref.watch(messageProvider((peerId: peerId, id: id))).value;
+    final theme = Theme.of(context);
+    final peer = ref.watch(peerProvider(peerId)).value;
+    final author = target == null
+        ? null
+        : target.outgoing
+        ? 'You'
+        : peer?.displayName ?? 'Them';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Spacing.xs, Spacing.xs, Spacing.xs, 0),
+      child: Material(
+        color: foreground.withValues(alpha: 0.08),
+        borderRadius: Radii.smallAll,
+        child: InkWell(
+          onTap: target == null ? null : onTap,
+          borderRadius: Radii.smallAll,
+          child: Container(
+            decoration: BoxDecoration(
+              border: Border(left: BorderSide(color: foreground, width: 3)),
+            ),
+            padding: const EdgeInsets.symmetric(
+              horizontal: Spacing.s,
+              vertical: Spacing.xs,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (author != null)
+                  Text(
+                    author,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: foreground,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                Text(
+                  quoteText(target),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: foreground.withValues(alpha: 0.8),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One line describing a quoted message.
+String quoteText(MessageRow? m) => switch (m) {
+  null => 'Original message not available',
+  MessageRow(deletedAt: _?) => 'This message was deleted',
+  MessageRow(kind: MessageKind.text) => m.body,
+  MessageRow(kind: MessageKind.image) => 'Photo',
+  MessageRow(kind: MessageKind.video) => 'Video',
+  MessageRow(kind: MessageKind.audio) => 'Voice note',
+  MessageRow(kind: MessageKind.file) => m.fileName ?? 'File',
+  MessageRow(kind: MessageKind.call) => 'Call',
+  MessageRow(kind: MessageKind.system) => m.body,
+};
+
+/// Reactions under a bubble: yours and theirs (one count if the same).
+class _Reactions extends StatelessWidget {
+  const _Reactions({required this.msg});
+
+  final MessageRow msg;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final mine = msg.myReaction;
+    final theirs = msg.theirReaction;
+    final chips = <String>[
+      if (mine != null && mine == theirs) '$mine 2' else ...[?theirs, ?mine],
+    ];
+    final label = [
+      if (theirs != null) 'They reacted $theirs',
+      if (mine != null) 'You reacted $mine',
+    ].join(', ');
+    return Semantics(
+      label: label,
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.only(top: Spacing.xxs),
+        child: Wrap(
+          spacing: Spacing.xs,
+          children: [
+            for (final c in chips)
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: Spacing.s,
+                  vertical: Spacing.xxs,
+                ),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHighest,
+                  borderRadius: Radii.mediumAll,
+                  border: Border.all(color: scheme.surface, width: 1.5),
+                ),
+                child: Text(c, style: Theme.of(context).textTheme.labelMedium),
+              ),
+          ],
         ),
       ),
     );
@@ -365,7 +551,12 @@ class MessageStatusLine extends StatelessWidget {
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: children),
     );
-    final time = Text(formatClock(msg.createdAt), style: style);
+    final time = Text(
+      msg.editedAt != null && msg.deletedAt == null
+          ? 'edited · ${formatClock(msg.createdAt)}'
+          : formatClock(msg.createdAt),
+      style: style,
+    );
 
     if (msg.transferState == TransferState.failed ||
         msg.delivery == DeliveryStatus.failed) {

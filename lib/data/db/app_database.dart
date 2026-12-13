@@ -14,7 +14,7 @@ part 'app_database.g.dart';
 ///
 /// Schema changes need a new [schemaVersion] and a step in [migration].
 /// See docs/data/storage.md.
-@DriftDatabase(tables: [Peers, Messages, PeerIdentities])
+@DriftDatabase(tables: [Peers, Messages, PeerIdentities, PendingActions])
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
@@ -27,11 +27,22 @@ class AppDatabase extends _$AppDatabase {
   );
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) => m.createAll(),
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        // Replies, edits, deletion for everyone and reactions.
+        await m.addColumn(messages, messages.replyToId);
+        await m.addColumn(messages, messages.editedAt);
+        await m.addColumn(messages, messages.deletedAt);
+        await m.addColumn(messages, messages.myReaction);
+        await m.addColumn(messages, messages.theirReaction);
+        await m.createTable(pendingActions);
+      }
+    },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
     },

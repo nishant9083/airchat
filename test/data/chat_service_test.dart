@@ -56,10 +56,26 @@ class FakeTransport implements ChatTransport {
   void setWanted(String peerId, {required bool wanted}) =>
       wanted ? this.wanted.add(peerId) : this.wanted.remove(peerId);
 
+  final replies = <String, String>{};
+  final sentActions = <(String, Map<String, dynamic>)>[];
+
   @override
-  Future<void> sendText(String id, String peerId, String text) async {
+  Future<void> sendText(
+    String id,
+    String peerId,
+    String text, {
+    String? replyTo,
+  }) async {
     if (fail) throw const SocketException('down');
     sentTexts.add((id, peerId, text));
+    if (replyTo != null) replies[id] = replyTo;
+  }
+
+  @override
+  Future<void> sendAction(String peerId, Map<String, dynamic> action) async {
+    if (fail) throw const SocketException('down');
+    if (!online.contains(peerId) || !v2) throw StateError('not v2');
+    sentActions.add((peerId, action));
   }
 
   @override

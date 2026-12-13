@@ -29,6 +29,7 @@ Keep this page honest: users rely on it to decide what to send.
 
 | Gap | Impact | Plan |
 |---|---|---|
+| **A peer edits or deletes messages** | A connected contact could try to change or remove messages | Edits and deletions apply only to messages that contact wrote, identified by the authenticated connection, never by a field in the message ([protocol 4.7](../transport/protocol.md#47-replies-and-message-actions)). Deleting for everyone can't be enforced on a modified app: the other device might keep a copy |
 | **The first connection is trusted blindly** (trust on first use) | An attacker present the *first* time two devices connect can intercept that and later connections | Compare the security code in the chat menu, or scan each other's QR code in person ([QR codes](../features/qr.md)) |
 | **Older peers are unauthenticated.** 1.0/1.1 devices speak v1 | Connections with them can be intercepted as before | Update both devices |
 | **Discovery is unauthenticated** | Anyone can announce themselves with any name, including another user's name, under a new `userId` | Check the security code for contacts that matter; discovery tied to identity keys planned |

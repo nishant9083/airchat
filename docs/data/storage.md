@@ -78,6 +78,10 @@ One row per peer that has connected with protocol v2.
 | `transfer_state` | text enum `TransferState`, nullable | `inProgress`, `completed`, `failed`, `canceled`, `paused` (connection dropped; continues on reconnect) |
 | `transfer_progress` | real, nullable | 0.0–1.0 |
 | `call_duration` | text, nullable | `mm:ss` for answered calls |
+| `reply_to_id` | text, nullable | the message this one answers (schema 2) |
+| `edited_at` | datetime, nullable | when the author last edited the text (schema 2) |
+| `deleted_at` | datetime, nullable | deleted for everyone; the row stays as a placeholder with empty `body`, no `file_path` and no reactions (schema 2) |
+| `my_reaction`, `their_reaction` | text, nullable | one emoji each (schema 2) |
 
 Index `messages_by_peer_time` on `(peer_id, created_at)` serves the
 conversation and chat-list queries.
@@ -88,6 +92,26 @@ were timestamps, so two peers can produce the same id. New ids are
 
 Messages are ordered by `created_at`, then by insertion order (`rowid`),
 because Drift stores datetimes with one-second precision.
+
+### `pending_actions`
+
+Reactions, edits and deletions for a peer that is not connected (schema 2).
+Sent in `id` order after the peer's queued messages; see
+[protocol 4.7](../transport/protocol.md#47-replies-and-message-actions).
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | int, autoincrement | order |
+| `peer_id` | text → `peers.id` | on delete cascade |
+| `payload` | text | the action as JSON |
+| `created_at` | datetime | |
+
+### Schema versions
+
+| Version | Change |
+|---|---|
+| 1 | M2: `peers`, `peer_identities`, `messages` |
+| 2 | M3: reply, edit, delete and reaction columns on `messages`; `pending_actions` |
 
 ### Delivery
 
@@ -114,6 +138,7 @@ From `data/providers.dart`:
 | `chatListProvider` | every peer with their latest message and unread count, most recently active first (one SQL query) |
 | `conversationProvider((peerId:, limit:))` | the newest `limit` messages, newest first |
 | `peerProvider(id)` | one peer, or null |
+| `messageProvider((peerId:, id:))` | one message, or null (reply quotes) |
 | `sharedMediaProvider(peerId)` | images, videos and files with a peer |
 | `callLogProvider` | call entries with their peer, newest first |
 | `unreadTotalProvider` | unread incoming messages across all chats |
@@ -168,6 +193,12 @@ messages appear without scrolling code.
   is in the background. The service gets this state through `ChatHooks`
   callbacks, so `data/` does not depend on the UI.
 - Deleting messages or clearing a chat can also delete the attached files.
+- **Actions** (`react`, `editMessage`, `deleteForEveryone`) change the row
+  here first, then are sent right away to a connected v2 peer, or kept in
+  `pending_actions` and sent after the queued messages when it reconnects
+  (dropped for a v1 peer). Incoming actions are applied only to messages
+  the sender wrote (edit, delete) or that exist (reaction). `forward`
+  re-sends copies through the normal outbox.
 
 ## Settings (Hive)
 
@@ -258,7 +289,8 @@ Inside the base folder:
    dart run build_runner build --delete-conflicting-outputs
    ```
    Commit the `.g.dart` files; CI fails if they are stale.
-4. Add a test that opens a database at the old version and migrates it.
+4. Add a test that opens a database at the old version and migrates it
+   (see `test/data/migration_test.dart`).
 
 ## Compatibility rules
 

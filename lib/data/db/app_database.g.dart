@@ -494,6 +494,61 @@ class $MessagesTable extends Messages
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _replyToIdMeta = const VerificationMeta(
+    'replyToId',
+  );
+  @override
+  late final GeneratedColumn<String> replyToId = GeneratedColumn<String>(
+    'reply_to_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _editedAtMeta = const VerificationMeta(
+    'editedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> editedAt = GeneratedColumn<DateTime>(
+    'edited_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _deletedAtMeta = const VerificationMeta(
+    'deletedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> deletedAt = GeneratedColumn<DateTime>(
+    'deleted_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _myReactionMeta = const VerificationMeta(
+    'myReaction',
+  );
+  @override
+  late final GeneratedColumn<String> myReaction = GeneratedColumn<String>(
+    'my_reaction',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _theirReactionMeta = const VerificationMeta(
+    'theirReaction',
+  );
+  @override
+  late final GeneratedColumn<String> theirReaction = GeneratedColumn<String>(
+    'their_reaction',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     peerId,
@@ -511,6 +566,11 @@ class $MessagesTable extends Messages
     transferState,
     transferProgress,
     callDuration,
+    replyToId,
+    editedAt,
+    deletedAt,
+    myReaction,
+    theirReaction,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -607,6 +667,39 @@ class $MessagesTable extends Messages
         ),
       );
     }
+    if (data.containsKey('reply_to_id')) {
+      context.handle(
+        _replyToIdMeta,
+        replyToId.isAcceptableOrUnknown(data['reply_to_id']!, _replyToIdMeta),
+      );
+    }
+    if (data.containsKey('edited_at')) {
+      context.handle(
+        _editedAtMeta,
+        editedAt.isAcceptableOrUnknown(data['edited_at']!, _editedAtMeta),
+      );
+    }
+    if (data.containsKey('deleted_at')) {
+      context.handle(
+        _deletedAtMeta,
+        deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta),
+      );
+    }
+    if (data.containsKey('my_reaction')) {
+      context.handle(
+        _myReactionMeta,
+        myReaction.isAcceptableOrUnknown(data['my_reaction']!, _myReactionMeta),
+      );
+    }
+    if (data.containsKey('their_reaction')) {
+      context.handle(
+        _theirReactionMeta,
+        theirReaction.isAcceptableOrUnknown(
+          data['their_reaction']!,
+          _theirReactionMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -682,6 +775,26 @@ class $MessagesTable extends Messages
         DriftSqlType.string,
         data['${effectivePrefix}call_duration'],
       ),
+      replyToId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reply_to_id'],
+      ),
+      editedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}edited_at'],
+      ),
+      deletedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}deleted_at'],
+      ),
+      myReaction: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}my_reaction'],
+      ),
+      theirReaction: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}their_reaction'],
+      ),
     );
   }
 
@@ -726,6 +839,21 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
 
   /// Call length as `mm:ss`, for answered calls.
   final String? callDuration;
+
+  /// The message this one replies to (same conversation). It may since have
+  /// been deleted.
+  final String? replyToId;
+
+  /// When the author last edited the text.
+  final DateTime? editedAt;
+
+  /// When the author deleted it for everyone. The row stays, without its
+  /// text or file, so the conversation shows where it was.
+  final DateTime? deletedAt;
+
+  /// This user's reaction (one emoji), and the peer's.
+  final String? myReaction;
+  final String? theirReaction;
   const MessageRow({
     required this.peerId,
     required this.id,
@@ -742,6 +870,11 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
     this.transferState,
     this.transferProgress,
     this.callDuration,
+    this.replyToId,
+    this.editedAt,
+    this.deletedAt,
+    this.myReaction,
+    this.theirReaction,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -783,6 +916,21 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
     if (!nullToAbsent || callDuration != null) {
       map['call_duration'] = Variable<String>(callDuration);
     }
+    if (!nullToAbsent || replyToId != null) {
+      map['reply_to_id'] = Variable<String>(replyToId);
+    }
+    if (!nullToAbsent || editedAt != null) {
+      map['edited_at'] = Variable<DateTime>(editedAt);
+    }
+    if (!nullToAbsent || deletedAt != null) {
+      map['deleted_at'] = Variable<DateTime>(deletedAt);
+    }
+    if (!nullToAbsent || myReaction != null) {
+      map['my_reaction'] = Variable<String>(myReaction);
+    }
+    if (!nullToAbsent || theirReaction != null) {
+      map['their_reaction'] = Variable<String>(theirReaction);
+    }
     return map;
   }
 
@@ -817,6 +965,21 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
       callDuration: callDuration == null && nullToAbsent
           ? const Value.absent()
           : Value(callDuration),
+      replyToId: replyToId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(replyToId),
+      editedAt: editedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(editedAt),
+      deletedAt: deletedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedAt),
+      myReaction: myReaction == null && nullToAbsent
+          ? const Value.absent()
+          : Value(myReaction),
+      theirReaction: theirReaction == null && nullToAbsent
+          ? const Value.absent()
+          : Value(theirReaction),
     );
   }
 
@@ -847,6 +1010,11 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
       ),
       transferProgress: serializer.fromJson<double?>(json['transferProgress']),
       callDuration: serializer.fromJson<String?>(json['callDuration']),
+      replyToId: serializer.fromJson<String?>(json['replyToId']),
+      editedAt: serializer.fromJson<DateTime?>(json['editedAt']),
+      deletedAt: serializer.fromJson<DateTime?>(json['deletedAt']),
+      myReaction: serializer.fromJson<String?>(json['myReaction']),
+      theirReaction: serializer.fromJson<String?>(json['theirReaction']),
     );
   }
   @override
@@ -874,6 +1042,11 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
       ),
       'transferProgress': serializer.toJson<double?>(transferProgress),
       'callDuration': serializer.toJson<String?>(callDuration),
+      'replyToId': serializer.toJson<String?>(replyToId),
+      'editedAt': serializer.toJson<DateTime?>(editedAt),
+      'deletedAt': serializer.toJson<DateTime?>(deletedAt),
+      'myReaction': serializer.toJson<String?>(myReaction),
+      'theirReaction': serializer.toJson<String?>(theirReaction),
     };
   }
 
@@ -893,6 +1066,11 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
     Value<TransferState?> transferState = const Value.absent(),
     Value<double?> transferProgress = const Value.absent(),
     Value<String?> callDuration = const Value.absent(),
+    Value<String?> replyToId = const Value.absent(),
+    Value<DateTime?> editedAt = const Value.absent(),
+    Value<DateTime?> deletedAt = const Value.absent(),
+    Value<String?> myReaction = const Value.absent(),
+    Value<String?> theirReaction = const Value.absent(),
   }) => MessageRow(
     peerId: peerId ?? this.peerId,
     id: id ?? this.id,
@@ -913,6 +1091,13 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
         ? transferProgress.value
         : this.transferProgress,
     callDuration: callDuration.present ? callDuration.value : this.callDuration,
+    replyToId: replyToId.present ? replyToId.value : this.replyToId,
+    editedAt: editedAt.present ? editedAt.value : this.editedAt,
+    deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+    myReaction: myReaction.present ? myReaction.value : this.myReaction,
+    theirReaction: theirReaction.present
+        ? theirReaction.value
+        : this.theirReaction,
   );
   MessageRow copyWithCompanion(MessagesCompanion data) {
     return MessageRow(
@@ -937,6 +1122,15 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
       callDuration: data.callDuration.present
           ? data.callDuration.value
           : this.callDuration,
+      replyToId: data.replyToId.present ? data.replyToId.value : this.replyToId,
+      editedAt: data.editedAt.present ? data.editedAt.value : this.editedAt,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+      myReaction: data.myReaction.present
+          ? data.myReaction.value
+          : this.myReaction,
+      theirReaction: data.theirReaction.present
+          ? data.theirReaction.value
+          : this.theirReaction,
     );
   }
 
@@ -957,7 +1151,12 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
           ..write('fileSize: $fileSize, ')
           ..write('transferState: $transferState, ')
           ..write('transferProgress: $transferProgress, ')
-          ..write('callDuration: $callDuration')
+          ..write('callDuration: $callDuration, ')
+          ..write('replyToId: $replyToId, ')
+          ..write('editedAt: $editedAt, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('myReaction: $myReaction, ')
+          ..write('theirReaction: $theirReaction')
           ..write(')'))
         .toString();
   }
@@ -979,6 +1178,11 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
     transferState,
     transferProgress,
     callDuration,
+    replyToId,
+    editedAt,
+    deletedAt,
+    myReaction,
+    theirReaction,
   );
   @override
   bool operator ==(Object other) =>
@@ -998,7 +1202,12 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
           other.fileSize == this.fileSize &&
           other.transferState == this.transferState &&
           other.transferProgress == this.transferProgress &&
-          other.callDuration == this.callDuration);
+          other.callDuration == this.callDuration &&
+          other.replyToId == this.replyToId &&
+          other.editedAt == this.editedAt &&
+          other.deletedAt == this.deletedAt &&
+          other.myReaction == this.myReaction &&
+          other.theirReaction == this.theirReaction);
 }
 
 class MessagesCompanion extends UpdateCompanion<MessageRow> {
@@ -1017,6 +1226,11 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
   final Value<TransferState?> transferState;
   final Value<double?> transferProgress;
   final Value<String?> callDuration;
+  final Value<String?> replyToId;
+  final Value<DateTime?> editedAt;
+  final Value<DateTime?> deletedAt;
+  final Value<String?> myReaction;
+  final Value<String?> theirReaction;
   final Value<int> rowid;
   const MessagesCompanion({
     this.peerId = const Value.absent(),
@@ -1034,6 +1248,11 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
     this.transferState = const Value.absent(),
     this.transferProgress = const Value.absent(),
     this.callDuration = const Value.absent(),
+    this.replyToId = const Value.absent(),
+    this.editedAt = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.myReaction = const Value.absent(),
+    this.theirReaction = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   MessagesCompanion.insert({
@@ -1052,6 +1271,11 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
     this.transferState = const Value.absent(),
     this.transferProgress = const Value.absent(),
     this.callDuration = const Value.absent(),
+    this.replyToId = const Value.absent(),
+    this.editedAt = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.myReaction = const Value.absent(),
+    this.theirReaction = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : peerId = Value(peerId),
        id = Value(id),
@@ -1075,6 +1299,11 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
     Expression<String>? transferState,
     Expression<double>? transferProgress,
     Expression<String>? callDuration,
+    Expression<String>? replyToId,
+    Expression<DateTime>? editedAt,
+    Expression<DateTime>? deletedAt,
+    Expression<String>? myReaction,
+    Expression<String>? theirReaction,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1093,6 +1322,11 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
       if (transferState != null) 'transfer_state': transferState,
       if (transferProgress != null) 'transfer_progress': transferProgress,
       if (callDuration != null) 'call_duration': callDuration,
+      if (replyToId != null) 'reply_to_id': replyToId,
+      if (editedAt != null) 'edited_at': editedAt,
+      if (deletedAt != null) 'deleted_at': deletedAt,
+      if (myReaction != null) 'my_reaction': myReaction,
+      if (theirReaction != null) 'their_reaction': theirReaction,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1113,6 +1347,11 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
     Value<TransferState?>? transferState,
     Value<double?>? transferProgress,
     Value<String?>? callDuration,
+    Value<String?>? replyToId,
+    Value<DateTime?>? editedAt,
+    Value<DateTime?>? deletedAt,
+    Value<String?>? myReaction,
+    Value<String?>? theirReaction,
     Value<int>? rowid,
   }) {
     return MessagesCompanion(
@@ -1131,6 +1370,11 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
       transferState: transferState ?? this.transferState,
       transferProgress: transferProgress ?? this.transferProgress,
       callDuration: callDuration ?? this.callDuration,
+      replyToId: replyToId ?? this.replyToId,
+      editedAt: editedAt ?? this.editedAt,
+      deletedAt: deletedAt ?? this.deletedAt,
+      myReaction: myReaction ?? this.myReaction,
+      theirReaction: theirReaction ?? this.theirReaction,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1189,6 +1433,21 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
     if (callDuration.present) {
       map['call_duration'] = Variable<String>(callDuration.value);
     }
+    if (replyToId.present) {
+      map['reply_to_id'] = Variable<String>(replyToId.value);
+    }
+    if (editedAt.present) {
+      map['edited_at'] = Variable<DateTime>(editedAt.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<DateTime>(deletedAt.value);
+    }
+    if (myReaction.present) {
+      map['my_reaction'] = Variable<String>(myReaction.value);
+    }
+    if (theirReaction.present) {
+      map['their_reaction'] = Variable<String>(theirReaction.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1213,6 +1472,11 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
           ..write('transferState: $transferState, ')
           ..write('transferProgress: $transferProgress, ')
           ..write('callDuration: $callDuration, ')
+          ..write('replyToId: $replyToId, ')
+          ..write('editedAt: $editedAt, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('myReaction: $myReaction, ')
+          ..write('theirReaction: $theirReaction, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -1604,12 +1868,317 @@ class PeerIdentitiesCompanion extends UpdateCompanion<PeerIdentityRow> {
   }
 }
 
+class $PendingActionsTable extends PendingActions
+    with TableInfo<$PendingActionsTable, PendingActionRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PendingActionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _peerIdMeta = const VerificationMeta('peerId');
+  @override
+  late final GeneratedColumn<String> peerId = GeneratedColumn<String>(
+    'peer_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES peers (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _payloadMeta = const VerificationMeta(
+    'payload',
+  );
+  @override
+  late final GeneratedColumn<String> payload = GeneratedColumn<String>(
+    'payload',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, peerId, payload, createdAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'pending_actions';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PendingActionRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('peer_id')) {
+      context.handle(
+        _peerIdMeta,
+        peerId.isAcceptableOrUnknown(data['peer_id']!, _peerIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_peerIdMeta);
+    }
+    if (data.containsKey('payload')) {
+      context.handle(
+        _payloadMeta,
+        payload.isAcceptableOrUnknown(data['payload']!, _payloadMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_payloadMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  PendingActionRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PendingActionRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      peerId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}peer_id'],
+      )!,
+      payload: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payload'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $PendingActionsTable createAlias(String alias) {
+    return $PendingActionsTable(attachedDatabase, alias);
+  }
+}
+
+class PendingActionRow extends DataClass
+    implements Insertable<PendingActionRow> {
+  final int id;
+  final String peerId;
+
+  /// The action as sent: JSON with `type` and its fields.
+  final String payload;
+  final DateTime createdAt;
+  const PendingActionRow({
+    required this.id,
+    required this.peerId,
+    required this.payload,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['peer_id'] = Variable<String>(peerId);
+    map['payload'] = Variable<String>(payload);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  PendingActionsCompanion toCompanion(bool nullToAbsent) {
+    return PendingActionsCompanion(
+      id: Value(id),
+      peerId: Value(peerId),
+      payload: Value(payload),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory PendingActionRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PendingActionRow(
+      id: serializer.fromJson<int>(json['id']),
+      peerId: serializer.fromJson<String>(json['peerId']),
+      payload: serializer.fromJson<String>(json['payload']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'peerId': serializer.toJson<String>(peerId),
+      'payload': serializer.toJson<String>(payload),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  PendingActionRow copyWith({
+    int? id,
+    String? peerId,
+    String? payload,
+    DateTime? createdAt,
+  }) => PendingActionRow(
+    id: id ?? this.id,
+    peerId: peerId ?? this.peerId,
+    payload: payload ?? this.payload,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  PendingActionRow copyWithCompanion(PendingActionsCompanion data) {
+    return PendingActionRow(
+      id: data.id.present ? data.id.value : this.id,
+      peerId: data.peerId.present ? data.peerId.value : this.peerId,
+      payload: data.payload.present ? data.payload.value : this.payload,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PendingActionRow(')
+          ..write('id: $id, ')
+          ..write('peerId: $peerId, ')
+          ..write('payload: $payload, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, peerId, payload, createdAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PendingActionRow &&
+          other.id == this.id &&
+          other.peerId == this.peerId &&
+          other.payload == this.payload &&
+          other.createdAt == this.createdAt);
+}
+
+class PendingActionsCompanion extends UpdateCompanion<PendingActionRow> {
+  final Value<int> id;
+  final Value<String> peerId;
+  final Value<String> payload;
+  final Value<DateTime> createdAt;
+  const PendingActionsCompanion({
+    this.id = const Value.absent(),
+    this.peerId = const Value.absent(),
+    this.payload = const Value.absent(),
+    this.createdAt = const Value.absent(),
+  });
+  PendingActionsCompanion.insert({
+    this.id = const Value.absent(),
+    required String peerId,
+    required String payload,
+    required DateTime createdAt,
+  }) : peerId = Value(peerId),
+       payload = Value(payload),
+       createdAt = Value(createdAt);
+  static Insertable<PendingActionRow> custom({
+    Expression<int>? id,
+    Expression<String>? peerId,
+    Expression<String>? payload,
+    Expression<DateTime>? createdAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (peerId != null) 'peer_id': peerId,
+      if (payload != null) 'payload': payload,
+      if (createdAt != null) 'created_at': createdAt,
+    });
+  }
+
+  PendingActionsCompanion copyWith({
+    Value<int>? id,
+    Value<String>? peerId,
+    Value<String>? payload,
+    Value<DateTime>? createdAt,
+  }) {
+    return PendingActionsCompanion(
+      id: id ?? this.id,
+      peerId: peerId ?? this.peerId,
+      payload: payload ?? this.payload,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (peerId.present) {
+      map['peer_id'] = Variable<String>(peerId.value);
+    }
+    if (payload.present) {
+      map['payload'] = Variable<String>(payload.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PendingActionsCompanion(')
+          ..write('id: $id, ')
+          ..write('peerId: $peerId, ')
+          ..write('payload: $payload, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $PeersTable peers = $PeersTable(this);
   late final $MessagesTable messages = $MessagesTable(this);
   late final $PeerIdentitiesTable peerIdentities = $PeerIdentitiesTable(this);
+  late final $PendingActionsTable pendingActions = $PendingActionsTable(this);
   late final Index messagesByPeerTime = Index(
     'messages_by_peer_time',
     'CREATE INDEX messages_by_peer_time ON messages (peer_id, created_at)',
@@ -1622,6 +2191,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     peers,
     messages,
     peerIdentities,
+    pendingActions,
     messagesByPeerTime,
   ];
   @override
@@ -1632,6 +2202,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('messages', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'peers',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('pending_actions', kind: UpdateKind.delete)],
     ),
   ]);
 }
@@ -1670,6 +2247,24 @@ final class $$PeersTableReferences
     ).filter((f) => f.peerId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_messagesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$PendingActionsTable, List<PendingActionRow>>
+  _pendingActionsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.pendingActions,
+    aliasName: 'peers__id__pending_actions__peer_id',
+  );
+
+  $$PendingActionsTableProcessedTableManager get pendingActionsRefs {
+    final manager = $$PendingActionsTableTableManager(
+      $_db,
+      $_db.pendingActions,
+    ).filter((f) => f.peerId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_pendingActionsRefsTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -1720,6 +2315,31 @@ class $$PeersTableFilterComposer extends Composer<_$AppDatabase, $PeersTable> {
           }) => $$MessagesTableFilterComposer(
             $db: $db,
             $table: $db.messages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> pendingActionsRefs(
+    Expression<bool> Function($$PendingActionsTableFilterComposer f) f,
+  ) {
+    final $$PendingActionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.pendingActions,
+      getReferencedColumn: (t) => t.peerId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PendingActionsTableFilterComposer(
+            $db: $db,
+            $table: $db.pendingActions,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -1809,6 +2429,31 @@ class $$PeersTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> pendingActionsRefs<T extends Object>(
+    Expression<T> Function($$PendingActionsTableAnnotationComposer a) f,
+  ) {
+    final $$PendingActionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.pendingActions,
+      getReferencedColumn: (t) => t.peerId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PendingActionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.pendingActions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$PeersTableTableManager
@@ -1824,7 +2469,7 @@ class $$PeersTableTableManager
           $$PeersTableUpdateCompanionBuilder,
           (PeerRow, $$PeersTableReferences),
           PeerRow,
-          PrefetchHooks Function({bool messagesRefs})
+          PrefetchHooks Function({bool messagesRefs, bool pendingActionsRefs})
         > {
   $$PeersTableTableManager(_$AppDatabase db, $PeersTable table)
     : super(
@@ -1873,33 +2518,61 @@ class $$PeersTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({messagesRefs = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [if (messagesRefs) db.messages],
-              addJoins: null,
-              getPrefetchedDataCallback: (items) async {
-                return [
-                  if (messagesRefs)
-                    await $_getPrefetchedDataByColumns<
-                      PeerRow,
-                      $PeersTable,
-                      MessageRow,
-                      $MessagesTable
-                    >(
-                      currentTable: table,
-                      referencedTable: $$PeersTableReferences
-                          ._messagesRefsTable(db),
-                      managerFromTypedResult: (p0) =>
-                          $$PeersTableReferences(db, table, p0).messagesRefs,
-                      currentColumn: 'id',
-                      referencedColumn: 'peer_id',
-                      typedResults: items,
-                    ),
-                ];
+          prefetchHooksCallback:
+              ({messagesRefs = false, pendingActionsRefs = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (messagesRefs) db.messages,
+                    if (pendingActionsRefs) db.pendingActions,
+                  ],
+                  addJoins: null,
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (messagesRefs)
+                        await $_getPrefetchedDataByColumns<
+                          PeerRow,
+                          $PeersTable,
+                          MessageRow,
+                          $MessagesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$PeersTableReferences
+                              ._messagesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$PeersTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).messagesRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'peer_id',
+                          typedResults: items,
+                        ),
+                      if (pendingActionsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          PeerRow,
+                          $PeersTable,
+                          PendingActionRow,
+                          $PendingActionsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$PeersTableReferences
+                              ._pendingActionsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$PeersTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).pendingActionsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'peer_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -1916,7 +2589,7 @@ typedef $$PeersTableProcessedTableManager =
       $$PeersTableUpdateCompanionBuilder,
       (PeerRow, $$PeersTableReferences),
       PeerRow,
-      PrefetchHooks Function({bool messagesRefs})
+      PrefetchHooks Function({bool messagesRefs, bool pendingActionsRefs})
     >;
 typedef $$MessagesTableCreateCompanionBuilder =
     MessagesCompanion Function({
@@ -1935,6 +2608,11 @@ typedef $$MessagesTableCreateCompanionBuilder =
       Value<TransferState?> transferState,
       Value<double?> transferProgress,
       Value<String?> callDuration,
+      Value<String?> replyToId,
+      Value<DateTime?> editedAt,
+      Value<DateTime?> deletedAt,
+      Value<String?> myReaction,
+      Value<String?> theirReaction,
       Value<int> rowid,
     });
 typedef $$MessagesTableUpdateCompanionBuilder =
@@ -1954,6 +2632,11 @@ typedef $$MessagesTableUpdateCompanionBuilder =
       Value<TransferState?> transferState,
       Value<double?> transferProgress,
       Value<String?> callDuration,
+      Value<String?> replyToId,
+      Value<DateTime?> editedAt,
+      Value<DateTime?> deletedAt,
+      Value<String?> myReaction,
+      Value<String?> theirReaction,
       Value<int> rowid,
     });
 
@@ -2061,6 +2744,31 @@ class $$MessagesTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get replyToId => $composableBuilder(
+    column: $table.replyToId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get editedAt => $composableBuilder(
+    column: $table.editedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get myReaction => $composableBuilder(
+    column: $table.myReaction,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get theirReaction => $composableBuilder(
+    column: $table.theirReaction,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$PeersTableFilterComposer get peerId {
     final $$PeersTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -2164,6 +2872,31 @@ class $$MessagesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get replyToId => $composableBuilder(
+    column: $table.replyToId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get editedAt => $composableBuilder(
+    column: $table.editedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get myReaction => $composableBuilder(
+    column: $table.myReaction,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get theirReaction => $composableBuilder(
+    column: $table.theirReaction,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$PeersTableOrderingComposer get peerId {
     final $$PeersTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -2246,6 +2979,25 @@ class $$MessagesTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get replyToId =>
+      $composableBuilder(column: $table.replyToId, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get editedAt =>
+      $composableBuilder(column: $table.editedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get myReaction => $composableBuilder(
+    column: $table.myReaction,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get theirReaction => $composableBuilder(
+    column: $table.theirReaction,
+    builder: (column) => column,
+  );
+
   $$PeersTableAnnotationComposer get peerId {
     final $$PeersTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -2313,6 +3065,11 @@ class $$MessagesTableTableManager
                 Value<TransferState?> transferState = const Value.absent(),
                 Value<double?> transferProgress = const Value.absent(),
                 Value<String?> callDuration = const Value.absent(),
+                Value<String?> replyToId = const Value.absent(),
+                Value<DateTime?> editedAt = const Value.absent(),
+                Value<DateTime?> deletedAt = const Value.absent(),
+                Value<String?> myReaction = const Value.absent(),
+                Value<String?> theirReaction = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => MessagesCompanion(
                 peerId: peerId,
@@ -2330,6 +3087,11 @@ class $$MessagesTableTableManager
                 transferState: transferState,
                 transferProgress: transferProgress,
                 callDuration: callDuration,
+                replyToId: replyToId,
+                editedAt: editedAt,
+                deletedAt: deletedAt,
+                myReaction: myReaction,
+                theirReaction: theirReaction,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -2349,6 +3111,11 @@ class $$MessagesTableTableManager
                 Value<TransferState?> transferState = const Value.absent(),
                 Value<double?> transferProgress = const Value.absent(),
                 Value<String?> callDuration = const Value.absent(),
+                Value<String?> replyToId = const Value.absent(),
+                Value<DateTime?> editedAt = const Value.absent(),
+                Value<DateTime?> deletedAt = const Value.absent(),
+                Value<String?> myReaction = const Value.absent(),
+                Value<String?> theirReaction = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => MessagesCompanion.insert(
                 peerId: peerId,
@@ -2366,6 +3133,11 @@ class $$MessagesTableTableManager
                 transferState: transferState,
                 transferProgress: transferProgress,
                 callDuration: callDuration,
+                replyToId: replyToId,
+                editedAt: editedAt,
+                deletedAt: deletedAt,
+                myReaction: myReaction,
+                theirReaction: theirReaction,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -2654,6 +3426,306 @@ typedef $$PeerIdentitiesTableProcessedTableManager =
       PeerIdentityRow,
       PrefetchHooks Function()
     >;
+typedef $$PendingActionsTableCreateCompanionBuilder =
+    PendingActionsCompanion Function({
+      Value<int> id,
+      required String peerId,
+      required String payload,
+      required DateTime createdAt,
+    });
+typedef $$PendingActionsTableUpdateCompanionBuilder =
+    PendingActionsCompanion Function({
+      Value<int> id,
+      Value<String> peerId,
+      Value<String> payload,
+      Value<DateTime> createdAt,
+    });
+
+final class $$PendingActionsTableReferences
+    extends
+        BaseReferences<_$AppDatabase, $PendingActionsTable, PendingActionRow> {
+  $$PendingActionsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $PeersTable _peerIdTable(_$AppDatabase db) =>
+      db.peers.createAlias('pending_actions__peer_id__peers__id');
+
+  $$PeersTableProcessedTableManager get peerId {
+    final $_column = $_itemColumn<String>('peer_id')!;
+
+    final manager = $$PeersTableTableManager(
+      $_db,
+      $_db.peers,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_peerIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$PendingActionsTableFilterComposer
+    extends Composer<_$AppDatabase, $PendingActionsTable> {
+  $$PendingActionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get payload => $composableBuilder(
+    column: $table.payload,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$PeersTableFilterComposer get peerId {
+    final $$PeersTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.peerId,
+      referencedTable: $db.peers,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PeersTableFilterComposer(
+            $db: $db,
+            $table: $db.peers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PendingActionsTableOrderingComposer
+    extends Composer<_$AppDatabase, $PendingActionsTable> {
+  $$PendingActionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get payload => $composableBuilder(
+    column: $table.payload,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$PeersTableOrderingComposer get peerId {
+    final $$PeersTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.peerId,
+      referencedTable: $db.peers,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PeersTableOrderingComposer(
+            $db: $db,
+            $table: $db.peers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PendingActionsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PendingActionsTable> {
+  $$PendingActionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get payload =>
+      $composableBuilder(column: $table.payload, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  $$PeersTableAnnotationComposer get peerId {
+    final $$PeersTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.peerId,
+      referencedTable: $db.peers,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PeersTableAnnotationComposer(
+            $db: $db,
+            $table: $db.peers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PendingActionsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PendingActionsTable,
+          PendingActionRow,
+          $$PendingActionsTableFilterComposer,
+          $$PendingActionsTableOrderingComposer,
+          $$PendingActionsTableAnnotationComposer,
+          $$PendingActionsTableCreateCompanionBuilder,
+          $$PendingActionsTableUpdateCompanionBuilder,
+          (PendingActionRow, $$PendingActionsTableReferences),
+          PendingActionRow,
+          PrefetchHooks Function({bool peerId})
+        > {
+  $$PendingActionsTableTableManager(
+    _$AppDatabase db,
+    $PendingActionsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PendingActionsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PendingActionsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PendingActionsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> peerId = const Value.absent(),
+                Value<String> payload = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+              }) => PendingActionsCompanion(
+                id: id,
+                peerId: peerId,
+                payload: payload,
+                createdAt: createdAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String peerId,
+                required String payload,
+                required DateTime createdAt,
+              }) => PendingActionsCompanion.insert(
+                id: id,
+                peerId: peerId,
+                payload: payload,
+                createdAt: createdAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PendingActionsTable, PendingActionRow>(table),
+                  $$PendingActionsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({peerId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (peerId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.peerId,
+                                referencedTable: $$PendingActionsTableReferences
+                                    ._peerIdTable(db),
+                                referencedColumn:
+                                    $$PendingActionsTableReferences
+                                        ._peerIdTable(db)
+                                        .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$PendingActionsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PendingActionsTable,
+      PendingActionRow,
+      $$PendingActionsTableFilterComposer,
+      $$PendingActionsTableOrderingComposer,
+      $$PendingActionsTableAnnotationComposer,
+      $$PendingActionsTableCreateCompanionBuilder,
+      $$PendingActionsTableUpdateCompanionBuilder,
+      (PendingActionRow, $$PendingActionsTableReferences),
+      PendingActionRow,
+      PrefetchHooks Function({bool peerId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -2664,4 +3736,6 @@ class $AppDatabaseManager {
       $$MessagesTableTableManager(_db, _db.messages);
   $$PeerIdentitiesTableTableManager get peerIdentities =>
       $$PeerIdentitiesTableTableManager(_db, _db.peerIdentities);
+  $$PendingActionsTableTableManager get pendingActions =>
+      $$PendingActionsTableTableManager(_db, _db.pendingActions);
 }

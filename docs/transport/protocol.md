@@ -362,6 +362,48 @@ the length of the whole chunks it has, dropping any partial chunk. After a
 file is saved the sidecar stays as a small "done" marker. Partial files and
 markers untouched for 7 days are deleted at startup.
 
+### 4.7 Replies and message actions
+
+A text message may answer another message. The `CHAT_MSG` plaintext (2.3)
+then carries the id of the message it replies to:
+
+```json
+{"type": "message", "from": "…", "name": "…", "message": "Yes!", "timestamp": "<id>", "replyTo": "<message id>"}
+```
+
+v1 receivers ignore the extra field and show the text without the quote, so
+replies are sent to every peer.
+
+Reactions, edits and deletions are **actions**: encrypted `CHAT_MSG`
+plaintexts with their own `type`. They are sent only to v2 peers (a v1 peer
+would show them as text); for a v1 peer the change stays on the device that
+made it.
+
+| `type` | Fields | Receiver applies it when |
+|---|---|---|
+| `reaction` | `id`: target message; `emoji`: one emoji, or `""` to remove | the target exists in the conversation (either direction) and `emoji` is at most 16 UTF-16 units |
+| `edit` | `id`: target message; `message`: the new text | the target is a **text message the sender wrote** (incoming at the receiver) and not deleted |
+| `delete` | `ids`: up to 500 target messages | for each target the sender wrote; the row stays as a "deleted" placeholder and its file is deleted |
+
+```json
+{"type": "reaction", "from": "…", "id": "<message id>", "emoji": "👍"}
+{"type": "edit", "from": "…", "id": "<message id>", "message": "hello"}
+{"type": "delete", "from": "…", "ids": ["<message id>", "…"]}
+```
+
+Rules:
+- As everywhere, `from` is ignored and the connection's `userId` is used,
+  so a peer can only edit or delete its own messages.
+- Ids longer than 128 characters or of the wrong type are ignored, as are
+  actions for unknown messages.
+- Each side keeps at most one reaction per message: a new one replaces it.
+- Actions for a peer that is not connected wait in the sender's
+  `pending_actions` table and are sent in order **after** its queued
+  messages, so an edit or deletion never arrives before its message.
+- Editing or deleting a message that is still in the sender's outbox
+  changes or removes it locally; nothing extra is sent.
+- Actions are not acknowledged with receipts.
+
 ## Versioning
 
 v1 has no version field: a missing `protocol` means v1. Each version adds

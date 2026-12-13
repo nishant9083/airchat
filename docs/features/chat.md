@@ -118,14 +118,35 @@ Tapping a photo or video opens the full-screen viewer, where you can swipe
 through the chat's other photos (or videos) in order. Other files open in
 the system's default app. Attachments open only once completely received.
 
-## Selection actions
+## Message actions
 
-Long-press a message to select it; while selecting, taps add or remove
-messages and **Back** or the close button ends selection. **Copy** (when
-only text messages are selected) copies them oldest first, one per line.
-**Delete** asks first, and offers to delete media files from the device
-too. **Clear chat** (menu) deletes every message with the peer and keeps
-the contact. Forwarding and muting single chats are not built yet.
+Long-press a message (or right-click it on desktop) to select it; while
+selecting, taps add or remove messages and **Back** or the close button
+ends selection. The app bar then offers:
+
+| Action | When | What it does |
+|---|---|---|
+| **Reply** | one message | Shows "Replying to …" above the field; the sent text carries a quote of the original. Tapping a quote jumps to the original, loading older messages if needed |
+| **React** | one message | Pick one of 👍 ❤️ 😂 😮 😢 🙏; picking the same again removes it. Each side has one reaction per message, shown under the bubble |
+| **Edit** | one of your text messages | The text goes back into the field ("Editing message"); saving updates it on both devices and shows *edited* next to the time |
+| **Copy** | only text | Copies the messages oldest first, one per line |
+| **Forward** | any messages | Pick one or more chats; copies are sent (attachments as new files) through the normal outbox |
+| **Delete** | any | **Delete for me** removes them from this device (optionally with their media). **Delete for everyone**, offered when all are your own sent messages, leaves "This message was deleted" on both devices and deletes the files |
+
+On desktop, **Esc** cancels a reply or edit. **Clear chat** (menu) deletes
+every message with the peer on this device and keeps the contact.
+
+Reactions, edits and deletions reach the other device as soon as it is
+connected, after any messages still waiting; a device on AirChat 1.0/1.1
+doesn't get them (see [protocol 4.7](../transport/protocol.md#47-replies-and-message-actions)).
+Muting single chats is not built yet.
+
+## Search
+
+The search button in the header searches this chat's text messages (not
+deleted ones), case-insensitively. Results show newest first with the match
+highlighted; tapping one closes search and scrolls to the message,
+highlighting it briefly.
 
 ## Contact info
 
@@ -163,6 +184,12 @@ Chat menu → **Security code** opens `showSecurityCodeDialog`:
 Before the first v2 connection there is no key yet, and the dialog says so.
 
 ## Tests
+
+- `test/features/chat/chat_view_test.dart`: reply, edit (own text only),
+  react and delete for everyone, delete-for-me only for their messages,
+  search and jump.
+- `test/data/chat_actions_test.dart`: replies, reactions, edits, deletion
+  for everyone, the action outbox and v1 peers, forwarding order, search.
 
 - `test/features/chat/message_bubble_test.dart`: the status line for each
   delivery state (ticks, waiting, failed with retry, paused at N%),

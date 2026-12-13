@@ -694,6 +694,18 @@ class LanConnectionService implements BaseConnectionService {
     });
   }
 
+  /// Sends a reaction, edit or deletion (protocol 4.7). Throws a
+  /// [StateError] unless the peer is connected and speaks v2: a v1 peer
+  /// would show the action as a text message.
+  Future<void> sendAction(String peerId, Map<String, dynamic> action) async {
+    final conn = _established[peerId];
+    if (conn == null) throw StateError('Not connected to $peerId');
+    if (conn.protocol < 2) {
+      throw StateError('$peerId speaks protocol v${conn.protocol}');
+    }
+    await _sendOn(conn, {...action, 'from': userId});
+  }
+
   Future<void> _close(_PeerConnection conn) async {
     _all.remove(conn);
     if (!conn.ready.isCompleted) {
@@ -908,12 +920,14 @@ class LanConnectionService implements BaseConnectionService {
     String id,
     dynamic peer,
     String message,
-    String? type,
-  ) {
+    String? type, {
+    Map<String, dynamic>? extra,
+  }) {
     if (peer is! LanPeer) {
       throw ArgumentError.value(peer, 'peer', 'Not a LanPeer');
     }
     return _sendMessageInternal(peer, {
+      ...?extra,
       'type': type ?? 'message',
       'from': userId,
       'name': name,

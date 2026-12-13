@@ -133,4 +133,35 @@ void main() {
     await bob.sendCallReject('alice');
     expect((await rejected)['from'], 'bob');
   });
+
+  test('replies and actions arrive with the real sender', () async {
+    final reply = bob.messageEvents.first;
+    await alice.sendMessage(
+      'm2',
+      'bob',
+      'yes',
+      'message',
+      extra: {'replyTo': 'm1'},
+    );
+    expect((await reply)['replyTo'], 'm1');
+
+    final action = bob.messageEvents.first;
+    await alice.sendAction('bob', {
+      'type': 'reaction',
+      'id': 'm1',
+      'emoji': '👍',
+      'from': 'mallory',
+    });
+    final got = await action;
+    expect(got['type'], 'reaction');
+    expect(got['emoji'], '👍');
+    expect(got['from'], 'alice', reason: 'taken from the connection');
+  });
+
+  test('actions are refused for peers that are not connected', () {
+    expect(
+      () => alice.sendAction('carol', {'type': 'reaction'}),
+      throwsStateError,
+    );
+  });
 }

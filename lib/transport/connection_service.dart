@@ -137,8 +137,15 @@ class ConnectionService {
     String id,
     String userId,
     String message,
-    String type,
-  ) async => lan.sendMessage(id, _connected(userId), message, type);
+    String type, {
+    Map<String, dynamic>? extra,
+  }) async =>
+      lan.sendMessage(id, _connected(userId), message, type, extra: extra);
+
+  /// Sends a reaction, edit or deletion; v2 peers only (see
+  /// [LanConnectionService.sendAction]).
+  Future<void> sendAction(String userId, Map<String, dynamic> action) =>
+      lan.sendAction(userId, action);
 
   /// Throws `TransferInterrupted` if the connection drops mid-transfer.
   Future<void> sendFile(
