@@ -1,16 +1,19 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:airchat/app/shortcuts.dart';
 import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/providers.dart';
 import 'package:airchat/features/chat/media_selection.dart';
+import 'package:airchat/features/chat/send_files.dart';
 import 'package:airchat/features/chat/widgets/audio_recorder.dart';
 import 'package:airchat/features/chat/widgets/message_bubble.dart';
 import 'package:airchat/shared/widgets/snackbar_util.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pasteboard/pasteboard.dart';
 
 /// The bar at the bottom of a chat: attachments, the text field, and send
 /// or record.
@@ -52,8 +55,7 @@ class _ComposerState extends ConsumerState<Composer> {
   final _controller = TextEditingController();
   final _focus = FocusNode();
 
-  static bool get _isDesktop =>
-      Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+  static bool get _isDesktop => isDesktop;
   static bool get _hasCamera => Platform.isAndroid || Platform.isIOS;
 
   @override
@@ -130,6 +132,52 @@ class _ComposerState extends ConsumerState<Composer> {
     }
   }
 
+  /// Ctrl/Cmd+V: copied files or an image are sent (after a confirmation);
+  /// anything else pastes as text.
+  Future<void> _paste() async {
+    try {
+      final files = await Pasteboard.files();
+      if (files.isNotEmpty) return await _sendPasted(files);
+      final image = await Pasteboard.image;
+      if (image != null && image.isNotEmpty) {
+        return await _sendPasted([await savePastedImage(image)]);
+      }
+    } catch (e) {
+      // Clipboard formats the plugin can't read: fall back to text.
+      debugPrint('Paste: $e');
+    }
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text;
+    if (text == null || text.isEmpty) return;
+    final value = _controller.value;
+    final sel = value.selection.isValid
+        ? value.selection
+        : TextSelection.collapsed(offset: value.text.length);
+    _controller.value = value.copyWith(
+      text: value.text.replaceRange(sel.start, sel.end, text),
+      selection: TextSelection.collapsed(offset: sel.start + text.length),
+      composing: TextRange.empty,
+    );
+  }
+
+  Future<void> _sendPasted(List<String> paths) async {
+    if (!mounted) return;
+    final name =
+        ref.read(peerProvider(widget.peerId)).value?.displayName ?? 'this chat';
+    try {
+      await sendFilesWithConfirm(
+        context,
+        ref.read(chatServiceProvider),
+        peerId: widget.peerId,
+        name: name,
+        paths: paths,
+      );
+      widget.onSent?.call();
+    } catch (e) {
+      _snack('Could not send: $e');
+    }
+  }
+
   Future<void> _attach() async {
     final picker = await showAttachmentSheet(context, camera: _hasCamera);
     if (picker == null || !mounted) return;
@@ -190,6 +238,7 @@ class _ComposerState extends ConsumerState<Composer> {
               unawaited(_sendText()),
           const SingleActivator(LogicalKeyboardKey.numpadEnter): () =>
               unawaited(_sendText()),
+          primaryShortcut(LogicalKeyboardKey.keyV): () => unawaited(_paste()),
         },
         child: field,
       );

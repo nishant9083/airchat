@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:airchat/app/providers/connection_state_provider.dart';
 import 'package:airchat/app/router.dart';
+import 'package:airchat/app/shortcuts.dart';
 import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/core/logging/log.dart';
 import 'package:airchat/data/providers.dart';
@@ -59,6 +60,7 @@ class HomeShell extends ConsumerStatefulWidget {
 class _HomeShellState extends ConsumerState<HomeShell> {
   HomeTab _tab = HomeTab.chats;
   final _search = TextEditingController();
+  final _searchFocus = FocusNode();
 
   /// The chat shown beside the list on wide windows.
   String? _openPeerId;
@@ -69,6 +71,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   @override
   void dispose() {
     _search.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -139,6 +142,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     ),
     child: SearchBar(
       controller: _search,
+      focusNode: _searchFocus,
       hintText: 'Search ${_tab.label.toLowerCase()}',
       leading: const Icon(Icons.search),
       elevation: const WidgetStatePropertyAll(0),
@@ -287,7 +291,22 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) unawaited(_onBack());
       },
-      child: body,
+      child: CallbackShortcuts(
+        bindings: {
+          for (final tab in HomeTab.values)
+            primaryShortcut(
+              LogicalKeyboardKey(LogicalKeyboardKey.digit1.keyId + tab.index),
+            ): () =>
+                _select(tab),
+          primaryShortcut(LogicalKeyboardKey.keyK): _searchFocus.requestFocus,
+          primaryShortcut(LogicalKeyboardKey.comma): () =>
+              unawaited(context.openSettings()),
+          primaryShortcut(LogicalKeyboardKey.slash): () =>
+              unawaited(showShortcutsDialog(context)),
+        },
+        // Takes focus so the shortcuts work before anything is clicked.
+        child: Focus(autofocus: true, child: body),
+      ),
     );
   }
 

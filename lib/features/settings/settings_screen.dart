@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:airchat/app/desktop/desktop_tray.dart';
 import 'package:airchat/app/providers/connection_state_provider.dart';
+import 'package:airchat/app/shortcuts.dart';
 import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/core/logging/log.dart';
 import 'package:airchat/core/storage/hive_boxes.dart';
@@ -128,6 +130,31 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       box.put(SettingsKeys.messageNotifications, v),
                 ),
               ),
+              if (DesktopTray.supported)
+                ValueListenableBuilder(
+                  valueListenable: _box.listenable(
+                    keys: [SettingsKeys.closeToTray],
+                  ),
+                  builder: (context, box, _) => SwitchListTile(
+                    secondary: const Icon(Icons.minimize_outlined),
+                    title: const Text('Keep running in the tray'),
+                    subtitle: const Text(
+                      'Closing the window keeps AirChat reachable. '
+                      'Quit from the tray icon.',
+                    ),
+                    value:
+                        box.get(SettingsKeys.closeToTray, defaultValue: true)
+                            as bool,
+                    onChanged: (v) => box.put(SettingsKeys.closeToTray, v),
+                  ),
+                ),
+              if (DesktopTray.supported)
+                ListTile(
+                  leading: const Icon(Icons.keyboard_outlined),
+                  title: const Text('Keyboard shortcuts'),
+                  subtitle: Text('$primaryModifierLabel+/ shows them anywhere'),
+                  onTap: () => showShortcutsDialog(context),
+                ),
               const _Section('Network'),
               FutureBuilder(
                 future: _addresses,

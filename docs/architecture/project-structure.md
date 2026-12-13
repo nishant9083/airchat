@@ -23,6 +23,8 @@ airchat/
 | `app/bootstrap.dart` | Initialises media, settings, database (with the one-time v1 import), the transport, notifications and `ChatService`; returns the `ProviderContainer` |
 | `app/app.dart` | `AirChatRoot`, `AirChatApp` (`MaterialApp.router`), in-call banner host |
 | `app/router.dart` | go_router routes, `routerProvider`, `AppRoutes`, typed `context.open…` helpers ([docs](navigation.md)) |
+| `app/shortcuts.dart` | `primaryShortcut` (Ctrl or ⌘), the shortcut list and its dialog ([desktop](../platforms/desktop.md)) |
+| `app/desktop/desktop_tray.dart` | `DesktopTray`: tray icon, close to tray, quit ([desktop](../platforms/desktop.md)) |
 | `app/providers/connection_state_provider.dart` | `connectionStateProvider`: discovered and connected peers for the UI, open chat, lifecycle state |
 | `app/providers/theme_provider.dart` | `themeModeProvider`: theme mode, persisted in settings |
 | `app/theme/app_theme.dart` | Material 3 light and dark themes from one seed colour ([design system](design-system.md)) |
@@ -85,7 +87,7 @@ airchat/
 | Folder | Contents |
 |---|---|
 | `features/home/` | `home_screen.dart` (discovery, lifecycle), `home_shell.dart` (adaptive layout), `widgets/` (chat list, nearby list, call log, empty state, exit and connect-by-address dialogs) |
-| `features/chat/` | `chat_view.dart` (the conversation, page or pane), `chat_screen.dart` (as a page), `open_attachment.dart`, `media_selection.dart` (attach and send), `widgets/` (message bubble, composer, contact info, dialogs, audio recorder, security code dialog) |
+| `features/chat/` | `chat_view.dart` (the conversation, page or pane), `chat_screen.dart` (as a page), `open_attachment.dart`, `media_selection.dart` (attach and send), `send_files.dart` (drop and paste: confirm and send), `gallery/` (per-chat media gallery), `widgets/` (message bubble, composer, contact info, dialogs, audio recorder, security code dialog) |
 | `features/calls/` | `calling_screen.dart`, `call_state_provider.dart`, `call_event_listener.dart`, `call_peer.dart` (who a call is with), `start_call.dart` (start a call from any screen), `call_overlay_service.dart` (draggable desktop call window), `widgets/call_overlay_widget.dart` |
 | `features/qr/` | `contact_code.dart` (what a QR code carries), `use_contact_code.dart` (verify and connect), `qr_flow.dart` (show and scan), `scan_page.dart` (camera) |
 | `features/settings/` | `settings_screen.dart` (every platform), `widgets/theme_mode_picker.dart` |
@@ -98,6 +100,7 @@ airchat/
 | `shared/format/time_format.dart` | Times, dates, last seen and file sizes as shown in the UI |
 | `shared/layout/window_size.dart` | Material 3 window size classes and `context.windowSize` |
 | `shared/media/audio_player.dart` | Voice-note player bubble |
+| `shared/media/waveform.dart` | Voice-note length and waveform read from the WAV |
 | `shared/media/image_viewer.dart` | Full-screen zoomable image gallery |
 | `shared/media/video_viewer.dart` | Video thumbnail and full-screen player |
 | `shared/widgets/peer_avatar.dart` | Avatar with initial and presence dot; the `Presence` enum |

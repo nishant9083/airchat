@@ -4,11 +4,13 @@
 
 ```sh
 sudo apt-get install clang cmake ninja-build pkg-config \
-  libgtk-3-dev liblzma-dev libstdc++-12-dev libmpv-dev mpv
+  libgtk-3-dev liblzma-dev libstdc++-12-dev libmpv-dev mpv \
+  libayatana-appindicator3-dev
 ```
 
 `libmpv` is required at build and run time by `media_kit`, which plays audio
-and video.
+and video. `libayatana-appindicator3` is for the [tray icon](desktop.md#system-tray);
+GNOME needs the AppIndicator extension to show it.
 
 ## Runtime notes
 

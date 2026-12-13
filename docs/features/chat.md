@@ -141,6 +141,12 @@ connected, after any messages still waiting; a device on AirChat 1.0/1.1
 doesn't get them (see [protocol 4.7](../transport/protocol.md#47-replies-and-message-actions)).
 Muting single chats is not built yet.
 
+## Drag and drop, paste (desktop)
+
+Files dropped on the chat, and files or images pasted into the message
+field, are sent after a confirmation. See
+[desktop](../platforms/desktop.md#sending-files-by-drag-and-drop).
+
 ## File transfers
 
 While a file is sent or received its status line shows progress, speed and

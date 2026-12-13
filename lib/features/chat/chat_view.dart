@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:airchat/app/providers/connection_state_provider.dart';
 import 'package:airchat/app/router.dart';
+import 'package:airchat/app/shortcuts.dart';
 import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/providers.dart';
 import 'package:airchat/features/calls/call_peer.dart';
 import 'package:airchat/features/calls/start_call.dart';
 import 'package:airchat/features/chat/open_attachment.dart';
+import 'package:airchat/features/chat/send_files.dart';
 import 'package:airchat/features/chat/widgets/chat_dialogs.dart';
 import 'package:airchat/features/chat/widgets/composer.dart';
 import 'package:airchat/features/chat/widgets/contact_info.dart';
@@ -16,6 +18,7 @@ import 'package:airchat/features/chat/widgets/security_code_dialog.dart';
 import 'package:airchat/shared/format/time_format.dart';
 import 'package:airchat/shared/widgets/peer_avatar.dart';
 import 'package:airchat/shared/widgets/snackbar_util.dart';
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -64,6 +67,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
 
   /// In-chat search: null when not searching.
   String? _query;
+
+  /// Files are being dragged over the chat (desktop).
+  bool _dragging = false;
   List<MessageRow> _results = const [];
   Timer? _searchDebounce;
 
@@ -313,7 +319,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
         const <MessageRow>[];
 
     final searching = _query != null;
-    return PopScope(
+    Widget page = PopScope(
       canPop: !_selecting && !searching,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
@@ -379,6 +385,34 @@ class _ChatViewState extends ConsumerState<ChatView> {
           ],
         ),
       ),
+    );
+    if (isDesktop) {
+      page = DropTarget(
+        onDragEntered: (_) => setState(() => _dragging = true),
+        onDragExited: (_) => setState(() => _dragging = false),
+        onDragDone: (details) {
+          setState(() => _dragging = false);
+          unawaited(
+            sendFilesWithConfirm(
+              context,
+              ref.read(chatServiceProvider),
+              peerId: _peerId,
+              name: name,
+              paths: details.files.map((f) => f.path),
+            ).then((_) => _scrollToBottom()),
+          );
+        },
+        child: Stack(
+          children: [
+            page,
+            if (_dragging) Positioned.fill(child: _DropOverlay(name: name)),
+          ],
+        ),
+      );
+    }
+    return CallbackShortcuts(
+      bindings: {primaryShortcut(LogicalKeyboardKey.keyF): _startSearch},
+      child: page,
     );
   }
 
@@ -547,6 +581,42 @@ class _ChatViewState extends ConsumerState<ChatView> {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// Shown over the chat while files are dragged onto it.
+class _DropOverlay extends StatelessWidget {
+  const _DropOverlay({required this.name});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return IgnorePointer(
+      child: ColoredBox(
+        color: scheme.primaryContainer.withValues(alpha: 0.85),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.file_upload_outlined,
+                size: 56,
+                color: scheme.onPrimaryContainer,
+              ),
+              const SizedBox(height: Spacing.m),
+              Text(
+                'Drop to send to $name',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: scheme.onPrimaryContainer,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

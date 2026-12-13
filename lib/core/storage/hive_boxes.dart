@@ -35,6 +35,10 @@ abstract final class SettingsKeys {
   /// background (bool, default true).
   static const String messageNotifications = 'messageNotifications';
 
+  /// Desktop: closing the window keeps AirChat running in the system tray
+  /// (bool, default true).
+  static const String closeToTray = 'closeToTray';
+
   /// True once v1 chat history has been copied into the database.
   static const String historyImported = 'historyImported';
 

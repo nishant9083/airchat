@@ -11,6 +11,8 @@
 
 "Supported" means CI builds it. Real-device testing is still manual.
 
+Desktop extras (tray, drag and drop, paste, shortcuts): [desktop.md](desktop.md).
+
 ## Ports used
 
 All platforms must allow these on the local network:

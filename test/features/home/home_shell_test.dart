@@ -12,6 +12,7 @@ import 'package:airchat/features/home/home_shell.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:airchat/transport/lan/lan_connection_service.dart';
 import 'package:drift/drift.dart' show Value;
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
@@ -167,6 +168,38 @@ void main() {
     await tester.enterText(find.byType(SearchBar), 'zed');
     await tester.pump();
     expect(find.text('No matches'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('keyboard shortcuts switch tabs, search and list them', (
+    tester,
+  ) async {
+    await pumpShell(tester, const Size(1200, 800));
+    final mod = Platform.isMacOS
+        ? LogicalKeyboardKey.meta
+        : LogicalKeyboardKey.control;
+    Future<void> press(LogicalKeyboardKey key) async {
+      await tester.sendKeyDownEvent(mod);
+      await tester.sendKeyEvent(key);
+      await tester.sendKeyUpEvent(mod);
+      await tester.pump();
+    }
+
+    await press(LogicalKeyboardKey.digit2);
+    expect(find.text('No devices found yet'), findsOneWidget);
+    await press(LogicalKeyboardKey.digit1);
+    expect(find.text('No chats yet'), findsOneWidget);
+
+    await press(LogicalKeyboardKey.keyK);
+    final field = tester.widget<EditableText>(find.byType(EditableText).first);
+    expect(field.focusNode.hasFocus, isTrue);
+
+    await press(LogicalKeyboardKey.slash);
+    await tester.pumpAndSettle();
+    expect(find.text('Keyboard shortcuts'), findsOneWidget);
+    expect(find.text('Search in the open chat'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
     await unmount(tester);
   });
 }

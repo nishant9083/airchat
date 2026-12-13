@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:airchat/app/desktop/desktop_tray.dart';
 import 'package:airchat/app/providers/connection_state_provider.dart';
 import 'package:airchat/app/providers/theme_provider.dart';
 import 'package:airchat/app/theme/system_colors.dart';
@@ -71,8 +72,9 @@ Future<ProviderContainer> bootstrap() async {
     sentFilesDir: () async => p.join(await getReceivedFilesDir(), 'sent'),
     hooks: ChatHooks(
       isInForeground: () =>
+          !(DesktopTray.instance?.isHidden ?? false) &&
           container.read(connectionStateProvider).appState ==
-          AppLifecycleState.resumed,
+              AppLifecycleState.resumed,
       isChatOpen: (peerId) =>
           container.read(connectionStateProvider).inChatUserId == peerId,
       notifyMessage: (title, body) async {
@@ -105,6 +107,11 @@ Future<ProviderContainer> bootstrap() async {
     ],
   );
   chat.start();
+  await DesktopTray.init();
+  DesktopTray.instance?.onQuit = () async {
+    await chat.stop();
+    await connection.dispose();
+  };
   return container;
 }
 

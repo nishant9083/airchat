@@ -21,6 +21,9 @@ All notable changes to AirChat. Versions follow `pubspec.yaml`.
   it); edited messages say so; deleted ones leave a placeholder on both
   devices. Changes made while the other device is away are sent when it
   is back.
+- **Desktop:** closing the window keeps AirChat running in the system
+  tray; drag files onto a chat or paste images and copied files to send
+  them; keyboard shortcuts (Ctrl+/ lists them).
 - **Transfer speed, time left and cancel** on every file transfer, in
   either direction.
 - **Voice-note waveforms** you can tap or drag to seek; voice notes no
