@@ -25,7 +25,7 @@ and to existing installs.
 | `POST_NOTIFICATIONS` | Message and call notifications (asked in the [welcome flow](../features/onboarding.md) on Android 13+) |
 | `USE_FULL_SCREEN_INTENT` | Incoming-call screen over the lock screen |
 | `READ_EXTERNAL_STORAGE` (≤ API 32) | Picking files on Android 12 and older |
-| `CAMERA` | Added by the `mobile_scanner` plugin: scanning [QR codes](../features/qr.md), asked the first time. The camera for photos goes through the system camera app and needs no permission |
+| `CAMERA` | Video calls and scanning [QR codes](../features/qr.md), asked the first time either is used. Declared by the app (and by `mobile_scanner`), with the camera feature optional so devices without one can install. The camera for photos goes through the system camera app and needs no permission |
 
 Removed in 1.1, left over from the Nearby version or unused: Bluetooth
 permissions, location, `CHANGE_WIFI_STATE`, the `READ_MEDIA_*` permissions

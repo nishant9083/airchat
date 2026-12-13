@@ -416,9 +416,18 @@ messages of type `call_signal` (same envelope as 4.7, v2 only):
 | Field | Meaning |
 |---|---|
 | `call` | The call id: the id of the `__CALL_INVITE__` message |
-| `kind` | `offer`, `answer` or `ice` |
+| `kind` | `offer`, `answer`, `ice` or `camera` |
 | `sdp` | For `offer` and `answer`: the session description |
 | `candidate`, `sdpMid`, `sdpMLineIndex` | For `ice`: one ICE candidate (at most 1 KiB) |
+| `on` | For `camera`: whether the sender's camera is now on (bool) |
+
+**Video calls.** A `__CALL_INVITE__` between v2 devices may carry
+`"video": true`. Receivers only honour it from v2 peers; a v1 device never
+gets the flag (it is called with voice). The SDP then includes video, and
+either side may send no video of its own (answered "voice only", or no
+working camera). A side that has no camera sends `camera` `on: false` once
+at the start; turning the camera off or on later sends `camera` again.
+Receivers ignore `camera` in voice calls and when `on` isn't a bool.
 
 The caller sends the offer once it receives the accept; the callee answers.
 Candidates may arrive before the description they belong to and are

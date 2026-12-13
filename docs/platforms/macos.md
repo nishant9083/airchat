@@ -15,7 +15,7 @@ same permissions; Debug/Profile also allows JIT for hot reload.
 | `com.apple.security.network.server` | Accept TCP connections and bind UDP ports |
 | `com.apple.security.network.client` | Connect to other devices |
 | `com.apple.security.device.audio-input` | Voice notes and calls |
-| `com.apple.security.device.camera` | Taking photos, scanning QR codes |
+| `com.apple.security.device.camera` | Video calls, taking photos, scanning QR codes |
 | `com.apple.security.files.user-selected.read-write` | Attaching files picked in the open panel |
 
 In v1.0 the Release entitlements had only the sandbox, so release builds

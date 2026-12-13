@@ -3,6 +3,13 @@ import 'dart:async';
 import 'package:airchat/transport/calls/call_media.dart';
 import 'package:airchat/transport/calls/rtc_session.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart' show MediaStream;
+
+/// Stands in for a native media stream; only its identity matters here.
+class FakeStream implements MediaStream {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 /// An [RtcSession] that records what the call logic does with it.
 class FakeSession implements RtcSession {
@@ -12,9 +19,30 @@ class FakeSession implements RtcSession {
   final log = <String>[];
   final candidatesOut = StreamController<RtcCandidate>.broadcast();
   final states = StreamController<RtcLinkState>.broadcast();
+  final remoteOut = StreamController<MediaStream>.broadcast();
   bool remoteSet = false;
   bool closed = false;
   bool muted = false;
+
+  /// Set by the factory: whether a camera was asked for and "opened".
+  bool camera = false;
+  bool cameraEnabled = true;
+  int switches = 0;
+
+  @override
+  bool get hasCamera => camera;
+
+  @override
+  MediaStream? get localStream => camera ? FakeStream() : null;
+
+  @override
+  Stream<MediaStream> get remoteStreams => remoteOut.stream;
+
+  @override
+  Future<void> setCameraEnabled(bool on) async => cameraEnabled = on;
+
+  @override
+  Future<void> switchCamera() async => switches++;
 
   @override
   Stream<RtcCandidate> get candidates => candidatesOut.stream;
@@ -61,6 +89,7 @@ class FakeSession implements RtcSession {
     closed = true;
     await candidatesOut.close();
     await states.close();
+    await remoteOut.close();
   }
 }
 
@@ -82,6 +111,8 @@ void main() {
         'from': from,
       });
     }
+    // Let status events (delivered asynchronously) reach listeners.
+    await Future<void>.delayed(Duration.zero);
   }
 
   setUp(() {
@@ -90,12 +121,14 @@ void main() {
     bobSession = FakeSession('bob');
     alice = WebRtcCallMedia(
       send: (peer, s) async => wire.add((peer, s)),
-      createSession: () async => aliceSession,
+      createSession: ({required video, required camera}) async =>
+          aliceSession..camera = camera,
       setSpeakerphone: (_) async {},
     );
     bob = WebRtcCallMedia(
       send: (peer, s) async => wire.add((peer, s)),
-      createSession: () async => bobSession,
+      createSession: ({required video, required camera}) async =>
+          bobSession..camera = camera,
       setSpeakerphone: (_) async {},
     );
   });
@@ -227,10 +260,131 @@ void main() {
     expect(ice, WebRtcCallMedia.maxEarlySignals);
   });
 
+  CallMediaStart video(
+    String peer, {
+    required bool initiator,
+    bool camera = true,
+  }) => CallMediaStart(
+    peerId: peer,
+    peerIp: '10.0.0.2',
+    callId: 'c1',
+    initiator: initiator,
+    video: true,
+    camera: camera,
+  );
+
+  group('video', () {
+    test('both cameras on: video status, loudspeaker, remote stream', () async {
+      final speaker = <bool>[];
+      final media = WebRtcCallMedia(
+        send: (peer, s) async => wire.add((peer, s)),
+        createSession: ({required video, required camera}) async =>
+            aliceSession..camera = camera,
+        setSpeakerphone: (on) async => speaker.add(on),
+      );
+      addTearDown(media.dispose);
+      final seen = <CallMediaStatus>[];
+      final sub = media.status.listen(seen.add);
+      addTearDown(sub.cancel);
+
+      await media.start(video('bob', initiator: true));
+      expect(aliceSession.camera, isTrue);
+      expect(speaker, [true]);
+      expect(seen.last.video, isTrue);
+      expect(seen.last.localCamera, isTrue);
+      expect(seen.last.cameraAvailable, isTrue);
+      expect(seen.last.remoteCamera, isTrue);
+      expect(seen.last.remoteVideo, isFalse);
+      expect(media.localStream, isNotNull);
+      // With a camera there is nothing to announce, only the offer.
+      expect(wire.map((w) => w.$2['kind']), ['offer']);
+
+      final stream = FakeStream();
+      aliceSession.remoteOut.add(stream);
+      await Future<void>.delayed(Duration.zero);
+      expect(seen.last.remoteVideo, isTrue);
+      expect(media.remoteStream, same(stream));
+
+      await media.stop();
+      expect(media.remoteStream, isNull);
+    });
+
+    test('answering without the camera tells the caller', () async {
+      final seen = <CallMediaStatus>[];
+      final sub = alice.status.listen(seen.add);
+      addTearDown(sub.cancel);
+      await alice.start(video('bob', initiator: true));
+      await bob.start(video('alice', initiator: false, camera: false));
+      expect(bobSession.camera, isFalse);
+      expect(bob.localStream, isNull);
+      await deliver();
+      expect(seen.last.remoteCamera, isFalse);
+      expect(seen.last.localCamera, isTrue);
+    });
+
+    test('turning the camera off and on reaches the other side', () async {
+      final seen = <CallMediaStatus>[];
+      final sub = bob.status.listen(seen.add);
+      addTearDown(sub.cancel);
+      await alice.start(video('bob', initiator: true));
+      await bob.start(video('alice', initiator: false));
+      await deliver();
+
+      await alice.setCamera(false);
+      expect(aliceSession.cameraEnabled, isFalse);
+      await deliver();
+      expect(seen.last.remoteCamera, isFalse);
+
+      await alice.setCamera(true);
+      await deliver();
+      expect(aliceSession.cameraEnabled, isTrue);
+      expect(seen.last.remoteCamera, isTrue);
+
+      await alice.switchCamera();
+      expect(aliceSession.switches, 1);
+    });
+
+    test(
+      'camera signals are ignored in voice calls and when malformed',
+      () async {
+        final seen = <CallMediaStatus>[];
+        final sub = bob.status.listen(seen.add);
+        addTearDown(sub.cancel);
+        await bob.start(start('alice', initiator: false));
+        await bob.onSignal('alice', {
+          'type': 'call_signal',
+          'call': 'c1',
+          'kind': 'camera',
+          'on': false,
+        });
+        expect(seen.every((s) => !s.video && !s.remoteCamera), isTrue);
+        await bob.stop();
+
+        await bob.start(video('alice', initiator: false));
+        await bob.onSignal('alice', {
+          'type': 'call_signal',
+          'call': 'c1',
+          'kind': 'camera',
+          'on': 'no',
+        });
+        expect(seen.last.remoteCamera, isTrue);
+      },
+    );
+
+    test('no camera in a voice call: setCamera does nothing', () async {
+      await alice.start(start('bob', initiator: true));
+      wire.clear();
+      await alice.setCamera(true);
+      expect(wire, isEmpty);
+      expect(aliceSession.camera, isFalse);
+    });
+  });
+
   test('a failing session start ends the call cleanly', () async {
     final failing = WebRtcCallMedia(
       send: (_, _) async {},
-      createSession: () async => throw StateError('no microphone'),
+      createSession: ({required video, required camera}) async =>
+          throw StateError('no microphone'),
     );
     await expectLater(
       failing.start(start('bob', initiator: true)),
@@ -244,7 +398,8 @@ void main() {
     () async {
       final media = WebRtcCallMedia(
         send: (_, _) async {},
-        createSession: () async => aliceSession,
+        createSession: ({required video, required camera}) async =>
+            aliceSession..camera = camera,
         setSpeakerphone: (_) async {},
         statsInterval: const Duration(milliseconds: 10),
       );

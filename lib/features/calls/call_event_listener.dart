@@ -40,6 +40,7 @@ class _CallEventListenerState extends ConsumerState<CallEventListener> {
         calls.receiveIncomingCall(
           event['from'] as String,
           event['id'] as String,
+          video: event['video'] == true,
         );
       case 'call_accept':
         calls.acceptCall();

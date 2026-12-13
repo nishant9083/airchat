@@ -3,6 +3,7 @@ import 'package:airchat/features/calls/call_peer.dart';
 import 'package:airchat/features/calls/call_state_provider.dart';
 import 'package:airchat/features/calls/calling_screen.dart';
 import 'package:airchat/features/calls/widgets/call_media_badges.dart';
+import 'package:airchat/features/calls/widgets/call_video_view.dart';
 import 'package:airchat/transport/calls/call_media.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,7 +29,13 @@ Future<void> _pump(
 }) async {
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [callStateProvider.overrideWith((ref) => call)],
+      overrides: [
+        callStateProvider.overrideWith((ref) => call),
+        // No native video in tests: the screen shows its fallbacks.
+        callStreamsProvider.overrideWithValue(
+          CallStreams(local: () => null, remote: () => null),
+        ),
+      ],
       child: MaterialApp(
         theme: AirChatTheme.light(),
         home: CallScreen(user: _peer, showSpeaker: showSpeaker),
@@ -153,6 +160,72 @@ void main() {
       expect(find.text('Accept'), findsOneWidget);
       expect(find.text('Decline'), findsOneWidget);
       expect(find.text('Mute'), findsNothing);
+      await _unmount(tester);
+    });
+  });
+
+  group('video calls', () {
+    CallStateProvider videoCall(CallMediaStatus media) => _inCall(media: media)
+      ..isVideo = true
+      ..isSpeaker = true;
+
+    const connected = CallMediaStatus(
+      link: CallLink.connected,
+      encrypted: true,
+      video: true,
+      localCamera: true,
+      cameraAvailable: true,
+      remoteCamera: true,
+    );
+
+    testWidgets('camera controls, and the avatar while the other camera '
+        'is off', (tester) async {
+      await _pump(tester, videoCall(connected.copyWith(remoteCamera: false)));
+      expect(find.text('Asha turned their camera off'), findsOneWidget);
+      expect(find.byType(CallVideoView), findsNothing);
+      expect(find.text('Mute'), findsOneWidget);
+      expect(find.text('Turn camera off'), findsOneWidget);
+      expect(find.text('Switch camera'), findsOneWidget);
+      expect(find.text('Speaker on'), findsOneWidget);
+      expect(find.text('Hang up'), findsOneWidget);
+      expect(find.bySemanticsLabel('End-to-end encrypted'), findsOneWidget);
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      await _unmount(tester);
+    });
+
+    testWidgets('camera off: turn it on, no switching', (tester) async {
+      await _pump(tester, videoCall(connected.copyWith(localCamera: false)));
+      expect(find.text('Turn camera on'), findsOneWidget);
+      expect(find.text('Switch camera'), findsNothing);
+      await _unmount(tester);
+    });
+
+    testWidgets('answered without a camera: no camera buttons', (tester) async {
+      await _pump(
+        tester,
+        videoCall(
+          connected.copyWith(localCamera: false, cameraAvailable: false),
+        ),
+      );
+      expect(find.textContaining('camera o'), findsNothing);
+      expect(find.text('Switch camera'), findsNothing);
+      expect(find.text('Mute'), findsOneWidget);
+      await _unmount(tester);
+    });
+
+    testWidgets('an incoming video call can be answered with voice only', (
+      tester,
+    ) async {
+      final call = _inCall()
+        ..isVideo = true
+        ..callState = CallState.ringing;
+      await _pump(tester, call);
+      expect(find.text('Incoming video call'), findsOneWidget);
+      expect(find.text('Voice only'), findsOneWidget);
+      expect(find.text('Accept'), findsOneWidget);
+      expect(find.text('Decline'), findsOneWidget);
       await _unmount(tester);
     });
   });

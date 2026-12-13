@@ -69,6 +69,32 @@ failed start into a failed status ("Microphone access is turned off for
 AirChat" or "Could not start the call audio") and goes back to null when
 the call ends.
 
+## Video calls
+
+`sendCallInvite(..., video: true)` adds `video: true` to the invite when the
+peer speaks v2; with a 1.0/1.1 device the call silently becomes voice (the
+`call_outgoing` event says which, and the UI tells the user).
+`sendCallAccept(..., camera: false)` answers a video call without sending
+this device's camera; the other side's video is still shown.
+
+`FlutterRtcSession.create(video:, camera:)`:
+
+- Asks for the camera permission on phones, then opens the front camera at
+  up to 720p/30 fps. WebRTC lowers resolution and frame rate by itself when
+  the network or CPU can't keep up.
+- If the camera is refused, missing or busy, the call carries on with voice
+  and the other side's video (`hasCamera` false; a `camera` `on: false`
+  signal tells the other side).
+- A caller without a camera adds a receive-only video transceiver, so it
+  still gets the other side's picture.
+
+`WebRtcCallMedia` adds to the status: `video`, `localCamera`,
+`cameraAvailable`, `remoteCamera` (from `camera` signals) and `remoteVideo`
+(the remote stream arrived). Video calls start on the loudspeaker.
+`setCamera` turns the camera track on or off and signals it; `switchCamera`
+swaps front and back. `ConnectionService.callLocalStream` /
+`callRemoteStream` give the streams to the call screen.
+
 ## Audio routing
 
 `setCallSpeaker(true)` routes to the loudspeaker; `false` goes back to the
@@ -95,19 +121,24 @@ cancellation or jitter buffer. Kept only until those devices update.
   candidates before the remote description, an offer before start,
   signals from the wrong peer or call, malformed signals, duplicate offers,
   bounded early signals, mute and stop, failing start, status and quality
-  from the stats.
+  from the stats, video calls (both cameras, answered without a camera,
+  camera on/off reaching the other side, remote stream, camera signals
+  ignored in voice calls or when malformed).
 - `test/transport/calls/call_status_test.dart`: stats parsing and the
   quality thresholds.
 - `test/transport/connection_service_test.dart`: invite → accept → end over
   two real transports, call ids and roles, mute/speaker routing,
   `call_signal`s reach the media and not the chat, the status following
   the media and clearing at the end, a failed start becoming a failed
-  status.
+  status, video invites (flag on both sides, voice-only answer, camera
+  controls) and the fallback to voice with a 1.0/1.1 device, including a
+  forged video flag from one.
 
 Not covered automatically: real audio between two devices (needs a device
 test).
 
 ## Next (M4)
 
-Video calls on the same signalling, then the system call UI (CallKit on
-iOS, the telecom framework on Android).
+The system call UI: CallKit on iOS, the telecom framework on Android.
+Turning a voice call into a video call mid-call (renegotiation) is not
+supported yet: start a video call instead.

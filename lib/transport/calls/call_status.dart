@@ -21,13 +21,24 @@ class CallMediaStatus {
     required this.encrypted,
     this.quality,
     this.error,
+    this.video = false,
+    this.localCamera = false,
+    this.remoteCamera = false,
+    this.remoteVideo = false,
+    this.cameraAvailable = false,
   });
 
   /// Before anything is known: connecting, encryption as announced.
-  const CallMediaStatus.connecting({required this.encrypted})
-    : link = CallLink.connecting,
-      quality = null,
-      error = null;
+  const CallMediaStatus.connecting({
+    required this.encrypted,
+    this.video = false,
+  }) : link = CallLink.connecting,
+       quality = null,
+       error = null,
+       localCamera = false,
+       remoteCamera = false,
+       remoteVideo = false,
+       cameraAvailable = false;
 
   final CallLink link;
 
@@ -40,15 +51,41 @@ class CallMediaStatus {
   /// Why the media failed, for the user.
   final String? error;
 
+  /// A video call (both sides agreed to video).
+  final bool video;
+
+  /// This device is sending its camera (opened and not turned off).
+  final bool localCamera;
+
+  /// The other side says its camera is on.
+  final bool remoteCamera;
+
+  /// The other side's video stream has arrived and can be shown.
+  final bool remoteVideo;
+
+  /// This device opened a camera for the call (so it can be turned on and
+  /// off). False when answered without video or when no camera works.
+  final bool cameraAvailable;
+
   CallMediaStatus copyWith({
     CallLink? link,
     CallQuality? quality,
     String? error,
+    bool? video,
+    bool? localCamera,
+    bool? remoteCamera,
+    bool? remoteVideo,
+    bool? cameraAvailable,
   }) => CallMediaStatus(
     link: link ?? this.link,
     encrypted: encrypted,
     quality: quality ?? this.quality,
     error: error ?? this.error,
+    video: video ?? this.video,
+    localCamera: localCamera ?? this.localCamera,
+    remoteCamera: remoteCamera ?? this.remoteCamera,
+    remoteVideo: remoteVideo ?? this.remoteVideo,
+    cameraAvailable: cameraAvailable ?? this.cameraAvailable,
   );
 
   @override
@@ -57,14 +94,31 @@ class CallMediaStatus {
       other.link == link &&
       other.encrypted == encrypted &&
       other.quality == quality &&
-      other.error == error;
+      other.error == error &&
+      other.video == video &&
+      other.localCamera == localCamera &&
+      other.remoteCamera == remoteCamera &&
+      other.remoteVideo == remoteVideo &&
+      other.cameraAvailable == cameraAvailable;
 
   @override
-  int get hashCode => Object.hash(link, encrypted, quality, error);
+  int get hashCode => Object.hash(
+    link,
+    encrypted,
+    quality,
+    error,
+    video,
+    localCamera,
+    remoteCamera,
+    remoteVideo,
+    cameraAvailable,
+  );
 
   @override
   String toString() =>
-      'CallMediaStatus($link, encrypted: $encrypted, $quality, $error)';
+      'CallMediaStatus($link, encrypted: $encrypted, $quality, $error, '
+      'video: $video, camera: $localCamera/$remoteCamera, '
+      'remoteVideo: $remoteVideo)';
 }
 
 /// Round-trip time and packet counters from one WebRTC stats report.

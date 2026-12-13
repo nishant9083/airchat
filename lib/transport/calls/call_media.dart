@@ -5,7 +5,7 @@ import 'package:airchat/core/logging/log.dart';
 import 'package:airchat/transport/calls/call_status.dart';
 import 'package:airchat/transport/calls/lan_call_service.dart';
 import 'package:airchat/transport/calls/rtc_session.dart';
-import 'package:flutter_webrtc/flutter_webrtc.dart' show Helper;
+import 'package:flutter_webrtc/flutter_webrtc.dart' show Helper, MediaStream;
 
 export 'package:airchat/transport/calls/call_status.dart';
 
@@ -16,6 +16,8 @@ class CallMediaStart {
     required this.peerIp,
     required this.callId,
     required this.initiator,
+    this.video = false,
+    this.camera = false,
   });
 
   final String peerId;
@@ -24,14 +26,21 @@ class CallMediaStart {
 
   /// The device that placed the call; it sends the WebRTC offer.
   final bool initiator;
+
+  /// A video call: video is negotiated and the other side's camera shown.
+  final bool video;
+
+  /// Send this device's camera (false: answered "without video", or a
+  /// voice call).
+  final bool camera;
 }
 
 /// Sends a `call_signal` to a peer (over the encrypted connection).
 typedef SignalSender =
     Future<void> Function(String peerId, Map<String, dynamic> signal);
 
-/// The audio of a call. [WebRtcCallMedia] for protocol v2 peers,
-/// [LegacyCallMedia] (raw PCM) for 1.0/1.1 devices.
+/// The media of a call. [WebRtcCallMedia] for protocol v2 peers,
+/// [LegacyCallMedia] (raw PCM, voice only) for 1.0/1.1 devices.
 abstract interface class CallMedia {
   Future<void> start(CallMediaStart call);
 
@@ -41,6 +50,18 @@ abstract interface class CallMedia {
   Future<void> setMuted(bool muted);
 
   Future<void> setSpeaker(bool on);
+
+  /// Turns this device's camera on or off in a video call.
+  Future<void> setCamera(bool on);
+
+  /// Front to back camera and back (phones).
+  Future<void> switchCamera();
+
+  /// This device's camera, for the self view; null without one.
+  MediaStream? get localStream;
+
+  /// The other side's media, for the video view; null until it arrives.
+  MediaStream? get remoteStream;
 
   Future<void> stop();
 
@@ -75,10 +96,23 @@ class LegacyCallMedia implements CallMedia {
   Future<void> setSpeaker(bool on) => LanCallService().setSpeakerMode(on);
 
   @override
+  Future<void> setCamera(bool on) async {}
+
+  @override
+  Future<void> switchCamera() async {}
+
+  @override
+  MediaStream? get localStream => null;
+
+  @override
+  MediaStream? get remoteStream => null;
+
+  @override
   Future<void> stop() => LanCallService().endCall();
 }
 
-/// A WebRTC voice call: Opus audio, DTLS-SRTP encrypted.
+/// A WebRTC call: Opus audio and, for video calls, VP8/H.264 video,
+/// DTLS-SRTP encrypted.
 ///
 /// Signalling (offer, answer, ICE candidates) travels as `call_signal`
 /// messages over the device's authenticated, encrypted connection, so the
@@ -90,6 +124,10 @@ class LegacyCallMedia implements CallMedia {
 /// arrive before [start] (the offer can overtake the local accept) are kept
 /// and replayed. Remote candidates that arrive before the remote description
 /// is set are queued.
+///
+/// In video calls each side tells the other when its camera is on or off
+/// with a `camera` signal, so the other screen can show the avatar instead
+/// of a frozen or black picture.
 class WebRtcCallMedia implements CallMedia {
   WebRtcCallMedia({
     required this.send,
@@ -191,11 +229,35 @@ class WebRtcCallMedia implements CallMedia {
     if (_callId != null) await stop();
     _callId = call.callId;
     _peerId = call.peerId;
-    _emit(const CallMediaStatus.connecting(encrypted: true));
+    _emit(CallMediaStatus.connecting(encrypted: true, video: call.video));
     final ready = _ready = Completer<void>();
     try {
-      final session = _session = await _createSession();
+      final session = _session = await _createSession(
+        video: call.video,
+        camera: call.video && call.camera,
+      );
+      if (call.video) {
+        _emit(
+          _current!.copyWith(
+            localCamera: session.hasCamera,
+            cameraAvailable: session.hasCamera,
+            remoteCamera: true,
+          ),
+        );
+        // A video call is held away from the ear.
+        await _setSpeakerphone(true);
+        if (!session.hasCamera) await _signal({'kind': 'camera', 'on': false});
+      }
       _subs
+        ..add(
+          session.remoteStreams.listen((stream) {
+            _remoteStream = stream;
+            final current = _current;
+            if (current != null && current.video) {
+              _emit(current.copyWith(remoteVideo: true));
+            }
+          }),
+        )
         ..add(
           session.candidates.listen(
             (c) => unawaited(
@@ -263,6 +325,11 @@ class WebRtcCallMedia implements CallMedia {
         if (sdp is! String || _remoteSet) return;
         await session.acceptAnswer(sdp);
         await _remoteReady();
+      case 'camera':
+        final on = signal['on'];
+        final current = _current;
+        if (on is! bool || current == null || !current.video) return;
+        _emit(current.copyWith(remoteCamera: on));
       case 'ice':
         final c = RtcCandidate.tryParse(signal);
         if (c == null) return;
@@ -292,6 +359,27 @@ class WebRtcCallMedia implements CallMedia {
   @override
   Future<void> setSpeaker(bool on) => _setSpeakerphone(on);
 
+  MediaStream? _remoteStream;
+
+  @override
+  MediaStream? get localStream => _session?.localStream;
+
+  @override
+  MediaStream? get remoteStream => _remoteStream;
+
+  @override
+  Future<void> setCamera(bool on) async {
+    final session = _session;
+    final current = _current;
+    if (session == null || current == null || !session.hasCamera) return;
+    await session.setCameraEnabled(on);
+    _emit(current.copyWith(localCamera: on));
+    await _signal({'kind': 'camera', 'on': on});
+  }
+
+  @override
+  Future<void> switchCamera() async => _session?.switchCamera();
+
   /// Ends any call and releases the state streams.
   Future<void> dispose() async {
     await stop();
@@ -309,6 +397,7 @@ class WebRtcCallMedia implements CallMedia {
     _statsTimer = null;
     _lastStats = null;
     _current = null;
+    _remoteStream = null;
     final session = _session;
     _session = null;
     _callId = null;

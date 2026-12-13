@@ -10,14 +10,16 @@ import 'package:airchat/transport/connection_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Calls [peer]: sends the invite, then opens the calling screen (phones)
-/// or the floating call window (desktop). Explains why if the peer isn't
-/// connected.
+/// Calls [peer]: sends the invite, then opens the calling screen (phones,
+/// and video calls everywhere) or the floating call window (desktop voice
+/// calls). Explains why if the peer isn't connected. A [video] call to a
+/// 1.0/1.1 device becomes a voice call, and says so.
 Future<void> startCall(
   BuildContext context,
   WidgetRef ref,
-  CallPeer peer,
-) async {
+  CallPeer peer, {
+  bool video = false,
+}) async {
   final connection = ref.read(connectionServiceProvider);
   if (!connection.isConnected(peer.id)) {
     SnackbarUtil.show(
@@ -28,10 +30,19 @@ Future<void> startCall(
   }
   try {
     final id = DateTime.now().toIso8601String();
-    ref.read(callStateProvider).startOutgoingCall(peer.id, id);
-    await connection.sendCallInvite(peer.id, id);
+    final asVideo = video && connection.callsEncryptedWith(peer.id);
+    ref.read(callStateProvider).startOutgoingCall(peer.id, id, video: asVideo);
+    await connection.sendCallInvite(peer.id, id, video: asVideo);
     if (!context.mounted) return;
-    if (Platform.isAndroid || Platform.isIOS) {
+    if (video && !asVideo) {
+      SnackbarUtil.show(
+        context,
+        message:
+            '${peer.name} has an older AirChat without video. '
+            'Calling with voice only.',
+      );
+    }
+    if (Platform.isAndroid || Platform.isIOS || asVideo) {
       unawaited(context.openCall(peer));
     } else {
       DraggableOverlayService().showOverlay(

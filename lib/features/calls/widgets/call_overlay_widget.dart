@@ -76,7 +76,9 @@ class CallOverlayWidget extends StatelessWidget {
               child: GestureDetector(
                 onTap: () {
                   callProvider.setCallingScreen(true);
-                  if (Platform.isAndroid || Platform.isIOS) {
+                  if (Platform.isAndroid ||
+                      Platform.isIOS ||
+                      callProvider.isVideo) {
                     unawaited(
                       ref.read(routerProvider).push(AppRoutes.callOf(user)),
                     );
@@ -191,7 +193,9 @@ class CallOverlayWidget extends StatelessWidget {
                           label: 'Accept',
                           onTap: () async {
                             callProvider.acceptCall();
-                            if (Platform.isAndroid || Platform.isIOS) {
+                            if (Platform.isAndroid ||
+                                Platform.isIOS ||
+                                callProvider.isVideo) {
                               unawaited(
                                 ref
                                     .read(routerProvider)

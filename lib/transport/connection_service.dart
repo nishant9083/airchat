@@ -9,6 +9,7 @@ import 'package:airchat/transport/lan/lan_peer.dart';
 import 'package:airchat/transport/peer_trust.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart' show MediaStream;
 
 /// The app's transport. Created once at startup (see `app/bootstrap.dart`).
 /// Screens read it with `ref.read(connectionServiceProvider)`.
@@ -56,6 +57,12 @@ class ConnectionService {
   /// The id of the current call per peer: the invite's id, shared by both
   /// sides and used to match `call_signal`s.
   final Map<String, String> _callIds = {};
+
+  /// Peers whose current call is a video call.
+  final Set<String> _videoCalls = {};
+
+  /// Whether this device sends its camera in the current call.
+  bool _sendCamera = false;
 
   StreamSubscription<Map<String, dynamic>>? _callSignalSub;
 
@@ -185,6 +192,7 @@ class ConnectionService {
   ///
   /// `{type, from, id}` with type `call_invite`, `call_outgoing`,
   /// `call_accept`, `call_accept_incoming`, `call_reject` or `call_end`.
+  /// Invites (both directions) also carry `video`.
   Stream<Map<String, dynamic>> get callEvents => _callEvents.stream;
 
   /// Turns incoming call control messages into [callEvents]. Calling it
@@ -202,29 +210,72 @@ class ConnectionService {
       switch (msg) {
         case '__CALL_INVITE__':
           if (id != null) _callIds[from] = id;
-          _callEvents.add({'type': 'call_invite', 'from': from, 'id': id});
+          // Video only between v2 devices: older ones never send the flag,
+          // and the old audio path can't carry it anyway.
+          final video = event['video'] == true && callsEncryptedWith(from);
+          if (video) {
+            _videoCalls.add(from);
+          } else {
+            _videoCalls.remove(from);
+          }
+          _callEvents.add({
+            'type': 'call_invite',
+            'from': from,
+            'id': id,
+            'video': video,
+          });
         case '__CALL_ACCEPT__':
           _callEvents.add({'type': 'call_accept', 'from': from, 'id': id});
           await _startAudio(from, initiator: true);
         case '__CALL_REJECT__':
           _callIds.remove(from);
+          _videoCalls.remove(from);
           _callEvents.add({'type': 'call_reject', 'from': from, 'id': id});
         case '__CALL_END__':
           _callIds.remove(from);
+          _videoCalls.remove(from);
           await endCallAudio();
           _callEvents.add({'type': 'call_end', 'from': from, 'id': id});
       }
     });
   }
 
-  Future<void> sendCallInvite(String userId, String id) async {
+  /// Calls [userId]. A [video] call falls back to voice with a 1.0/1.1
+  /// device; the `call_outgoing` event says which it became.
+  Future<void> sendCallInvite(
+    String userId,
+    String id, {
+    bool video = false,
+  }) async {
     _callIds[userId] = id;
-    await sendMessage(id, userId, '__CALL_INVITE__', 'call');
-    _callEvents.add({'type': 'call_outgoing', 'from': userId, 'id': id});
+    final asVideo = video && callsEncryptedWith(userId);
+    if (asVideo) {
+      _videoCalls.add(userId);
+    } else {
+      _videoCalls.remove(userId);
+    }
+    _sendCamera = asVideo;
+    await sendMessage(
+      id,
+      userId,
+      '__CALL_INVITE__',
+      'call',
+      extra: asVideo ? const {'video': true} : null,
+    );
+    _callEvents.add({
+      'type': 'call_outgoing',
+      'from': userId,
+      'id': id,
+      'video': asVideo,
+    });
   }
 
-  Future<void> sendCallAccept(String userId) async {
+  /// Answers [userId]'s call. For a video call, [camera] false answers
+  /// without sending this device's camera (the other side's is still
+  /// shown).
+  Future<void> sendCallAccept(String userId, {bool camera = true}) async {
     final id = DateTime.now().toIso8601String();
+    _sendCamera = camera && _videoCalls.contains(userId);
     // Ready for the caller's offer before it is asked to send one.
     await _startAudio(userId, initiator: false);
     await sendMessage(id, userId, '__CALL_ACCEPT__', 'call');
@@ -240,6 +291,7 @@ class ConnectionService {
 
   Future<void> sendCallEnd(String userId, String id) {
     _callIds.remove(userId);
+    _videoCalls.remove(userId);
     return sendMessage(id, userId, '__CALL_END__', 'call');
   }
 
@@ -259,6 +311,18 @@ class ConnectionService {
   /// Switches between earpiece and loudspeaker (phones).
   Future<void> setCallSpeaker(bool on) async => _active?.setSpeaker(on);
 
+  /// Turns this device's camera on or off in a video call.
+  Future<void> setCallCamera(bool on) async => _active?.setCamera(on);
+
+  /// Front to back camera (phones).
+  Future<void> switchCallCamera() async => _active?.switchCamera();
+
+  /// This device's camera in the current call, for the self view.
+  MediaStream? get callLocalStream => _active?.localStream;
+
+  /// The other side's media in the current call, for the video view.
+  MediaStream? get callRemoteStream => _active?.remoteStream;
+
   /// Whether calls with [userId] use WebRTC (encrypted) rather than the
   /// 1.0/1.1 raw audio.
   bool callsEncryptedWith(String userId) => (protocolOf(userId) ?? 0) >= 2;
@@ -268,9 +332,12 @@ class ConnectionService {
     if (peer == null) return;
     await endCallAudio();
     final encrypted = callsEncryptedWith(userId);
+    final video = encrypted && _videoCalls.contains(userId);
     final media = encrypted ? _audio : _legacyAudio;
     _active = media;
-    _setCallStatus(CallMediaStatus.connecting(encrypted: encrypted));
+    _setCallStatus(
+      CallMediaStatus.connecting(encrypted: encrypted, video: video),
+    );
     _activeStatus = media.status.listen(_setCallStatus);
     try {
       await media.start(
@@ -279,6 +346,8 @@ class ConnectionService {
           peerIp: peer.ip,
           callId: _callIds[userId] ?? 'call-$userId',
           initiator: initiator,
+          video: video,
+          camera: _sendCamera,
         ),
       );
     } catch (e) {
@@ -292,6 +361,7 @@ class ConnectionService {
         CallMediaStatus(
           link: CallLink.failed,
           encrypted: encrypted,
+          video: video,
           error: _describeMediaError(e),
         ),
       );

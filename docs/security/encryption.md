@@ -15,7 +15,7 @@ server is involved, and the keys never leave the devices.
 | Peer authentication | Ed25519 identity key signs the handshake; trust on first use; optional safety-number check | **None** |
 | Covers | chat messages, receipts, call signalling, file contents, file names and sizes | chat messages, call signalling, file contents |
 | Files | Each 64 KiB chunk sealed separately, bound to its file and position | Whole file sealed once |
-| Calls | WebRTC DTLS-SRTP; fingerprints exchanged inside this encrypted, authenticated connection ([calls](../transport/calls.md#why-it-is-secure)) | raw PCM, **unencrypted** |
+| Calls (voice and video) | WebRTC DTLS-SRTP; fingerprints exchanged inside this encrypted, authenticated connection ([calls](../transport/calls.md#why-it-is-secure)) | raw PCM, **unencrypted**; no video |
 | Does not cover | discovery packets | same, plus call audio and file headers (name, size) |
 
 The wire format is in [protocol.md](../transport/protocol.md#21-handshake)

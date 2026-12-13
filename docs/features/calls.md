@@ -11,6 +11,7 @@ The screens and state around voice calls. The networking side is in
 | `features/calls/call_event_listener.dart` | Applies signalling events to `callStateProvider` and logs the call when the other side ends or rejects it |
 | `features/calls/call_peer.dart` | `CallPeer`: id and name of the other side, for the call screens |
 | `features/calls/calling_screen.dart` | `CallScreen` (full-screen call), `DraggableOverlayWidget` (desktop floating window) and `CallButton`; both share accept, decline, mute, speaker and hang up |
+| `features/calls/widgets/call_video_view.dart` | `CallVideoView` (one video stream on a native renderer) and `callStreamsProvider` (where the screen gets the streams) |
 | `features/calls/widgets/call_media_badges.dart` | `callStatusLabel` (the status line) and `CallMediaBadges` (encryption, connection quality, audio error) |
 | `features/calls/call_overlay_service.dart` | Draggable floating call window used on desktop |
 | `features/calls/widgets/call_overlay_widget.dart` | Banner shown above every screen during a call when the call screen is closed |
@@ -30,8 +31,8 @@ call is answered (`callStatusLabel`):
 
 | State | Shows |
 |---|---|
-| calling | Calling… |
-| ringing | Incoming call |
+| calling | Calling…, or Video calling… |
+| ringing | Incoming call, or Incoming video call |
 | inCall, media starting | Connecting… |
 | inCall, media connected | the duration (mm:ss, from when the call was answered) |
 | inCall, link lost | Reconnecting… |
@@ -52,6 +53,27 @@ The media status comes from `ConnectionService.callStatus` and is copied
 into `CallStateProvider.media` by `CallEventListener`. Mute and speaker are
 `CallStateProvider.setMuted` / `setSpeaker`, which forward to the active
 call; the screens keep no state of their own.
+
+## Video calls
+
+The chat header has a video call button next to the voice call button.
+A video call to a 1.0/1.1 device becomes a voice call, with a message
+saying why.
+
+- **Incoming:** Decline, **Voice only** (answer without sending your
+  camera; you still see theirs) and Accept.
+- **In the call:** the other side fills the screen and your camera sits in
+  the top-right corner, mirrored. While their camera is off, or before
+  their video arrives, their avatar shows, with "… turned their camera
+  off" when they did.
+- **Controls:** mute, camera on/off, switch camera (phones, while the
+  camera is on), speaker (phones; video calls start on the loudspeaker)
+  and hang up. The camera button only appears if this device opened a
+  camera for the call.
+- Text and buttons sit on dark gradients so they stay readable on any
+  picture.
+- On desktop, video calls open the full call screen instead of the small
+  floating window.
 
 ## Platform differences
 
@@ -74,4 +96,7 @@ active. v1.0 crashed on a late or duplicate `call_end`.
 state, the encrypted and unencrypted badges, the failed-audio card, mute
 and speaker going through the call state, no speaker button on desktop,
 accept/decline while ringing, and the tap-target, label and contrast
-guidelines.
+guidelines. Video: camera controls, the avatar while the other camera is
+off, no camera buttons when answered without a camera, the voice-only
+answer, and the guidelines over the video layout. Native video rendering
+isn't covered (needs a device).

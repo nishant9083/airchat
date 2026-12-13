@@ -8,9 +8,9 @@ String callStatusLabel(CallStateProvider call) {
   final media = call.media;
   switch (call.callState) {
     case CallState.calling:
-      return 'Calling…';
+      return call.isVideo ? 'Video calling…' : 'Calling…';
     case CallState.ringing:
-      return 'Incoming call';
+      return call.isVideo ? 'Incoming video call' : 'Incoming call';
     case CallState.ended:
       return 'Call ended';
     case CallState.idle:
@@ -29,12 +29,20 @@ String callStatusLabel(CallStateProvider call) {
 ///
 /// Shown once the media has started; nothing before that.
 class CallMediaBadges extends StatelessWidget {
-  const CallMediaBadges({super.key, required this.media, this.compact = false});
+  const CallMediaBadges({
+    super.key,
+    required this.media,
+    this.compact = false,
+    this.onVideo = false,
+  });
 
   final CallMediaStatus? media;
 
-  /// Icons only (the floating call window).
+  /// Icons only (the floating call window, the video call header).
   final bool compact;
+
+  /// Drawn over video: light icons whatever the theme.
+  final bool onVideo;
 
   @override
   Widget build(BuildContext context) {
@@ -55,7 +63,11 @@ class CallMediaBadges extends StatelessWidget {
               label: media.encrypted
                   ? 'End-to-end encrypted'
                   : 'Not encrypted: the other device needs an update',
-              color: media.encrypted ? scheme.primary : scheme.error,
+              color: onVideo
+                  ? Colors.white
+                  : media.encrypted
+                  ? scheme.primary
+                  : scheme.error,
               compact: compact,
             ),
             if (quality != null)
@@ -70,7 +82,9 @@ class CallMediaBadges extends StatelessWidget {
                   CallQuality.fair => 'Fair connection',
                   CallQuality.poor => 'Poor connection',
                 },
-                color: quality == CallQuality.poor
+                color: onVideo
+                    ? Colors.white
+                    : quality == CallQuality.poor
                     ? scheme.error
                     : scheme.onSurfaceVariant,
                 compact: compact,

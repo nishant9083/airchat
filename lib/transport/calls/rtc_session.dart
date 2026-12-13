@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:airchat/core/logging/log.dart';
 import 'package:airchat/transport/calls/call_status.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -34,8 +35,9 @@ class RtcCandidate {
 /// Whether the media path is up.
 enum RtcLinkState { connecting, connected, disconnected, failed, closed }
 
-/// The part of WebRTC a call needs: one audio peer connection. An interface
-/// so the call logic ([WebRtcCallMedia]) can be tested without native code.
+/// The part of WebRTC a call needs: one peer connection with audio and,
+/// for video calls, video. An interface so the call logic
+/// ([WebRtcCallMedia]) can be tested without native code.
 abstract interface class RtcSession {
   /// Creates the offer and sets it as the local description; returns SDP.
   Future<String> createOffer();
@@ -56,48 +58,104 @@ abstract interface class RtcSession {
 
   Future<void> setMuted(bool muted);
 
+  /// Whether this device is sending video: false for voice calls and when
+  /// no camera could be opened.
+  bool get hasCamera;
+
+  /// Turns the camera track on or off (the other side then gets black
+  /// frames, so it is also told with a `camera` signal).
+  Future<void> setCameraEnabled(bool on);
+
+  /// Front to back camera and back (phones).
+  Future<void> switchCamera();
+
+  /// This device's camera, for the self view. Null without a camera.
+  MediaStream? get localStream;
+
+  /// The other side's media, once its first track arrives.
+  Stream<MediaStream> get remoteStreams;
+
   /// Current round-trip time and packet counters.
   Future<RtcStats> stats();
 
   Future<void> close();
 }
 
-typedef RtcSessionFactory = Future<RtcSession> Function();
+/// [video]: negotiate video. [camera]: also send this device's camera.
+typedef RtcSessionFactory =
+    Future<RtcSession> Function({required bool video, required bool camera});
 
-/// [RtcSession] over `flutter_webrtc`: microphone in, peer audio out,
-/// DTLS-SRTP encrypted.
+/// [RtcSession] over `flutter_webrtc`: microphone (and camera for video
+/// calls) in, the peer's media out, DTLS-SRTP encrypted.
 ///
 /// No STUN or TURN servers: both devices are on the same network, so host
 /// candidates are enough and nothing leaves the LAN.
 class FlutterRtcSession implements RtcSession {
-  FlutterRtcSession._(this._pc, this._mic);
+  FlutterRtcSession._(this._pc, this._mic, {required this.video});
 
   final RTCPeerConnection _pc;
   final MediaStream _mic;
+  final bool video;
   final _candidates = StreamController<RtcCandidate>.broadcast();
   final _state = StreamController<RtcLinkState>.broadcast();
+  final _remote = StreamController<MediaStream>.broadcast();
 
-  static Future<RtcSession> create() async {
-    if (Platform.isAndroid || Platform.isIOS) {
+  static const _audio = {
+    'echoCancellation': true,
+    'noiseSuppression': true,
+    'autoGainControl': true,
+  };
+
+  /// 720p at up to 30 fps from the front camera: plenty on a LAN, and
+  /// WebRTC lowers it by itself when the network or CPU can't keep up.
+  static const _camera = {
+    'facingMode': 'user',
+    'width': {'ideal': 1280},
+    'height': {'ideal': 720},
+    'frameRate': {'ideal': 30},
+  };
+
+  static Future<RtcSession> create({
+    required bool video,
+    required bool camera,
+  }) async {
+    final mobile = Platform.isAndroid || Platform.isIOS;
+    if (mobile) {
       final status = await Permission.microphone.request();
       if (!status.isGranted) {
         throw StateError('Microphone permission not granted');
       }
     }
-    final mic = await navigator.mediaDevices.getUserMedia({
-      'audio': {
-        'echoCancellation': true,
-        'noiseSuppression': true,
-        'autoGainControl': true,
-      },
+    var cameraAllowed = video && camera;
+    if (cameraAllowed && mobile) {
+      cameraAllowed = (await Permission.camera.request()).isGranted;
+    }
+    MediaStream? local;
+    if (cameraAllowed) {
+      try {
+        local = await navigator.mediaDevices.getUserMedia({
+          'audio': _audio,
+          'video': _camera,
+        });
+      } catch (e) {
+        // No camera, or it is busy: carry on with voice and still show the
+        // other side's video.
+        log('Opening the camera failed, continuing without it: $e');
+      }
+    }
+    local ??= await navigator.mediaDevices.getUserMedia({
+      'audio': _audio,
       'video': false,
     });
     final pc = await createPeerConnection({
       'iceServers': <Object>[],
       'sdpSemantics': 'unified-plan',
     });
-    final session = FlutterRtcSession._(pc, mic);
+    final session = FlutterRtcSession._(pc, local, video: video);
     pc
+      ..onTrack = (event) {
+        if (event.streams.isNotEmpty) session._remote.add(event.streams.first);
+      }
       ..onIceCandidate = (c) {
         final value = c.candidate;
         if (value != null && value.isNotEmpty) {
@@ -117,8 +175,8 @@ class FlutterRtcSession implements RtcSession {
           RtcLinkState.closed,
         _ => RtcLinkState.connecting,
       });
-    for (final track in mic.getAudioTracks()) {
-      await pc.addTrack(track, mic);
+    for (final track in local.getTracks()) {
+      await pc.addTrack(track, local);
     }
     return session;
   }
@@ -127,11 +185,44 @@ class FlutterRtcSession implements RtcSession {
   Stream<RtcCandidate> get candidates => _candidates.stream;
 
   @override
+  bool get hasCamera => _mic.getVideoTracks().isNotEmpty;
+
+  @override
+  MediaStream? get localStream => hasCamera ? _mic : null;
+
+  @override
+  Stream<MediaStream> get remoteStreams => _remote.stream;
+
+  @override
+  Future<void> setCameraEnabled(bool on) async {
+    for (final track in _mic.getVideoTracks()) {
+      track.enabled = on;
+    }
+  }
+
+  @override
+  Future<void> switchCamera() async {
+    final tracks = _mic.getVideoTracks();
+    if (tracks.isNotEmpty) await Helper.switchCamera(tracks.first);
+  }
+
+  @override
   Stream<RtcLinkState> get linkState => _state.stream;
 
   @override
   Future<String> createOffer() async {
-    final offer = await _pc.createOffer({'offerToReceiveAudio': true});
+    if (video && !hasCamera) {
+      // Still receive the other side's camera. Only the caller adds this:
+      // on the answering side the offer's video line is matched by itself.
+      await _pc.addTransceiver(
+        kind: RTCRtpMediaType.RTCRtpMediaTypeVideo,
+        init: RTCRtpTransceiverInit(direction: TransceiverDirection.RecvOnly),
+      );
+    }
+    final offer = await _pc.createOffer({
+      'offerToReceiveAudio': true,
+      'offerToReceiveVideo': video,
+    });
     await _pc.setLocalDescription(offer);
     return offer.sdp!;
   }
@@ -177,5 +268,6 @@ class FlutterRtcSession implements RtcSession {
     await _pc.dispose();
     await _candidates.close();
     await _state.close();
+    await _remote.close();
   }
 }

@@ -15,7 +15,7 @@ its string.
 | `NSLocalNetworkUsageDescription` | The local-network permission prompt (iOS 14+) |
 | `NSBonjourServices` | Lists `_airchat._tcp`; without it iOS blocks mDNS discovery |
 | `NSMicrophoneUsageDescription` | Voice notes and calls |
-| `NSCameraUsageDescription` | Taking photos to send, scanning QR codes |
+| `NSCameraUsageDescription` | Video calls, taking photos to send, scanning QR codes |
 | `NSPhotoLibraryUsageDescription` | Choosing photos and videos to send |
 
 ## Discovery

@@ -4,9 +4,11 @@ import 'dart:io';
 import 'package:airchat/core/crypto/device_identity.dart';
 import 'package:airchat/transport/calls/call_media.dart';
 import 'package:airchat/transport/connection_service.dart';
+import 'package:airchat/transport/lan/frame_codec.dart';
 import 'package:airchat/transport/lan/lan_connection_service.dart';
 import 'package:airchat/transport/peer_trust.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart' show MediaStream;
 
 import 'lan/fake_peer.dart';
 
@@ -28,9 +30,21 @@ class FakeAudio implements CallMedia {
     if (failStart) throw StateError('Microphone permission not granted');
     calls.add(
       'start ${call.peerIp} ${call.initiator ? 'caller' : 'callee'} '
-      '${call.callId}',
+      '${call.callId}${call.video ? ' video camera=${call.camera}' : ''}',
     );
   }
+
+  @override
+  Future<void> setCamera(bool on) async => calls.add('camera $on');
+
+  @override
+  Future<void> switchCamera() async => calls.add('switch camera');
+
+  @override
+  MediaStream? get localStream => null;
+
+  @override
+  MediaStream? get remoteStream => null;
 
   @override
   Future<void> onSignal(String peerId, Map<String, dynamic> signal) async =>
@@ -212,6 +226,66 @@ void main() {
     final status = bob.currentCallStatus!;
     expect(status.link, CallLink.failed);
     expect(status.error, 'Microphone access is turned off for AirChat');
+  });
+
+  test('a video call: both sides know, the callee may answer without '
+      'its camera, camera controls reach the media', () async {
+    alice.listenForCallEvents();
+    bob.listenForCallEvents();
+    final invite = bob.callEvents.firstWhere((e) => e['type'] == 'call_invite');
+    final outgoing = alice.callEvents.firstWhere(
+      (e) => e['type'] == 'call_outgoing',
+    );
+    await alice.sendCallInvite('bob', 'v1', video: true);
+    expect((await invite)['video'], isTrue);
+    expect((await outgoing)['video'], isTrue);
+
+    await bob.sendCallAccept('alice', camera: false);
+    expect(bobAudio.calls, ['start 127.0.0.1 callee v1 video camera=false']);
+    expect(
+      bob.currentCallStatus,
+      const CallMediaStatus.connecting(encrypted: true, video: true),
+    );
+    await waitUntil(() => aliceAudio.calls.isNotEmpty, 'caller media');
+    expect(aliceAudio.calls, ['start 127.0.0.1 caller v1 video camera=true']);
+
+    await alice.setCallCamera(false);
+    await alice.switchCallCamera();
+    expect(aliceAudio.calls.sublist(1), ['camera false', 'switch camera']);
+  });
+
+  test('a voice invite stays voice', () async {
+    alice.listenForCallEvents();
+    bob.listenForCallEvents();
+    final invite = bob.callEvents.firstWhere((e) => e['type'] == 'call_invite');
+    await alice.sendCallInvite('bob', 'v2');
+    expect((await invite)['video'], isFalse);
+    await bob.sendCallAccept('alice');
+    expect(bobAudio.calls, ['start 127.0.0.1 callee v2']);
+  });
+
+  test('video falls back to voice with a 1.0/1.1 device', () async {
+    bob.listenForCallEvents();
+    final old = await FakePeer.connect(bob.lan.tcpPort, 'old');
+    addTearDown(old.close);
+    await waitUntil(() => bob.isConnected('old'), 'v1 peer connected');
+
+    // An old device can't ask for video, even if a flag is forged.
+    final invite = bob.callEvents.firstWhere((e) => e['type'] == 'call_invite');
+    await old.sendSealed(FrameType.chatMessage, {
+      'type': 'call',
+      'message': '__CALL_INVITE__',
+      'timestamp': 'o1',
+      'video': true,
+    });
+    expect((await invite)['video'], isFalse);
+
+    // And calling it with video sends a plain voice invite.
+    final outgoing = bob.callEvents.firstWhere(
+      (e) => e['type'] == 'call_outgoing',
+    );
+    await bob.sendCallInvite('old', 'o2', video: true);
+    expect((await outgoing)['video'], isFalse);
   });
 
   test('a reject reaches the caller', () async {

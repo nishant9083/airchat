@@ -75,6 +75,12 @@ class CallStateProvider extends ChangeNotifier {
   bool isSpeaker = false;
   bool isCallingScreenOpen = false;
 
+  /// A video call (agreed with a v2 device; voice with older ones).
+  bool isVideo = false;
+
+  /// This device is sending its camera.
+  bool get cameraOn => media?.localCamera ?? false;
+
   /// The media of the current call: link, encryption, quality, error.
   /// Null before the audio starts and after the call.
   CallMediaStatus? media;
@@ -93,8 +99,10 @@ class CallStateProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void startOutgoingCall(String userId, String id) {
+  void startOutgoingCall(String userId, String id, {bool video = false}) {
     isCallingScreenOpen = true;
+    isVideo = video;
+    isSpeaker = video;
     currentCallUserId = userId;
     callId = id;
     callDirection = 'Outgoing';
@@ -113,8 +121,10 @@ class CallStateProvider extends ChangeNotifier {
     });
   }
 
-  void receiveIncomingCall(String userId, String id) {
+  void receiveIncomingCall(String userId, String id, {bool video = false}) {
     isCallingScreenOpen = false;
+    isVideo = video;
+    isSpeaker = false;
     callId = id;
     callDirection = 'Incoming';
     currentCallUserId = userId;
@@ -127,6 +137,8 @@ class CallStateProvider extends ChangeNotifier {
 
   void acceptCall() {
     isCallingScreenOpen = true;
+    // Video calls start on the loudspeaker (WebRtcCallMedia routes it).
+    if (isVideo) isSpeaker = true;
     callState = CallState.inCall;
     callStartTime = DateTime.now();
     notifyListeners();
@@ -139,6 +151,7 @@ class CallStateProvider extends ChangeNotifier {
     isCallingScreenOpen = false;
     media = null;
     isSpeaker = false;
+    isVideo = false;
     callState = CallState.ended;
     callStartTime = null;
     callDirection = null;
@@ -168,9 +181,16 @@ class CallStateProvider extends ChangeNotifier {
     await _connection?.setCallSpeaker(value);
   }
 
+  /// Turns this device's camera on or off in a video call.
+  Future<void> setCamera(bool on) async => _connection?.setCallCamera(on);
+
+  /// Front to back camera (phones).
+  Future<void> switchCamera() async => _connection?.switchCallCamera();
+
   void reset() {
     media = null;
     isSpeaker = false;
+    isVideo = false;
     callState = CallState.idle;
     currentCallUserId = null;
     callId = null;

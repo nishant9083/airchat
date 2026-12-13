@@ -544,6 +544,18 @@ class _ChatViewState extends ConsumerState<ChatView> {
       actions: [
         IconButton(
           tooltip: presence == Presence.connected
+              ? 'Video call'
+              : 'Video call (not connected)',
+          icon: const Icon(Icons.videocam_outlined),
+          onPressed: () => startCall(
+            context,
+            ref,
+            CallPeer(id: _peerId, name: name),
+            video: true,
+          ),
+        ),
+        IconButton(
+          tooltip: presence == Presence.connected
               ? 'Voice call'
               : 'Voice call (not connected)',
           icon: const Icon(Icons.call_outlined),

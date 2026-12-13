@@ -30,6 +30,10 @@ All notable changes to AirChat. Versions follow `pubspec.yaml`.
   example microphone permission off) instead of failing silently. Mute and
   speaker stay in sync between the call screen, the floating window and
   the banner; turning the speaker off prefers a Bluetooth headset.
+- **Video calls** between updated devices, encrypted like voice calls.
+  Answer with voice only if you'd rather not show your camera; turn the
+  camera off and on, or switch cameras, during the call. A video call to a
+  1.0/1.1 device becomes a voice call.
 - **Welcome flow** on first run (what AirChat is, your name, and
   notifications with an explanation before the system asks), replacing
   the name dialog.

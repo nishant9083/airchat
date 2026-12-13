@@ -5,6 +5,7 @@ import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/features/calls/call_peer.dart';
 import 'package:airchat/features/calls/call_state_provider.dart';
 import 'package:airchat/features/calls/widgets/call_media_badges.dart';
+import 'package:airchat/features/calls/widgets/call_video_view.dart';
 import 'package:airchat/transport/calls/call_media.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,9 +40,15 @@ mixin _CallControls<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     super.dispose();
   }
 
-  Future<void> _accept(CallStateProvider call, String peerId) async {
+  Future<void> _accept(
+    CallStateProvider call,
+    String peerId, {
+    bool camera = true,
+  }) async {
     call.acceptCall();
-    await ref.read(connectionServiceProvider).sendCallAccept(peerId);
+    await ref
+        .read(connectionServiceProvider)
+        .sendCallAccept(peerId, camera: camera);
   }
 
   Future<void> _reject(CallStateProvider call, String peerId) async {
@@ -61,8 +68,10 @@ mixin _CallControls<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     await connection.endCallAudio();
   }
 
-  /// The buttons for the current state: accept/decline while ringing,
-  /// mute/speaker/hang up otherwise, nothing once ended.
+  /// The buttons for the current state: accept/decline while ringing
+  /// (and "voice only" for video calls), mute/camera/speaker/hang up
+  /// otherwise, nothing once ended. [speaker] also allows switching
+  /// cameras: both mean a phone.
   List<Widget> _buttons(
     CallStateProvider call,
     String peerId, {
@@ -83,8 +92,15 @@ mixin _CallControls<T extends ConsumerStatefulWidget> on ConsumerState<T> {
             compact: compact,
             onPressed: () => _reject(call, peerId),
           ),
+          if (call.isVideo)
+            CallButton(
+              icon: Icons.call,
+              label: 'Voice only',
+              compact: compact,
+              onPressed: () => _accept(call, peerId, camera: false),
+            ),
           CallButton(
-            icon: Icons.call,
+            icon: call.isVideo ? Icons.videocam : Icons.call,
             label: 'Accept',
             background: scheme.primary,
             foreground: scheme.onPrimary,
@@ -102,6 +118,22 @@ mixin _CallControls<T extends ConsumerStatefulWidget> on ConsumerState<T> {
               compact: compact,
               onPressed: () => call.setMuted(!call.isMuted),
             ),
+            if (call.media?.cameraAvailable ?? false) ...[
+              CallButton(
+                icon: call.cameraOn ? Icons.videocam : Icons.videocam_off,
+                label: call.cameraOn ? 'Turn camera off' : 'Turn camera on',
+                selected: !call.cameraOn,
+                compact: compact,
+                onPressed: () => call.setCamera(!call.cameraOn),
+              ),
+              if (speaker && call.cameraOn)
+                CallButton(
+                  icon: Icons.cameraswitch_outlined,
+                  label: 'Switch camera',
+                  compact: compact,
+                  onPressed: call.switchCamera,
+                ),
+            ],
             if (speaker)
               CallButton(
                 icon: call.isSpeaker ? Icons.volume_up : Icons.phone_in_talk,
@@ -166,6 +198,9 @@ class _CallScreenState extends ConsumerState<CallScreen>
       speaker: widget.showSpeaker ?? hasEarpiece,
       compact: false,
     );
+    if (call.isVideo && call.callState == CallState.inCall) {
+      return _video(call, buttons);
+    }
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
@@ -227,6 +262,181 @@ class _CallScreenState extends ConsumerState<CallScreen>
       ),
     );
   }
+}
+
+extension on _CallScreenState {
+  /// The in-call video layout: the other side full screen, this device's
+  /// camera in a corner, controls along the bottom. Shows the avatar while
+  /// the other side's camera is off or its video hasn't arrived.
+  Widget _video(CallStateProvider call, List<Widget> buttons) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final media = call.media;
+    final streams = ref.watch(callStreamsProvider);
+    final showRemote =
+        (media?.remoteVideo ?? false) && (media?.remoteCamera ?? false);
+    final remote = showRemote ? streams.remote() : null;
+    final local = call.cameraOn ? streams.local() : null;
+    final name = widget.user.name;
+    // Over video, text is always light on a dark scrim.
+    const onVideo = Colors.white;
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (remote != null)
+            CallVideoView(key: const ValueKey('remote'), stream: remote)
+          else
+            Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircleAvatar(
+                    radius: 56,
+                    backgroundColor: scheme.primaryContainer,
+                    child: Text(
+                      name.isNotEmpty ? name[0].toUpperCase() : '?',
+                      style: theme.textTheme.displaySmall?.copyWith(
+                        color: scheme.onPrimaryContainer,
+                      ),
+                    ),
+                  ),
+                  if (media != null && !media.remoteCamera) ...[
+                    const SizedBox(height: Spacing.l),
+                    Text(
+                      '$name turned their camera off',
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        color: onVideo,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          // Scrims keep text and buttons readable on any picture.
+          const Align(alignment: Alignment.topCenter, child: _Scrim(top: true)),
+          const Align(
+            alignment: Alignment.bottomCenter,
+            child: _Scrim(top: false),
+          ),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(Spacing.s),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.keyboard_arrow_down),
+                    color: onVideo,
+                    tooltip: 'Minimise',
+                    onPressed: () {
+                      call.setCallingScreen(false);
+                      Navigator.of(context).maybePop();
+                    },
+                  ),
+                  const SizedBox(width: Spacing.s),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            color: onVideo,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            callStatusLabel(call),
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: onVideo,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  CallMediaBadges(media: media, compact: true, onVideo: true),
+                ],
+              ),
+            ),
+          ),
+          if (local != null)
+            SafeArea(
+              child: Align(
+                alignment: Alignment.topRight,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 64, right: Spacing.l),
+                  child: ClipRRect(
+                    borderRadius: Radii.mediumAll,
+                    child: SizedBox(
+                      width: 108,
+                      height: 144,
+                      child: CallVideoView(
+                        key: const ValueKey('local'),
+                        stream: local,
+                        mirror: true,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          SafeArea(
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: Spacing.xl),
+                child: Theme(
+                  // Button labels sit on the dark scrim.
+                  data: theme.copyWith(
+                    textTheme: theme.textTheme.apply(
+                      bodyColor: onVideo,
+                      displayColor: onVideo,
+                    ),
+                  ),
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: Spacing.l,
+                    runSpacing: Spacing.l,
+                    children: buttons,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (media?.link == CallLink.failed && media?.error != null)
+            Center(child: CallMediaBadges(media: media)),
+        ],
+      ),
+    );
+  }
+}
+
+class _Scrim extends StatelessWidget {
+  const _Scrim({required this.top});
+
+  final bool top;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: Container(
+      height: 160,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: top ? Alignment.topCenter : Alignment.bottomCenter,
+          end: top ? Alignment.bottomCenter : Alignment.topCenter,
+          colors: [Colors.black.withValues(alpha: 0.6), Colors.transparent],
+        ),
+      ),
+    ),
+  );
 }
 
 /// A round call button with its label underneath.
