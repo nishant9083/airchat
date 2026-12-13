@@ -23,7 +23,7 @@ and to existing installs.
 | `ACCESS_WIFI_STATE`, `ACCESS_NETWORK_STATE` | Reading network state |
 | `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS` | Voice notes and calls |
 | `POST_NOTIFICATIONS` | Message and call notifications (asked in the [welcome flow](../features/onboarding.md) on Android 13+) |
-| `USE_FULL_SCREEN_INTENT` | Incoming-call screen over the lock screen |
+| `USE_FULL_SCREEN_INTENT` | The [system call screen](../features/calls.md#system-call-screen) over the lock screen. Android 14+ asks the user to allow it in settings (done when the setting is turned on) |
 | `READ_EXTERNAL_STORAGE` (≤ API 32) | Picking files on Android 12 and older |
 | `CAMERA` | Video calls and scanning [QR codes](../features/qr.md), asked the first time either is used. Declared by the app (and by `mobile_scanner`), with the camera feature optional so devices without one can install. The camera for photos goes through the system camera app and needs no permission |
 
@@ -50,11 +50,17 @@ builds from scratch, so it loses nothing.
 ## Release builds
 
 - R8 minification and resource shrinking are on. Rules are in
-  `android/app/proguard-rules.pro`.
+  `android/app/proguard-rules.pro` (including one for
+  `flutter_callkit_incoming`, which reads its parameters by field name).
 - Signing uses `android/key.properties` if it exists; otherwise the debug key,
   so CI and local release builds work.
 
 ## Known issues / planned
+
+- `MainActivity` stays `singleTop`. The call screen plugin suggests
+  `singleInstance`, which can break returning from the file and photo
+  pickers; `singleTop` still brings the existing activity forward when a
+  call is answered from the lock screen. Check on devices.
 
 - No foreground service yet, so the app stops receiving once Android
   suspends it in the background (M5).

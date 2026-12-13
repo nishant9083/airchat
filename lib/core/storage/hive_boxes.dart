@@ -39,6 +39,11 @@ abstract final class SettingsKeys {
   /// (bool, default true).
   static const String closeToTray = 'closeToTray';
 
+  /// Phones: ring with the system's call screen (CallKit on iOS, full-screen
+  /// incoming call on Android) while AirChat is in the background (bool,
+  /// default true).
+  static const String systemCallScreen = 'systemCallScreen';
+
   /// True once v1 chat history has been copied into the database.
   static const String historyImported = 'historyImported';
 

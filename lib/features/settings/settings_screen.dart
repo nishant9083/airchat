@@ -7,6 +7,7 @@ import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/core/logging/log.dart';
 import 'package:airchat/core/notifications/notification_util.dart';
 import 'package:airchat/core/storage/hive_boxes.dart';
+import 'package:airchat/features/calls/system_call_ui.dart';
 import 'package:airchat/features/home/widgets/connect_by_address_dialog.dart';
 import 'package:airchat/features/qr/qr_flow.dart';
 import 'package:airchat/features/settings/widgets/theme_mode_picker.dart';
@@ -133,6 +134,30 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   },
                 ),
               ),
+              if (CallKitSystemCallUi.supported)
+                ValueListenableBuilder(
+                  valueListenable: _box.listenable(
+                    keys: [SettingsKeys.systemCallScreen],
+                  ),
+                  builder: (context, box, _) => SwitchListTile(
+                    secondary: const Icon(Icons.ring_volume_outlined),
+                    title: const Text("Use the phone's call screen"),
+                    subtitle: const Text(
+                      'Incoming calls ring like phone calls, even on the '
+                      'lock screen, while AirChat is in the background',
+                    ),
+                    value:
+                        box.get(
+                              SettingsKeys.systemCallScreen,
+                              defaultValue: true,
+                            )
+                            as bool,
+                    onChanged: (v) async {
+                      await box.put(SettingsKeys.systemCallScreen, v);
+                      if (v) await CallKitSystemCallUi.requestPermissions();
+                    },
+                  ),
+                ),
               if (DesktopTray.supported)
                 ValueListenableBuilder(
                   valueListenable: _box.listenable(

@@ -34,6 +34,11 @@ All notable changes to AirChat. Versions follow `pubspec.yaml`.
   Answer with voice only if you'd rather not show your camera; turn the
   camera off and on, or switch cameras, during the call. A video call to a
   1.0/1.1 device becomes a voice call.
+- **Calls ring like phone calls** on Android and iOS while AirChat is in
+  the background: CallKit on iPhone, a full-screen incoming call (also on
+  the lock screen) on Android. Can be turned off in Settings.
+- Fixed: hanging up or declining from the in-call banner left the call
+  audio running.
 - **Welcome flow** on first run (what AirChat is, your name, and
   notifications with an explanation before the system asks), replacing
   the name dialog.

@@ -9,3 +9,6 @@
 
 # flutter_local_notifications stores scheduled notifications with Gson.
 -keep class com.dexterous.** { *; }
+
+# flutter_callkit_incoming reads its call parameters by field name.
+-keep class com.hiennv.flutter_callkit_incoming.** { *; }

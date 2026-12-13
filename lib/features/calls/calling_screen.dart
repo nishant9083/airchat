@@ -2,20 +2,20 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:airchat/app/theme/tokens.dart';
+import 'package:airchat/features/calls/call_actions.dart';
 import 'package:airchat/features/calls/call_peer.dart';
 import 'package:airchat/features/calls/call_state_provider.dart';
 import 'package:airchat/features/calls/widgets/call_media_badges.dart';
 import 'package:airchat/features/calls/widgets/call_video_view.dart';
 import 'package:airchat/transport/calls/call_media.dart';
-import 'package:airchat/transport/connection_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Whether this device can switch between earpiece and loudspeaker.
 bool get hasEarpiece => Platform.isAndroid || Platform.isIOS;
 
-/// Accept, reject and hang up, shared by the full screen and the
-/// floating window.
+/// The call buttons and the duration ticker, shared by the full screen and
+/// the floating window. The actions themselves are [CallControl].
 mixin _CallControls<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   Timer? _ticker;
 
@@ -40,33 +40,7 @@ mixin _CallControls<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     super.dispose();
   }
 
-  Future<void> _accept(
-    CallStateProvider call,
-    String peerId, {
-    bool camera = true,
-  }) async {
-    call.acceptCall();
-    await ref
-        .read(connectionServiceProvider)
-        .sendCallAccept(peerId, camera: camera);
-  }
-
-  Future<void> _reject(CallStateProvider call, String peerId) async {
-    final connection = ref.read(connectionServiceProvider);
-    await call.recordCallLog();
-    call.endCall();
-    await connection.sendCallReject(peerId);
-    await connection.endCallAudio();
-  }
-
-  Future<void> _hangUp(CallStateProvider call, String peerId) async {
-    final connection = ref.read(connectionServiceProvider);
-    final id = call.callId;
-    await call.recordCallLog();
-    call.endCall();
-    if (id != null) await connection.sendCallEnd(peerId, id);
-    await connection.endCallAudio();
-  }
+  CallControl get _actions => ref.read(callActionsProvider);
 
   /// The buttons for the current state: accept/decline while ringing
   /// (and "voice only" for video calls), mute/camera/speaker/hang up
@@ -90,14 +64,14 @@ mixin _CallControls<T extends ConsumerStatefulWidget> on ConsumerState<T> {
             background: scheme.error,
             foreground: scheme.onError,
             compact: compact,
-            onPressed: () => _reject(call, peerId),
+            onPressed: () => _actions.reject(peerId),
           ),
           if (call.isVideo)
             CallButton(
               icon: Icons.call,
               label: 'Voice only',
               compact: compact,
-              onPressed: () => _accept(call, peerId, camera: false),
+              onPressed: () => _actions.accept(peerId, camera: false),
             ),
           CallButton(
             icon: call.isVideo ? Icons.videocam : Icons.call,
@@ -105,7 +79,7 @@ mixin _CallControls<T extends ConsumerStatefulWidget> on ConsumerState<T> {
             background: scheme.primary,
             foreground: scheme.onPrimary,
             compact: compact,
-            onPressed: () => _accept(call, peerId),
+            onPressed: () => _actions.accept(peerId),
           ),
         ];
       case CallState.calling || CallState.inCall:
@@ -116,7 +90,7 @@ mixin _CallControls<T extends ConsumerStatefulWidget> on ConsumerState<T> {
               label: call.isMuted ? 'Unmute' : 'Mute',
               selected: call.isMuted,
               compact: compact,
-              onPressed: () => call.setMuted(!call.isMuted),
+              onPressed: () => _actions.setMuted(!call.isMuted),
             ),
             if (call.media?.cameraAvailable ?? false) ...[
               CallButton(
@@ -149,7 +123,7 @@ mixin _CallControls<T extends ConsumerStatefulWidget> on ConsumerState<T> {
             background: scheme.error,
             foreground: scheme.onError,
             compact: compact,
-            onPressed: () => _hangUp(call, peerId),
+            onPressed: () => _actions.hangUp(peerId),
           ),
         ];
     }

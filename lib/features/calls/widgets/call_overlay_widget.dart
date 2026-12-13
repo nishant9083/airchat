@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:airchat/app/router.dart';
 import 'package:airchat/data/providers.dart';
+import 'package:airchat/features/calls/call_actions.dart';
 import 'package:airchat/features/calls/call_overlay_service.dart';
 import 'package:airchat/features/calls/call_peer.dart';
 import 'package:airchat/features/calls/call_state_provider.dart';
@@ -192,7 +193,9 @@ class CallOverlayWidget extends StatelessWidget {
                           color: Colors.green[600]!,
                           label: 'Accept',
                           onTap: () async {
-                            callProvider.acceptCall();
+                            final accepted = ref
+                                .read(callActionsProvider)
+                                .accept(user.id);
                             if (Platform.isAndroid ||
                                 Platform.isIOS ||
                                 callProvider.isVideo) {
@@ -207,9 +210,7 @@ class CallOverlayWidget extends StatelessWidget {
                                 overlay: _rootOverlay(ref),
                               );
                             }
-                            await ref
-                                .read(connectionServiceProvider)
-                                .sendCallAccept(user.id);
+                            await accepted;
                           },
                         ),
                         const SizedBox(width: 10),
@@ -217,41 +218,24 @@ class CallOverlayWidget extends StatelessWidget {
                           icon: Icons.call_end,
                           color: Colors.red[700]!,
                           label: 'Reject',
-                          onTap: () async {
-                            await callProvider.recordCallLog();
-                            callProvider.endCall();
-                            await ref
-                                .read(connectionServiceProvider)
-                                .sendCallReject(user.id);
-                          },
+                          onTap: () =>
+                              ref.read(callActionsProvider).reject(user.id),
                         ),
                       ] else if (callState == CallState.calling) ...[
                         _GlassActionButton(
                           icon: Icons.call_end,
                           color: Colors.red[700]!,
                           label: 'Cancel',
-                          onTap: () async {
-                            await callProvider.recordCallLog();
-
-                            callProvider.endCall();
-                            await ref
-                                .read(connectionServiceProvider)
-                                .sendCallEnd(user.id, callProvider.callId!);
-                          },
+                          onTap: () =>
+                              ref.read(callActionsProvider).hangUp(user.id),
                         ),
                       ] else if (callState == CallState.inCall) ...[
                         _GlassActionButton(
                           icon: Icons.call_end,
                           color: Colors.red[700]!,
                           label: 'End',
-                          onTap: () async {
-                            await callProvider.recordCallLog();
-
-                            callProvider.endCall();
-                            await ref
-                                .read(connectionServiceProvider)
-                                .sendCallEnd(user.id, callProvider.callId!);
-                          },
+                          onTap: () =>
+                              ref.read(callActionsProvider).hangUp(user.id),
                         ),
                       ],
                     ],

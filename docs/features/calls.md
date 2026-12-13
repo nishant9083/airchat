@@ -8,6 +8,9 @@ The screens and state around voice calls. The networking side is in
 | File | Role |
 |---|---|
 | `features/calls/call_state_provider.dart` | Call state machine, timer, ringtones, 60 s unanswered timeout |
+| `features/calls/call_actions.dart` | `CallControl` / `CallActions`: accept (optionally voice only), reject, hang up, mute. The call screen, floating window, banner and system call screen all use it |
+| `features/calls/system_call_ui.dart` | `SystemCallUi`: the phone's call screen. `CallKitSystemCallUi` (CallKit on iOS, full-screen incoming call on Android, via `flutter_callkit_incoming`), `NoSystemCallUi` elsewhere |
+| `features/calls/system_call_bridge.dart` | `SystemCallBridge`: keeps the system call screen and the app's call state in step |
 | `features/calls/call_event_listener.dart` | Applies signalling events to `callStateProvider` and logs the call when the other side ends or rejects it |
 | `features/calls/call_peer.dart` | `CallPeer`: id and name of the other side, for the call screens |
 | `features/calls/calling_screen.dart` | `CallScreen` (full-screen call), `DraggableOverlayWidget` (desktop floating window) and `CallButton`; both share accept, decline, mute, speaker and hang up |
@@ -75,6 +78,36 @@ saying why.
 - On desktop, video calls open the full call screen instead of the small
   floating window.
 
+## System call screen
+
+On Android and iOS, an incoming call rings with the phone's own call
+screen while AirChat is in the background: CallKit on iOS, a full-screen
+incoming call (over the lock screen) on Android. In the foreground the
+in-app banner rings instead, so it never rings twice. Turned off with
+**Settings → Use the phone's call screen**.
+
+`SystemCallBridge` keeps the two in step:
+
+- **Shown** when the call starts ringing, if the setting is on and the
+  app isn't in the foreground.
+- **Answered** in the system screen: the app answers (`CallActions.accept`)
+  and opens the call screen. Answered in the app: the system screen is
+  marked connected.
+- **Declined or ended** in the system screen: the app rejects or hangs up.
+  The call ending anywhere removes the system screen, once.
+- **Mute** follows both ways; the echo of a change is ignored.
+- Taps for calls it didn't show, or that already ended, are ignored: the
+  system reports an end back after being told to end, and that must not
+  end the next call.
+
+Calls stay out of the phone's Recents (there is no number to call back).
+Missed calls are logged by AirChat, not by the system.
+
+**Limits.** AirChat has no servers, so nothing can wake a suspended app:
+the system screen rings only while AirChat is still running in the
+background. On iOS that is shortly after leaving the app; on Android until
+the system suspends it (a foreground service is planned in M5).
+
 ## Platform differences
 
 - **Mobile:** starting a call opens `CallScreen`. The speaker button
@@ -91,6 +124,12 @@ saying why.
 active. v1.0 crashed on a late or duplicate `call_end`.
 
 ## Tests
+
+`test/features/calls/system_call_bridge_test.dart`: shown only in the
+background and with the setting on, accept/decline/end from the system
+screen, answering in the app, removed once when the call ends, a late
+system end not ending the next call, actions for calls it never showed,
+mute both ways without echo, accept only while ringing.
 
 `test/features/calls/call_screen_test.dart`: the status line for every
 state, the encrypted and unencrypted badges, the failed-audio card, mute

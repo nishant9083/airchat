@@ -17,6 +17,7 @@ its string.
 | `NSMicrophoneUsageDescription` | Voice notes and calls |
 | `NSCameraUsageDescription` | Video calls, taking photos to send, scanning QR codes |
 | `NSPhotoLibraryUsageDescription` | Choosing photos and videos to send |
+| `UIBackgroundModes` `audio`, `voip` | Call audio that keeps going in the background, and [CallKit](../features/calls.md#system-call-screen) |
 
 ## Discovery
 
@@ -32,6 +33,10 @@ Not yet tested on a real iPhone.
 
 ## Not yet done
 
-- CallKit for native incoming-call UI (M4/M5).
-- Background modes: the app stops receiving when suspended.
+- Receiving while suspended. CallKit can only ring while the app still
+  runs: waking a suspended app needs PushKit, which needs a push server,
+  and AirChat has no servers. So an iPhone rings for calls only while
+  AirChat is open or was just backgrounded.
+- CallKit and WebRTC both manage the audio session; not yet checked on a
+  real iPhone.
 - Code signing and App Store setup.

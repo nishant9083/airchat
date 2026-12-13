@@ -1,4 +1,5 @@
 import 'package:airchat/app/theme/app_theme.dart';
+import 'package:airchat/features/calls/call_actions.dart';
 import 'package:airchat/features/calls/call_peer.dart';
 import 'package:airchat/features/calls/call_state_provider.dart';
 import 'package:airchat/features/calls/calling_screen.dart';
@@ -11,6 +12,28 @@ import 'package:material_ui/material_ui.dart';
 
 const _peer = CallPeer(id: 'peer-1', name: 'Asha');
 
+/// Mute goes to the call state like the real actions; the rest is only
+/// recorded (no transport in widget tests).
+class _Control implements CallControl {
+  _Control(this.call);
+
+  final CallStateProvider call;
+  final log = <String>[];
+
+  @override
+  Future<void> accept(String peerId, {bool camera = true}) async =>
+      log.add('accept $peerId camera=$camera');
+
+  @override
+  Future<void> reject(String peerId) async => log.add('reject $peerId');
+
+  @override
+  Future<void> hangUp(String peerId) async => log.add('hang up $peerId');
+
+  @override
+  Future<void> setMuted(bool muted) => call.setMuted(muted);
+}
+
 CallStateProvider _inCall({CallMediaStatus? media}) {
   final call = CallStateProvider()
     ..currentCallUserId = _peer.id
@@ -22,15 +45,17 @@ CallStateProvider _inCall({CallMediaStatus? media}) {
   return call;
 }
 
-Future<void> _pump(
+Future<_Control> _pump(
   WidgetTester tester,
   CallStateProvider call, {
   bool showSpeaker = true,
 }) async {
+  final control = _Control(call);
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         callStateProvider.overrideWith((ref) => call),
+        callActionsProvider.overrideWithValue(control),
         // No native video in tests: the screen shows its fallbacks.
         callStreamsProvider.overrideWithValue(
           CallStreams(local: () => null, remote: () => null),
@@ -43,6 +68,7 @@ Future<void> _pump(
     ),
   );
   await tester.pump();
+  return control;
 }
 
 /// Removes the screen so its once-a-second timer stops.
@@ -125,6 +151,10 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Hang up'), findsOneWidget);
+      final control = await _pump(tester, call);
+      await tester.tap(find.bySemanticsLabel('Hang up'));
+      await tester.pump();
+      expect(control.log, ['hang up peer-1']);
       await _unmount(tester);
     });
 
@@ -226,6 +256,10 @@ void main() {
       expect(find.text('Voice only'), findsOneWidget);
       expect(find.text('Accept'), findsOneWidget);
       expect(find.text('Decline'), findsOneWidget);
+      final control = await _pump(tester, call);
+      await tester.tap(find.bySemanticsLabel('Voice only'));
+      await tester.pump();
+      expect(control.log, ['accept peer-1 camera=false']);
       await _unmount(tester);
     });
   });
