@@ -141,6 +141,31 @@ connected, after any messages still waiting; a device on AirChat 1.0/1.1
 doesn't get them (see [protocol 4.7](../transport/protocol.md#47-replies-and-message-actions)).
 Muting single chats is not built yet.
 
+## File transfers
+
+While a file is sent or received its status line shows progress, speed and
+time left ("45% · 1.2 MB/s · 12 s left"; speed is a moving average, time
+left appears after a second). The **×** button cancels it, running, paused
+or still waiting to be sent:
+
+- **Cancelling an upload** stops it on both devices; it shows
+  *Cancelled · Tap to send again*, and is not retried on reconnect.
+- **Cancelling a download** deletes what was received; the sender sees the
+  transfer as cancelled.
+- A device on AirChat 1.0/1.1 isn't told; the transfer just stops here.
+
+## Voice notes and the gallery
+
+Voice notes show a waveform read from the recording itself (16-bit WAV),
+so notes from older versions get one too. Tap or drag it to seek; the time
+shows the length until played. The media player starts only on first play.
+Other audio files fall back to a slider.
+
+**Media and files** (chat menu, or *See all* in contact info) opens the
+chat's gallery: photos and videos, files, and voice notes in tabs, grouped
+by month, with the space they take on this device. Contact info previews
+the latest 9 photos and 3 files.
+
 ## Search
 
 The search button in the header searches this chat's text messages (not
@@ -184,6 +209,12 @@ Chat menu → **Security code** opens `showSecurityCodeDialog`:
 Before the first v2 connection there is no key yet, and the dialog says so.
 
 ## Tests
+
+- `test/data/transfer_meter_test.dart`, `test/shared/media/waveform_test.dart`:
+  speed/time-left maths and WAV waveform reading.
+- `test/data/chat_service_test.dart` (cancelling transfers),
+  `test/transport/lan/file_transfer_v2_test.dart` (cancel by either side,
+  cancel while queued).
 
 - `test/features/chat/chat_view_test.dart`: reply, edit (own text only),
   react and delete for everyone, delete-for-me only for their messages,

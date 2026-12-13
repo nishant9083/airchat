@@ -22,3 +22,12 @@ class TransferInterrupted implements Exception {
   @override
   String toString() => 'TransferInterrupted: $message';
 }
+
+/// A file transfer was stopped on purpose, by this device or by the other
+/// one. It is not retried automatically.
+class TransferCanceled implements Exception {
+  const TransferCanceled(this.id);
+  final String id;
+  @override
+  String toString() => 'TransferCanceled: $id';
+}

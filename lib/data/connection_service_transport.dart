@@ -44,6 +44,10 @@ class ConnectionServiceTransport implements ChatTransport {
   ) => _connection.sendFile(id, peerId, filePath, fileName);
 
   @override
+  Future<void> cancelFile(String peerId, String id) =>
+      _connection.cancelFile(peerId, id);
+
+  @override
   Stream<Map<String, dynamic>> get receipts => _connection.receiptEvents;
 
   @override

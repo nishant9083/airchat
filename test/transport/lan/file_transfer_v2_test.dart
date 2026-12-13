@@ -144,6 +144,81 @@ void main() {
     );
   });
 
+  group('cancel', () {
+    Future<Map<String, dynamic>> status(
+      LanConnectionService s,
+      String id,
+      int status,
+    ) => s.fileTransferProgressStream.firstWhere(
+      (e) => e['id'] == id && e['status'] == status,
+    );
+
+    test('the sender cancels: both sides stop, nothing is kept', () async {
+      final file = await randomFile('big.bin', 30 * 64 * 1024);
+      final written = <int>[];
+      bob.debugOnChunkWritten = (id, index) {
+        written.add(index);
+        if (index == 3) alice.cancelFile('bob', 'c1');
+      };
+      final bobCanceled = status(bob, 'c1', TransferStatus.canceled);
+      final aliceCanceled = status(alice, 'c1', TransferStatus.canceled);
+
+      await expectLater(
+        alice.sendFile('c1', bobPeer(), file.path),
+        throwsA(isA<TransferCanceled>()),
+      );
+      await aliceCanceled;
+      await bobCanceled;
+      expect(written.length, lessThan(30));
+
+      // Sending again starts from the beginning and completes.
+      written.clear();
+      bob.debugOnChunkWritten = (id, index) => written.add(index);
+      final done = bobFinishes('c1');
+      await alice.sendFile('c1', bobPeer(), file.path);
+      expect((await done)['status'], TransferStatus.success);
+      expect(written.first, 0, reason: 'the partial data was deleted');
+    });
+
+    test(
+      'the receiver cancels: the sender stops with TransferCanceled',
+      () async {
+        final file = await randomFile('big2.bin', 30 * 64 * 1024);
+        bob.debugOnChunkWritten = (id, index) {
+          if (index == 2) bob.cancelFile('alice', 'c2');
+        };
+        final aliceCanceled = status(alice, 'c2', TransferStatus.canceled);
+        final bobCanceled = status(bob, 'c2', TransferStatus.canceled);
+
+        await expectLater(
+          alice.sendFile('c2', bobPeer(), file.path),
+          throwsA(isA<TransferCanceled>()),
+        );
+        await aliceCanceled;
+        await bobCanceled;
+        // The connection is still usable.
+        expect(alice.connectedPeers.map((p) => p.userId), contains('bob'));
+      },
+    );
+
+    test('a file cancelled while queued is never offered', () async {
+      final first = await randomFile('first.bin', 8 * 64 * 1024);
+      final second = await randomFile('second.bin', 1024);
+      final offers = <String>[];
+      final sub = bob.fileEventStream.listen(
+        (e) => offers.add(e['timestamp'] as String),
+      );
+      final a = alice.sendFile('q1', bobPeer(), first.path);
+      final b = alice.sendFile('q2', bobPeer(), second.path);
+      await alice.cancelFile('bob', 'q2');
+      await a;
+      await expectLater(b, throwsA(isA<TransferCanceled>()));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(offers, ['q1']);
+      await sub.cancel();
+    });
+  });
+
   test('a file the receiver already saved is not sent again', () async {
     final file = await randomFile('photo.jpg', 3 * 64 * 1024);
     var done = bobFinishes('m3');

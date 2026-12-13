@@ -706,6 +706,35 @@ class LanConnectionService implements BaseConnectionService {
     await _sendOn(conn, {...action, 'from': userId});
   }
 
+  /// Stops sending or receiving file [id] with [peerId] and deletes what
+  /// was received of it. Works whether or not the peer is connected: a
+  /// paused incoming file loses its partial data so it can't resume.
+  ///
+  /// A v2 peer is told with FILE_CANCEL; a v1 peer is not (v1 has no such
+  /// frame), the transfer just stops on this side.
+  Future<void> cancelFile(String peerId, String id) async {
+    final conn = _established[peerId];
+    if (conn != null) {
+      conn.canceledOut.add(id);
+      final waiting = conn.pendingAccepts[id];
+      if (waiting != null && !waiting.isCompleted) {
+        waiting.completeError(TransferCanceled(id));
+      }
+      final incoming = conn.incomingV2[id];
+      if (incoming != null) {
+        await _failIncoming(
+          conn,
+          incoming,
+          notifySender: true,
+          status: TransferStatus.canceled,
+        );
+      }
+    }
+    final store = await _partials();
+    final partial = await store.find(peerId, id);
+    if (partial != null && !partial.done) await store.delete(partial);
+  }
+
   Future<void> _close(_PeerConnection conn) async {
     _all.remove(conn);
     if (!conn.ready.isCompleted) {
@@ -778,6 +807,8 @@ class LanConnectionService implements BaseConnectionService {
     String? fileName,
   }) {
     final conn = _connectionFor(peer);
+    // A retry of a file cancelled earlier.
+    conn.canceledOut.remove(id);
     final result = conn.fileQueue.then(
       (_) => _transmitFile(conn, id, filePath, fileName: fileName),
     );
@@ -834,6 +865,7 @@ class LanConnectionService implements BaseConnectionService {
 
       for (var offset = 0; offset < cipher.length; offset += fileChunkSize) {
         if (!_all.contains(conn)) throw StateError('Connection closed');
+        if (conn.canceledOut.remove(id)) throw TransferCanceled(id);
         final end = (offset + fileChunkSize).clamp(0, cipher.length);
         conn.sendFrame(
           FrameType.fileData,
@@ -847,6 +879,9 @@ class LanConnectionService implements BaseConnectionService {
       conn.sendFrame(FrameType.fileEnd, const []);
       await conn.socket.flush();
       _emitProgress(key, id, 1.0, TransferStatus.success, force: true);
+    } on TransferCanceled {
+      _emitProgress(key, id, null, TransferStatus.canceled, force: true);
+      rethrow;
     } catch (e) {
       log('Sending $filePath failed: $e');
       _emitProgress(key, id, null, TransferStatus.failed, force: true);
@@ -996,6 +1031,9 @@ class _PeerConnection {
   /// files being received.
   final Map<String, Completer<_Accept>> pendingAccepts = {};
   final Map<String, _IncomingFileV2> incomingV2 = {};
+
+  /// Outgoing files the user cancelled; checked before and while sending.
+  final Set<String> canceledOut = {};
 
   Future<ChunkCipherWorker>? _cipherWorker;
 

@@ -54,6 +54,8 @@ extension _FileTransferV2 on LanConnectionService {
     completed.future.ignore();
     conn.pendingAccepts[id] = accepted;
     try {
+      // Cancelled while it waited behind another file.
+      if (conn.canceledOut.remove(id)) throw TransferCanceled(id);
       if (!await file.exists()) {
         throw FileSystemException('File not found', filePath);
       }
@@ -92,7 +94,13 @@ extension _FileTransferV2 on LanConnectionService {
         if (!_all.contains(conn)) {
           throw const TransferInterrupted('connection closed');
         }
-        // Cancelled by the receiver (or the connection closed).
+        // Cancelled by either side (or the connection closed).
+        if (conn.canceledOut.contains(id)) {
+          if (!completed.isCompleted) {
+            completed.completeError(TransferCanceled(id));
+          }
+          break;
+        }
         if (completed.isCompleted) break;
         final plain = await raf.read(chunkSize);
         final last = index == chunks - 1;
@@ -127,6 +135,16 @@ extension _FileTransferV2 on LanConnectionService {
         throw StateError('Receiver confirmed ${saved.offset} of $size bytes');
       }
       _emitProgress(key, id, 1.0, TransferStatus.success, force: true);
+    } on TransferCanceled {
+      log('Sending $id cancelled');
+      // Tell the receiver if we cancelled it (not if it cancelled us).
+      if (conn.canceledOut.remove(id) && _all.contains(conn)) {
+        try {
+          await _sendSealed(conn, FrameType.fileCancel, {'id': id});
+        } catch (_) {}
+      }
+      _emitProgress(key, id, null, TransferStatus.canceled, force: true);
+      rethrow;
     } catch (e) {
       final interrupted =
           e is TransferInterrupted ||
@@ -350,10 +368,12 @@ extension _FileTransferV2 on LanConnectionService {
     log('Peer cancelled file $id');
     final waiting = conn.pendingAccepts[id];
     if (waiting != null && !waiting.isCompleted) {
-      waiting.completeError(StateError('Receiver refused $id'));
+      waiting.completeError(TransferCanceled(id));
     }
     final incoming = conn.incomingV2[id];
-    if (incoming != null) await _failIncoming(conn, incoming);
+    if (incoming != null) {
+      await _failIncoming(conn, incoming, status: TransferStatus.canceled);
+    }
     return true;
   }
 
@@ -363,6 +383,7 @@ extension _FileTransferV2 on LanConnectionService {
     _PeerConnection conn,
     _IncomingFileV2 incoming, {
     bool notifySender = false,
+    int status = TransferStatus.failed,
   }) async {
     final id = incoming.partial.fileId;
     conn.incomingV2.remove(id);
@@ -370,13 +391,7 @@ extension _FileTransferV2 on LanConnectionService {
       await incoming.raf.close();
     } catch (_) {}
     await (await _partials()).delete(incoming.partial);
-    _emitProgress(
-      incoming.progressKey,
-      id,
-      null,
-      TransferStatus.failed,
-      force: true,
-    );
+    _emitProgress(incoming.progressKey, id, null, status, force: true);
     if (notifySender) {
       try {
         await _sendSealed(conn, FrameType.fileCancel, {'id': id});

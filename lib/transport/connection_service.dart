@@ -155,6 +155,11 @@ class ConnectionService {
     String fileName,
   ) async => lan.sendFile(id, _connected(userId), filePath, fileName: fileName);
 
+  /// Stops a file transfer in either direction (see
+  /// [LanConnectionService.cancelFile]).
+  Future<void> cancelFile(String userId, String id) =>
+      lan.cancelFile(userId, id);
+
   Future<void> sendReceipt(String userId, String status, List<String> ids) =>
       lan.sendReceipt(userId, status, ids);
 

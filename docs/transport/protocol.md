@@ -349,8 +349,10 @@ The receiver rejects a chunk that is out of order, fails to decrypt, has
 the wrong length, or ends the file early. It deletes what it received,
 reports the transfer failed and sends `FILE_CANCEL`.
 
-**`FILE_CANCEL`** (envelope plaintext): `{"id"}`. Either side may send it; the
-transfer fails and is not resumed.
+**`FILE_CANCEL`** (envelope plaintext): `{"id"}`. Either side may send it at
+any time, also when the user cancels. The receiver deletes its partial data;
+the sender stops sending chunks (its API throws `TransferCanceled`). The
+transfer is not resumed: sending it again starts from offset 0.
 
 **Resume.** The receiver keeps decrypted data in
 `<received files>/.partial/<key>.part` with a JSON sidecar, where `key` is

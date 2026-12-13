@@ -4,6 +4,7 @@ import 'package:airchat/app/theme/chat_colors.dart';
 import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/providers.dart';
+import 'package:airchat/data/transfer_meter.dart';
 import 'package:airchat/shared/format/time_format.dart';
 import 'package:airchat/shared/media/audio_player.dart';
 import 'package:airchat/shared/media/video_viewer.dart';
@@ -30,10 +31,14 @@ class MessageBubble extends StatelessWidget {
     this.onLongPress,
     this.onRetry,
     this.onQuoteTap,
+    this.onCancel,
   });
 
   final MessageRow msg;
   final bool selected;
+
+  /// Cancels a running or paused file transfer.
+  final VoidCallback? onCancel;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
 
@@ -116,7 +121,11 @@ class MessageBubble extends StatelessWidget {
                 ),
                 if (msg.myReaction != null || msg.theirReaction != null)
                   _Reactions(msg: msg),
-                MessageStatusLine(msg: msg, onRetry: onRetry),
+                MessageStatusLine(
+                  msg: msg,
+                  onRetry: onRetry,
+                  onCancel: onCancel,
+                ),
               ],
             ),
           ),
@@ -531,10 +540,18 @@ IconData fileIconFor(String? fileName) => switch (p
 /// Ticks: ✓ sent, ✓✓ delivered, coloured ✓✓ read. Peers on protocol v1 send
 /// no receipts, so their messages stay at ✓.
 class MessageStatusLine extends StatelessWidget {
-  const MessageStatusLine({super.key, required this.msg, this.onRetry});
+  const MessageStatusLine({
+    super.key,
+    required this.msg,
+    this.onRetry,
+    this.onCancel,
+  });
 
   final MessageRow msg;
   final VoidCallback? onRetry;
+
+  /// Shown as a cancel button while a file transfers or is paused.
+  final VoidCallback? onCancel;
 
   @override
   Widget build(BuildContext context) {
@@ -558,6 +575,32 @@ class MessageStatusLine extends StatelessWidget {
       style: style,
     );
 
+    Widget cancelButton() => IconButton(
+      onPressed: onCancel,
+      tooltip: 'Cancel transfer',
+      visualDensity: VisualDensity.compact,
+      iconSize: 16,
+      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+      padding: EdgeInsets.zero,
+      icon: Icon(Icons.close_rounded, color: style?.color),
+    );
+
+    if (msg.transferState == TransferState.canceled) {
+      final label = Text(
+        msg.outgoing && onRetry != null
+            ? 'Cancelled · Tap to send again'
+            : 'Cancelled',
+        style: style,
+      );
+      return line([
+        Icon(Icons.block, size: 14, color: style?.color),
+        const SizedBox(width: Spacing.xs),
+        if (msg.outgoing && onRetry != null)
+          InkWell(onTap: onRetry, borderRadius: Radii.smallAll, child: label)
+        else
+          label,
+      ]);
+    }
     if (msg.transferState == TransferState.failed ||
         msg.delivery == DeliveryStatus.failed) {
       final label = Text(
@@ -573,8 +616,13 @@ class MessageStatusLine extends StatelessWidget {
           InkWell(onTap: onRetry, borderRadius: Radii.smallAll, child: label),
       ]);
     }
-    if (msg.transferState == TransferState.canceled) {
-      return line([Text('Cancelled', style: style)]);
+    if (_transferring(msg)) {
+      return line([
+        Flexible(
+          child: _TransferLine(msg: msg, style: style),
+        ),
+        if (onCancel != null) cancelButton(),
+      ]);
     }
     if (msg.transferState == TransferState.paused) {
       final progress = msg.transferProgress;
@@ -584,7 +632,10 @@ class MessageStatusLine extends StatelessWidget {
       return line([
         Icon(Icons.pause_circle_outline, size: 14, color: style?.color),
         const SizedBox(width: Spacing.xs),
-        Text('Paused$percent · resumes when connected', style: style),
+        Flexible(
+          child: Text('Paused$percent · resumes when connected', style: style),
+        ),
+        if (onCancel != null) cancelButton(),
       ]);
     }
     if (!msg.outgoing) return line([time]);
@@ -611,6 +662,33 @@ class MessageStatusLine extends StatelessWidget {
       ],
       Icon(icon, size: 15, color: color, semanticLabel: label),
     ]);
+  }
+}
+
+/// "45% · 1.2 MB/s · 12 s left" for a running transfer.
+class _TransferLine extends ConsumerWidget {
+  const _TransferLine({required this.msg, required this.style});
+
+  final MessageRow msg;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rate = ref.watch(transferRateProvider(msg.id)).value;
+    final progress = msg.transferProgress;
+    final parts = [
+      if (progress != null) '${(progress * 100).floor()}%',
+      if (rate != null)
+        describeRate(rate)
+      else
+        msg.outgoing ? 'Sending' : 'Receiving',
+    ];
+    return Text(
+      parts.join(' · '),
+      style: style,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
   }
 }
 

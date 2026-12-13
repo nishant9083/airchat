@@ -482,6 +482,46 @@ class MessageRepository {
     return (await q.getSingle()).read(count) ?? 0;
   }
 
+  /// Marks a file message cancelled, whatever its transfer state (it may
+  /// still be waiting in the outbox) unless it already completed. An
+  /// outgoing one is also marked failed, so the outbox leaves it alone.
+  Future<void> markCanceled(String peerId, String id) =>
+      (_db.update(_db.messages)..where(
+            (m) =>
+                m.peerId.equals(peerId) &
+                m.id.equals(id) &
+                m.transferState.equalsValue(TransferState.completed).not(),
+          ))
+          .write(
+            const MessagesCompanion(
+              transferState: Value(TransferState.canceled),
+            ),
+          )
+          .then((_) async {
+            await (_db.update(_db.messages)..where(
+                  (m) =>
+                      m.peerId.equals(peerId) &
+                      m.id.equals(id) &
+                      m.outgoing.equals(true) &
+                      m.transferState.equalsValue(TransferState.canceled),
+                ))
+                .write(
+                  const MessagesCompanion(
+                    delivery: Value(DeliveryStatus.failed),
+                  ),
+                );
+          });
+
+  /// The size of the file attached to message [id], in any chat.
+  Future<int?> fileSizeOf(String id) async {
+    final q = _db.selectOnly(_db.messages)
+      ..addColumns([_db.messages.fileSize])
+      ..where(_db.messages.id.equals(id))
+      ..limit(1);
+    final row = await q.getSingleOrNull();
+    return row?.read(_db.messages.fileSize);
+  }
+
   Future<MessageRow?> find(String peerId, String id) => (_db.select(
     _db.messages,
   )..where((m) => m.peerId.equals(peerId) & m.id.equals(id))).getSingleOrNull();

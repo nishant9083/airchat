@@ -28,6 +28,15 @@ class FakeTransport implements ChatTransport {
   /// When set, sendFile reports a dropped connection.
   bool interrupt = false;
 
+  /// When set, sendFile reports the transfer was cancelled (by the peer).
+  bool cancelSend = false;
+  final cancelled = <(String, String)>[];
+
+  @override
+  Future<void> cancelFile(String peerId, String id) async {
+    cancelled.add((peerId, id));
+  }
+
   @override
   Stream<Map<String, dynamic>> get messageEvents => messages.stream;
   @override
@@ -90,6 +99,7 @@ class FakeTransport implements ChatTransport {
       online.remove(peerId);
       throw const TransferInterrupted('connection closed');
     }
+    if (cancelSend) throw TransferCanceled(id);
     sentFiles.add((id, peerId, filePath));
   }
 
@@ -470,4 +480,148 @@ void main() {
     expect(log.single.peer.displayName, 'Carol');
     expect(log.single.call.body, 'Incoming');
   });
+
+  group('cancelling transfers', () {
+    Future<MessageRow> incoming(String id, {int size = 1000}) async {
+      transport.files.add({
+        'from': 'bob',
+        'fileName': 'big.bin',
+        'filePath': '/r/big.bin',
+        'fileSize': size,
+        'fileType': 'file',
+        'timestamp': id,
+      });
+      await Future<void>.delayed(Duration.zero);
+      await service.idle;
+      return (await repo.find('bob', id))!;
+    }
+
+    test(
+      'cancelling an incoming file marks it and tells the transport',
+      () async {
+        await incoming('f1');
+        await service.cancelTransfer('bob', 'f1');
+        final row = (await repo.find('bob', 'f1'))!;
+        expect(row.transferState, TransferState.canceled);
+        expect(transport.cancelled, [('bob', 'f1')]);
+
+        // Progress already on its way must not revive it.
+        transport.progress.add({
+          'id': 'f1',
+          'progress': 0.5,
+          'status': TransferStatus.inProgress,
+        });
+        await Future<void>.delayed(Duration.zero);
+        await service.idle;
+        expect(
+          (await repo.find('bob', 'f1'))!.transferState,
+          TransferState.canceled,
+        );
+      },
+    );
+
+    test('a cancelled upload is not retried until the user asks', () async {
+      final src = File(p.join(tmp.path, 'a.bin'))..writeAsBytesSync([1, 2]);
+      transport.cancelSend = true;
+      await service.sendAttachment(
+        'bob',
+        sourcePath: src.path,
+        name: 'a.bin',
+        kind: MessageKind.file,
+      );
+      final row = (await repo.watchConversation('bob').first).single;
+      expect(row.transferState, TransferState.canceled);
+      expect(row.delivery, DeliveryStatus.failed);
+
+      // A reconnect doesn't send it again...
+      transport.connected.add('bob');
+      await Future<void>.delayed(Duration.zero);
+      await service.flush('bob');
+      expect(transport.sentFiles, isEmpty);
+
+      // ...but retry does.
+      transport.cancelSend = false;
+      await service.retry('bob', row.id);
+      expect(transport.sentFiles.single.$1, row.id);
+    });
+
+    test('cancelling a queued upload keeps it out of the outbox', () async {
+      transport.online.clear();
+      final src = File(p.join(tmp.path, 'b.bin'))..writeAsBytesSync([1]);
+      await service.sendAttachment(
+        'bob',
+        sourcePath: src.path,
+        name: 'b.bin',
+        kind: MessageKind.file,
+      );
+      final row = (await repo.watchConversation('bob').first).single;
+      expect(row.delivery, DeliveryStatus.queued);
+
+      await service.cancelTransfer('bob', row.id);
+      transport.online.add('bob');
+      transport.connected.add('bob');
+      await Future<void>.delayed(Duration.zero);
+      await service.flush('bob');
+      expect(transport.sentFiles, isEmpty);
+      final after = (await repo.find('bob', row.id))!;
+      expect(after.transferState, TransferState.canceled);
+      expect(after.delivery, DeliveryStatus.failed);
+    });
+
+    test('a finished transfer cannot be cancelled', () async {
+      await incoming('f2');
+      transport.progress.add({
+        'id': 'f2',
+        'progress': 1.0,
+        'status': TransferStatus.success,
+      });
+      await Future<void>.delayed(Duration.zero);
+      await service.idle;
+      await service.cancelTransfer('bob', 'f2');
+      expect(
+        (await repo.find('bob', 'f2'))!.transferState,
+        TransferState.completed,
+      );
+      expect(transport.cancelled, isEmpty);
+    });
+  });
+
+  test(
+    'progress events feed the speed meter until the transfer ends',
+    () async {
+      transport.files.add({
+        'from': 'bob',
+        'fileName': 'v.bin',
+        'filePath': '/r/v.bin',
+        'fileSize': 1000000,
+        'fileType': 'file',
+        'timestamp': 'f3',
+      });
+      await Future<void>.delayed(Duration.zero);
+      await service.idle;
+      final changes = <String>[];
+      final sub = service.meter.changes.listen(changes.add);
+      for (final f in [0.1, 0.2]) {
+        transport.progress.add({
+          'id': 'f3',
+          'progress': f,
+          'status': TransferStatus.inProgress,
+        });
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await service.idle;
+      }
+      expect(service.meter.rateOf('f3')?.bytesPerSecond, greaterThan(0));
+
+      transport.progress.add({
+        'id': 'f3',
+        'progress': 1.0,
+        'status': TransferStatus.success,
+      });
+      await Future<void>.delayed(Duration.zero);
+      await service.idle;
+      expect(service.meter.rateOf('f3'), isNull);
+      expect(changes, isNotEmpty);
+      await sub.cancel();
+    },
+  );
 }

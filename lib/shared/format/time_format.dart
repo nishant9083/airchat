@@ -28,6 +28,13 @@ const _months = [
 
 String _two(int n) => n.toString().padLeft(2, '0');
 
+/// "December 2026", or just "December" in the current year.
+String formatMonth(DateTime t, {DateTime? now}) {
+  final current = now ?? DateTime.now();
+  final month = _months[t.month - 1];
+  return t.year == current.year ? month : '$month ${t.year}';
+}
+
 DateTime _day(DateTime t) => DateTime(t.year, t.month, t.day);
 
 /// Whole calendar days from [t] to [now] (0 = same day, 1 = yesterday).

@@ -7,6 +7,7 @@ import 'package:airchat/core/utils/file_names.dart';
 import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/repositories/message_repository.dart';
 import 'package:airchat/data/repositories/peer_repository.dart';
+import 'package:airchat/data/transfer_meter.dart';
 import 'package:airchat/transport/transfer_progress.dart';
 import 'package:drift/drift.dart';
 import 'package:path/path.dart' as p;
@@ -43,6 +44,10 @@ abstract interface class ChatTransport {
     String filePath,
     String fileName,
   );
+
+  /// Stops sending or receiving file [id] and drops its partial data. Safe
+  /// to call when the peer is offline.
+  Future<void> cancelFile(String peerId, String id);
 
   /// Receipts from v2 peers: `from`, `status` (`delivered` / `read`), `ids`.
   Stream<Map<String, dynamic>> get receipts;
@@ -118,6 +123,15 @@ class ChatService {
 
   /// Running outbox flush per peer, and peers to flush again when it ends.
   final Map<String, Future<void>> _flushes = {};
+
+  /// Live speed and time left of running transfers (display only).
+  final TransferMeter meter = TransferMeter();
+
+  /// File sizes of running transfers, so the meter needs no query per event.
+  final Map<String, int?> _sizes = {};
+
+  /// Transfers cancelled here whose final event hasn't arrived yet.
+  final Set<String> _canceled = {};
   final Set<String> _flushAgain = {};
 
   /// New message ids are UUIDv7: unique and ordered by creation time.
@@ -152,6 +166,7 @@ class ChatService {
     _subs.clear();
     await _tail;
     await Future.wait(_flushes.values);
+    await meter.dispose();
   }
 
   /// Resolves once every event received so far has been stored. For tests.
@@ -340,6 +355,19 @@ class ChatService {
       TransferStatus.paused => TransferState.paused,
       _ => TransferState.inProgress,
     };
+
+    // Late progress from before a cancel must not revive the transfer.
+    if (state == TransferState.inProgress && _canceled.contains(id)) return;
+    if (state != TransferState.inProgress) _canceled.remove(id);
+
+    final fraction = (event['progress'] as num?)?.toDouble();
+    if (state == TransferState.inProgress && fraction != null) {
+      final size = _sizes[id] ??= await _messages.fileSizeOf(id);
+      if (size != null && size > 0) meter.update(id, fraction, size);
+    } else if (state != TransferState.inProgress) {
+      meter.end(id);
+      _sizes.remove(id);
+    }
 
     final now = DateTime.now();
     if (state == TransferState.inProgress) {
@@ -566,7 +594,27 @@ class ChatService {
   }
 
   /// Puts a failed message back in the outbox and tries again.
+  /// Cancels a file transfer in either direction, running or waiting.
+  ///
+  /// An outgoing file is marked failed so the outbox leaves it alone; retry
+  /// sends it again from the start. An incoming file loses what was
+  /// received; the sender has to send it again.
+  Future<void> cancelTransfer(String peerId, String id) async {
+    final row = await _messages.find(peerId, id);
+    if (row == null || row.transferState == TransferState.completed) return;
+    meter.end(id);
+    _sizes.remove(id);
+    _canceled.add(id);
+    await _messages.markCanceled(peerId, id);
+    try {
+      await _transport.cancelFile(peerId, id);
+    } catch (e) {
+      log('Cancelling $id with $peerId failed: $e');
+    }
+  }
+
   Future<void> retry(String peerId, String id) async {
+    _canceled.remove(id);
     await _messages.requeue(peerId, id);
     await flush(peerId);
   }
@@ -663,6 +711,11 @@ class ChatService {
         from: const [DeliveryStatus.sending],
       );
       return false;
+    } on TransferCanceled {
+      // Cancelled by either side: kept as cancelled, not retried, until the
+      // user taps retry.
+      await _messages.markCanceled(m.peerId, m.id);
+      return _transport.isConnected(m.peerId);
     } catch (e) {
       // Refused, unreadable file, or a v1 transfer that broke: the user can
       // retry it.

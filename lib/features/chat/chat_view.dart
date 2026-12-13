@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:airchat/app/providers/connection_state_provider.dart';
+import 'package:airchat/app/router.dart';
 import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/providers.dart';
@@ -359,6 +360,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
                       onLongPress: _toggle,
                       onRetry: (msg) =>
                           ref.read(chatServiceProvider).retry(_peerId, msg.id),
+                      onCancel: (msg) => ref
+                          .read(chatServiceProvider)
+                          .cancelTransfer(_peerId, msg.id),
                       onQuoteTap: _jumpTo,
                     ),
             ),
@@ -532,10 +536,12 @@ class _ChatViewState extends ConsumerState<ChatView> {
               peerId: _peerId,
               name: name,
             ),
+            'gallery' => context.openGallery(_peerId),
             'clear' => _clearChat(),
             _ => null,
           },
           itemBuilder: (_) => const [
+            PopupMenuItem(value: 'gallery', child: Text('Media and files')),
             PopupMenuItem(value: 'security', child: Text('Security code')),
             PopupMenuItem(value: 'clear', child: Text('Clear chat')),
           ],
@@ -553,6 +559,7 @@ class _MessageList extends StatelessWidget {
     required this.onTap,
     required this.onLongPress,
     required this.onRetry,
+    required this.onCancel,
     required this.onQuoteTap,
     this.highlight,
     this.highlightKey,
@@ -565,6 +572,7 @@ class _MessageList extends StatelessWidget {
   final void Function(MessageRow) onTap;
   final void Function(MessageRow) onLongPress;
   final void Function(MessageRow) onRetry;
+  final void Function(MessageRow) onCancel;
   final void Function(String id) onQuoteTap;
 
   /// A message to highlight, and the key to give it so it can be found.
@@ -590,6 +598,7 @@ class _MessageList extends StatelessWidget {
                 onTap: () => onTap(msg),
                 onLongPress: () => onLongPress(msg),
                 onRetry: msg.outgoing ? () => onRetry(msg) : null,
+                onCancel: () => onCancel(msg),
                 onQuoteTap: onQuoteTap,
               );
         if (highlighted) item = KeyedSubtree(key: highlightKey, child: item);

@@ -21,6 +21,12 @@ All notable changes to AirChat. Versions follow `pubspec.yaml`.
   it); edited messages say so; deleted ones leave a placeholder on both
   devices. Changes made while the other device is away are sent when it
   is back.
+- **Transfer speed, time left and cancel** on every file transfer, in
+  either direction.
+- **Voice-note waveforms** you can tap or drag to seek; voice notes no
+  longer load a media player until played.
+- **Media gallery** per chat: photos and videos, files and voice notes,
+  grouped by month.
 - **Search in a chat**, with the match highlighted and a jump to the
   message.
 - **QR codes**: show your code (Nearby or Settings) and scan another

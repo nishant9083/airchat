@@ -1,14 +1,14 @@
-import 'dart:io';
-
 import 'package:airchat/app/providers/connection_state_provider.dart';
+import 'package:airchat/app/router.dart';
 import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/providers.dart';
+import 'package:airchat/features/chat/gallery/chat_gallery_page.dart';
 import 'package:airchat/features/chat/open_attachment.dart';
+import 'package:airchat/features/chat/widgets/media_tile.dart';
 import 'package:airchat/features/chat/widgets/message_bubble.dart';
 import 'package:airchat/features/chat/widgets/security_code_dialog.dart';
 import 'package:airchat/shared/format/time_format.dart';
-import 'package:airchat/shared/media/video_viewer.dart';
 import 'package:airchat/shared/widgets/peer_avatar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,6 +18,11 @@ import 'package:material_ui/material_ui.dart';
 /// drawer otherwise.
 class ContactInfo extends ConsumerWidget {
   const ContactInfo({super.key, required this.peerId, this.onClose});
+
+  /// How many photos/videos and files the panel shows; the rest are in the
+  /// gallery.
+  static const previewMedia = 9;
+  static const previewFiles = 3;
 
   final String peerId;
 
@@ -34,16 +39,11 @@ class ContactInfo extends ConsumerWidget {
         ref.watch(sharedMediaProvider(peerId)).value ?? const <MessageRow>[];
     final name = peer?.displayName ?? conn.discovered[peerId] ?? 'Unknown';
     final presence = conn.presenceOf(peerId);
-    final media = [
-      for (final m in shared)
-        if ((m.kind == MessageKind.image || m.kind == MessageKind.video) &&
-            isAttachmentReady(m))
-          m,
-    ];
-    final files = [
-      for (final m in shared)
-        if (m.kind == MessageKind.file) m,
-    ];
+    final items = GalleryItems.of(shared);
+    final media = items.media;
+    final files = items.files;
+    final anything =
+        media.isNotEmpty || files.isNotEmpty || items.voice.isNotEmpty;
 
     return CustomScrollView(
       slivers: [
@@ -112,8 +112,8 @@ class ContactInfo extends ConsumerWidget {
                 mainAxisSpacing: Spacing.xs,
                 crossAxisSpacing: Spacing.xs,
               ),
-              itemCount: media.length,
-              itemBuilder: (context, i) => _MediaTile(
+              itemCount: media.length.clamp(0, previewMedia),
+              itemBuilder: (context, i) => MediaTile(
                 msg: media[i],
                 onTap: () => openAttachment(context, media[i], media),
               ),
@@ -124,7 +124,7 @@ class ContactInfo extends ConsumerWidget {
           const _Empty(text: 'No files yet')
         else
           SliverList.builder(
-            itemCount: files.length,
+            itemCount: files.length.clamp(0, previewFiles),
             itemBuilder: (context, i) {
               final f = files[i];
               return ListTile(
@@ -144,6 +144,20 @@ class ContactInfo extends ConsumerWidget {
                 onTap: () => openAttachment(context, f, files),
               );
             },
+          ),
+        if (anything)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Spacing.l),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => context.openGallery(peerId),
+                  icon: const Icon(Icons.photo_library_outlined),
+                  label: const Text('See all media, files and voice notes'),
+                ),
+              ),
+            ),
           ),
         const SliverToBoxAdapter(child: SizedBox(height: Spacing.xl)),
       ],
@@ -196,48 +210,4 @@ class _Empty extends StatelessWidget {
       ),
     ),
   );
-}
-
-class _MediaTile extends StatelessWidget {
-  const _MediaTile({required this.msg, required this.onTap});
-
-  final MessageRow msg;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final isVideo = msg.kind == MessageKind.video;
-    return ClipRRect(
-      borderRadius: Radii.smallAll,
-      child: Material(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        child: InkWell(
-          onTap: onTap,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              if (isVideo)
-                VideoThumbnailWidget(filePath: msg.filePath!)
-              else
-                Image.file(
-                  File(msg.filePath!),
-                  fit: BoxFit.cover,
-                  cacheWidth: 240,
-                  errorBuilder: (_, _, _) =>
-                      const Icon(Icons.broken_image_outlined),
-                ),
-              if (isVideo)
-                const Center(
-                  child: Icon(
-                    Icons.play_circle_fill,
-                    color: Colors.white,
-                    size: 32,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }

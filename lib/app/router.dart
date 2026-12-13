@@ -1,6 +1,7 @@
 import 'package:airchat/features/calls/call_peer.dart';
 import 'package:airchat/features/calls/calling_screen.dart';
 import 'package:airchat/features/chat/chat_screen.dart';
+import 'package:airchat/features/chat/gallery/chat_gallery_page.dart';
 import 'package:airchat/features/home/home_screen.dart';
 import 'package:airchat/features/qr/contact_code.dart';
 import 'package:airchat/features/qr/scan_page.dart';
@@ -23,6 +24,9 @@ abstract final class AppRoutes {
   /// `/call/<peerId>?name=<display name>`: the full calling screen.
   static const call = '/call/:peerId';
 
+  /// `/gallery/<peerId>`: photos, videos, files and voice notes of a chat.
+  static const gallery = '/gallery/:peerId';
+
   /// The camera, scanning another device's QR code. Pops with a
   /// [ContactCode].
   static const scan = '/scan';
@@ -31,6 +35,9 @@ abstract final class AppRoutes {
   static const media = '/media';
 
   static String chatOf(String peerId) => '/chat/${Uri.encodeComponent(peerId)}';
+
+  static String galleryOf(String peerId) =>
+      '/gallery/${Uri.encodeComponent(peerId)}';
 
   static String callOf(CallPeer peer) => Uri(
     path: '/call/${Uri.encodeComponent(peer.id)}',
@@ -75,6 +82,11 @@ GoRouter createRouter({String initialLocation = AppRoutes.home}) => GoRouter(
         );
       },
     ),
+    GoRoute(
+      path: AppRoutes.gallery,
+      builder: (_, state) =>
+          ChatGalleryPage(peerId: state.pathParameters['peerId']!),
+    ),
     GoRoute(path: AppRoutes.scan, builder: (_, _) => const ScanCodePage()),
     GoRoute(
       path: AppRoutes.media,
@@ -112,6 +124,9 @@ extension AppNavigation on BuildContext {
   Future<void> openCall(CallPeer peer) => push(AppRoutes.callOf(peer));
 
   Future<void> openSettings() => push(AppRoutes.settings);
+
+  /// Everything shared in the chat with [peerId].
+  Future<void> openGallery(String peerId) => push(AppRoutes.galleryOf(peerId));
 
   /// Opens the scanner; completes with the code scanned, or null.
   Future<ContactCode?> scanCode() => push<ContactCode>(AppRoutes.scan);

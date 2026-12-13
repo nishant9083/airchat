@@ -4,6 +4,7 @@ import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/repositories/identity_repository.dart';
 import 'package:airchat/data/repositories/message_repository.dart';
 import 'package:airchat/data/repositories/peer_repository.dart';
+import 'package:airchat/data/transfer_meter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// The open database. Overridden at startup (see `app/bootstrap.dart`) and
@@ -71,8 +72,19 @@ final sharedMediaProvider = StreamProvider.family<List<MessageRow>, String>(
     MessageKind.image,
     MessageKind.video,
     MessageKind.file,
+    MessageKind.audio,
   }),
 );
+
+/// Speed and time left of a running transfer, by message id; null until
+/// there is enough data or once it ends.
+final transferRateProvider = StreamProvider.autoDispose
+    .family<TransferRate?, String>((ref, id) {
+      final meter = ref.watch(chatServiceProvider).meter;
+      return meter.changes
+          .where((changed) => changed == id)
+          .map((_) => meter.rateOf(id));
+    });
 
 /// One stored peer, or null if we have never talked to them.
 final peerProvider = StreamProvider.family<PeerRow?, String>(
