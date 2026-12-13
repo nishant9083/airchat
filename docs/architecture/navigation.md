@@ -11,6 +11,9 @@ routes live in `lib/app/router.dart`.
 | `/settings` | `SettingsScreen` | Same page on every platform |
 | `/chat/<peerId>` | `ChatScreen` | Windows narrower than 840. Wider windows show the chat beside the list instead, without a route |
 | `/call/<peerId>?name=<name>` | `CallScreen` | The full calling screen (phones). On desktop calls use the floating window |
+| `/welcome` | `WelcomePage` | First run; every route redirects here until a name is saved ([onboarding](../features/onboarding.md)) |
+| `/troubleshoot` | `TroubleshootPage` | "Can't see a device?"; `context.openTroubleshooter()` ([troubleshooter](../features/troubleshooter.md)) |
+| `/gallery/<peerId>` | `ChatGalleryPage` | A chat's media, files and voice notes; `context.openGallery(peerId)` |
 | `/scan` | `ScanCodePage` | The camera, scanning a QR code; `context.scanCode()` completes with the `ContactCode` or null. See [QR codes](../features/qr.md) |
 | `/media` | `FullScreenImageViewer` or `VideoViewer` | Needs a `MediaViewerArgs` as `extra`; without one it redirects home |
 

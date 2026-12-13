@@ -90,6 +90,21 @@ if (context.windowSize.showsTwoPanes) { ... }
 
 So a narrow desktop window gets the phone layout and a tablet the wide one.
 
+## Accessibility
+
+- Every screen keeps to Flutter's accessibility guidelines, checked in
+  widget tests with `meetsGuideline`: tap targets at least 48×48
+  (`androidTapTargetGuideline`), every tappable thing labelled
+  (`labeledTapTargetGuideline`), and text contrast of at least 4.5:1
+  (`textContrastGuideline`). Covered: home (phone and desktop widths),
+  chat, welcome flow, troubleshooter.
+- Bubble colours are checked against WCAG AA separately
+  (`chat_colors_test.dart`).
+- Icon-only buttons have tooltips, which double as screen-reader labels;
+  headings on new screens are marked `Semantics(header: true)`.
+- The voice-note waveform is a screen-reader slider (increase/decrease
+  seek by 10%).
+
 ## Status
 
 - **Step 1:** theme, tokens and breakpoints.
@@ -97,5 +112,5 @@ So a narrow desktop window gets the phone layout and a tablet the wide one.
   them, with no hard-coded colours. Fixed colours remain only where they
   sit on top of photos and video (play buttons, progress over media).
 - Still to restyle: the calling screen and the desktop call window (with
-  M4's new calls), the media viewers and the first-run name prompt
-  (step 7).
+  M4's new calls) and the media viewers. Step 7 replaced the first-run
+  name prompt with the [welcome flow](../features/onboarding.md).

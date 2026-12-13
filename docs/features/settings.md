@@ -17,7 +17,7 @@ reads well on desktop.
 | Profile | Your name | `displayName` | Saved with the check button or Enter. If discovery is running it restarts, so other devices see the new name right away |
 | Appearance | Theme | `themeMode` | Applied immediately through `themeModeProvider` |
 | Appearance | Match system colours | `useSystemColors` | Builds the colours from the platform accent instead of the brand blue. Shown only where the platform has an accent (Android 12+, Windows, macOS, Linux). See [design system](../architecture/design-system.md) |
-| Notifications | Message notifications | `messageNotifications` (default on) | When off, no notification is shown for new messages. Incoming call alerts are not affected |
+| Notifications | Message notifications | `messageNotifications` (default on) | When off, no notification is shown for new messages. Incoming call alerts are not affected. Turning it on asks for the system permission where needed |
 | Notifications | Keep running in the tray | `closeToTray` (default on) | Desktop only. Closing the window hides AirChat to the [tray](../platforms/desktop.md#system-tray); off, closing quits |
 | Notifications | Keyboard shortcuts | — | Desktop only. Lists the [shortcuts](../platforms/desktop.md#keyboard-shortcuts) |
 | Network | This device | — | This device's addresses and TCP port, for connecting by address from another device |

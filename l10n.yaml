@@ -1,0 +1,6 @@
+# App strings. See docs/development (local) and docs/architecture/localisation.md.
+arb-dir: lib/l10n
+template-arb-file: app_en.arb
+output-localization-file: app_localizations.dart
+output-class: AppLocalizations
+nullable-getter: false

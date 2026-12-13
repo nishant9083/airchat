@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -18,8 +19,18 @@ class NotificationUtil {
         AndroidInitializationSettings('@mipmap/ic_launcher');
     final InitializationSettings initSettings = InitializationSettings(
       android: androidSettings,
-      iOS: DarwinInitializationSettings(),
-      macOS: DarwinInitializationSettings(),
+      // Permission is asked in the welcome flow, after explaining why
+      // (requestPermission below), not at every start.
+      iOS: DarwinInitializationSettings(
+        requestAlertPermission: false,
+        requestBadgePermission: false,
+        requestSoundPermission: false,
+      ),
+      macOS: DarwinInitializationSettings(
+        requestAlertPermission: false,
+        requestBadgePermission: false,
+        requestSoundPermission: false,
+      ),
       linux: LinuxInitializationSettings(defaultActionName: 'Open'),
       windows: WindowsInitializationSettings(
         appName: 'AirChat',
@@ -34,14 +45,42 @@ class NotificationUtil {
         // Handle notification tap if needed
       },
     );
-    // Android 13+ blocks notifications until the user grants
-    // POST_NOTIFICATIONS at runtime. iOS/macOS ask during initialize().
-    await _plugin
-        .resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin
-        >()
-        ?.requestNotificationsPermission();
     _initialized = true;
+  }
+
+  /// Whether this platform asks the user before showing notifications
+  /// (Android 13+, iOS, macOS). Windows and Linux don't.
+  static bool get needsPermission =>
+      Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
+
+  /// Asks for permission to show notifications; true if granted (or not
+  /// needed). Called from the welcome flow and the settings switch.
+  static Future<bool> requestPermission() async {
+    if (Platform.isAndroid) {
+      return await _plugin
+              .resolvePlatformSpecificImplementation<
+                AndroidFlutterLocalNotificationsPlugin
+              >()
+              ?.requestNotificationsPermission() ??
+          false;
+    }
+    if (Platform.isIOS) {
+      return await _plugin
+              .resolvePlatformSpecificImplementation<
+                IOSFlutterLocalNotificationsPlugin
+              >()
+              ?.requestPermissions(alert: true, badge: true, sound: true) ??
+          false;
+    }
+    if (Platform.isMacOS) {
+      return await _plugin
+              .resolvePlatformSpecificImplementation<
+                MacOSFlutterLocalNotificationsPlugin
+              >()
+              ?.requestPermissions(alert: true, badge: true, sound: true) ??
+          false;
+    }
+    return true;
   }
 
   /// Show a simple notification (e.g., for message)

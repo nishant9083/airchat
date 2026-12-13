@@ -9,6 +9,7 @@ import 'package:airchat/data/repositories/message_repository.dart';
 import 'package:airchat/data/repositories/peer_repository.dart';
 import 'package:airchat/features/chat/chat_view.dart';
 import 'package:airchat/features/home/home_shell.dart';
+import 'package:airchat/l10n/l10n.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:airchat/transport/lan/lan_connection_service.dart';
 import 'package:drift/drift.dart' show Value;
@@ -90,6 +91,8 @@ void main() {
           connectionServiceProvider.overrideWithValue(connection),
         ],
         child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           theme: AirChatTheme.light(),
           home: HomeShell(onStartDiscovery: () {}, onStopDiscovery: () {}),
         ),
@@ -201,5 +204,17 @@ void main() {
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
     await unmount(tester);
+  });
+
+  testWidgets('home meets the accessibility guidelines', (tester) async {
+    final handle = tester.ensureSemantics();
+    for (final size in const [Size(400, 800), Size(1200, 800)]) {
+      await pumpShell(tester, size);
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      await unmount(tester);
+    }
+    handle.dispose();
   });
 }

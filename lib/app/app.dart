@@ -4,6 +4,7 @@ import 'package:airchat/app/theme/app_theme.dart';
 import 'package:airchat/features/calls/call_event_listener.dart';
 import 'package:airchat/features/calls/call_state_provider.dart';
 import 'package:airchat/features/calls/widgets/call_overlay_widget.dart';
+import 'package:airchat/l10n/l10n.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -31,6 +32,8 @@ class AirChatApp extends ConsumerWidget {
       themeMode: appearance.themeMode,
       debugShowCheckedModeBanner: false,
       routerConfig: ref.watch(routerProvider),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       builder: (context, child) => _CallBannerHost(child: child),
     );
   }

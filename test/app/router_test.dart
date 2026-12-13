@@ -33,6 +33,9 @@ void main() {
       AppRoutes.chatOf('x'),
       AppRoutes.callOf(const CallPeer(id: 'x', name: 'X')),
       AppRoutes.media,
+      AppRoutes.welcome,
+      AppRoutes.troubleshoot,
+      AppRoutes.galleryOf('x'),
     ]) {
       expect(
         router.configuration.findMatch(Uri.parse(location)).isNotEmpty,
@@ -40,5 +43,12 @@ void main() {
         reason: location,
       );
     }
+  });
+
+  test('the welcome flow is forced until a name is saved', () {
+    expect(welcomeRedirect(AppRoutes.settings, due: true), AppRoutes.welcome);
+    expect(welcomeRedirect(AppRoutes.welcome, due: true), isNull);
+    expect(welcomeRedirect(AppRoutes.welcome, due: false), AppRoutes.home);
+    expect(welcomeRedirect(AppRoutes.settings, due: false), isNull);
   });
 }

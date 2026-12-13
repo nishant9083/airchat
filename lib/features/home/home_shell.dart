@@ -13,6 +13,7 @@ import 'package:airchat/features/home/widgets/chat_list.dart';
 import 'package:airchat/features/home/widgets/empty_state.dart';
 import 'package:airchat/features/home/widgets/exit_popup.dart';
 import 'package:airchat/features/home/widgets/nearby_list.dart';
+import 'package:airchat/l10n/l10n.dart';
 import 'package:airchat/shared/layout/window_size.dart';
 import 'package:airchat/shared/widgets/peer_avatar.dart';
 import 'package:airchat/transport/connection_service.dart';
@@ -22,15 +23,21 @@ import 'package:material_ui/material_ui.dart';
 
 /// The home screen's sections.
 enum HomeTab {
-  chats('Chats', Icons.chat_bubble_outline, Icons.chat_bubble),
-  nearby('Nearby', Icons.wifi_tethering, Icons.wifi_tethering),
-  calls('Calls', Icons.call_outlined, Icons.call);
+  chats(Icons.chat_bubble_outline, Icons.chat_bubble),
+  nearby(Icons.wifi_tethering, Icons.wifi_tethering),
+  calls(Icons.call_outlined, Icons.call);
 
-  const HomeTab(this.label, this.icon, this.selectedIcon);
+  const HomeTab(this.icon, this.selectedIcon);
 
-  final String label;
   final IconData icon;
   final IconData selectedIcon;
+
+  /// The tab's name in the current language.
+  String label(BuildContext context) => switch (this) {
+    chats => context.l10n.tabChats,
+    nearby => context.l10n.tabNearby,
+    calls => context.l10n.tabCalls,
+  };
 }
 
 /// The home screen's layout, one for every window size:
@@ -143,7 +150,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     child: SearchBar(
       controller: _search,
       focusNode: _searchFocus,
-      hintText: 'Search ${_tab.label.toLowerCase()}',
+      hintText: 'Search ${_tab.label(context).toLowerCase()}',
       leading: const Icon(Icons.search),
       elevation: const WidgetStatePropertyAll(0),
       constraints: const BoxConstraints(minHeight: 48),
@@ -194,7 +201,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
               NavigationDestination(
                 icon: icon(tab, selected: false),
                 selectedIcon: icon(tab, selected: true),
-                label: tab.label,
+                label: tab.label(context),
               ),
           ],
         ),
@@ -226,19 +233,25 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                     NavigationRailDestination(
                       icon: icon(tab, selected: false),
                       selectedIcon: icon(tab, selected: true),
-                      label: Text(tab.label),
+                      label: Text(tab.label(context)),
                     ),
                 ],
               ),
               const VerticalDivider(width: 1),
               if (!size.showsTwoPanes)
                 Expanded(
-                  child: _ListWithTitle(title: _tab.label, child: listPane),
+                  child: _ListWithTitle(
+                    title: _tab.label(context),
+                    child: listPane,
+                  ),
                 )
               else ...[
                 SizedBox(
                   width: 360,
-                  child: _ListWithTitle(title: _tab.label, child: listPane),
+                  child: _ListWithTitle(
+                    title: _tab.label(context),
+                    child: listPane,
+                  ),
                 ),
                 const VerticalDivider(width: 1),
                 Expanded(

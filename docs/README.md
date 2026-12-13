@@ -17,7 +17,8 @@ to work on it.
 - [Overview](architecture/overview.md): layers, startup sequence, rules between layers
 - [Project structure](architecture/project-structure.md): every folder and file
 - [Navigation](architecture/navigation.md): pages, routes and how to open them
-- [Design system](architecture/design-system.md): colours, type, spacing, breakpoints
+- [Design system](architecture/design-system.md): colours, type, spacing, breakpoints, accessibility
+- [Localisation](architecture/localisation.md): ARB strings, adding a language
 
 **Transport (networking)**
 - [Transport overview](transport/overview.md): connections, keepalive, reconnecting, sending, file transfer
@@ -35,12 +36,14 @@ to work on it.
 **Features**
 - [Home](features/home.md) · [Chat](features/chat.md) · [Calls](features/calls.md) ·
   [Settings](features/settings.md) · [QR codes](features/qr.md) ·
-  [Onboarding](features/onboarding.md)
+  [Onboarding](features/onboarding.md) ·
+  [Troubleshooter](features/troubleshooter.md)
 
 **Platforms**
 - [Support matrix](platforms/README.md) · [Android](platforms/android.md) ·
   [iOS](platforms/ios.md) · [macOS](platforms/macos.md) ·
-  [Windows](platforms/windows.md) · [Linux](platforms/linux.md)
+  [Windows](platforms/windows.md) · [Linux](platforms/linux.md) ·
+  [Desktop extras](platforms/desktop.md)
 
 ## Keeping docs current
 

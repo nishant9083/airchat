@@ -21,6 +21,13 @@ All notable changes to AirChat. Versions follow `pubspec.yaml`.
   it); edited messages say so; deleted ones leave a placeholder on both
   devices. Changes made while the other device is away are sent when it
   is back.
+- **Welcome flow** on first run (what AirChat is, your name, and
+  notifications with an explanation before the system asks), replacing
+  the name dialog.
+- **"Can't see a device?"** helper under Nearby, with live checks of this
+  device, things to check on both, and ways to connect directly.
+- Accessibility guideline checks (tap targets, labels, contrast) on the
+  main screens; app strings moving to ARB files for translation.
 - **Desktop:** closing the window keeps AirChat running in the system
   tray; drag files onto a chat or paste images and copied files to send
   them; keyboard shortcuts (Ctrl+/ lists them).

@@ -3,7 +3,6 @@ import 'package:airchat/app/providers/connection_state_provider.dart';
 import 'package:airchat/core/logging/log.dart';
 import 'package:airchat/core/notifications/notification_util.dart';
 import 'package:airchat/features/home/home_shell.dart';
-import 'package:airchat/features/onboarding/display_name_prompt.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -30,7 +29,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     WidgetsBinding.instance.addObserver(this);
     final connProvider = ref.read(connectionStateProvider);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      await showDisplayNamePrompt(context);
       await _startDiscovery(connProvider);
       await _connection.startServer();
     });

@@ -209,4 +209,14 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     await unmount(tester);
   });
+
+  testWidgets('the chat meets the accessibility guidelines', (tester) async {
+    final handle = tester.ensureSemantics();
+    await pumpChat(tester);
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(textContrastGuideline));
+    await unmount(tester);
+    handle.dispose();
+  });
 }

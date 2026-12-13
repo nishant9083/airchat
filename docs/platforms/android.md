@@ -22,7 +22,7 @@ and to existing installs.
 | `CHANGE_WIFI_MULTICAST_STATE` | Added by the `bonsoir` plugin: the Wi-Fi multicast lock for mDNS (and broadcasts) |
 | `ACCESS_WIFI_STATE`, `ACCESS_NETWORK_STATE` | Reading network state |
 | `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS` | Voice notes and calls |
-| `POST_NOTIFICATIONS` | Message and call notifications (asked at runtime on Android 13+) |
+| `POST_NOTIFICATIONS` | Message and call notifications (asked in the [welcome flow](../features/onboarding.md) on Android 13+) |
 | `USE_FULL_SCREEN_INTENT` | Incoming-call screen over the lock screen |
 | `READ_EXTERNAL_STORAGE` (≤ API 32) | Picking files on Android 12 and older |
 | `CAMERA` | Added by the `mobile_scanner` plugin: scanning [QR codes](../features/qr.md), asked the first time. The camera for photos goes through the system camera app and needs no permission |

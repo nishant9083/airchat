@@ -1,8 +1,10 @@
 import 'package:airchat/app/providers/connection_state_provider.dart';
+import 'package:airchat/app/router.dart';
 import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/features/home/widgets/connect_by_address_dialog.dart';
 import 'package:airchat/features/home/widgets/empty_state.dart';
 import 'package:airchat/features/qr/qr_flow.dart';
+import 'package:airchat/l10n/l10n.dart';
 import 'package:airchat/shared/widgets/peer_avatar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -201,6 +203,11 @@ class _ConnectActions extends ConsumerWidget {
         onPressed: onConnectByAddress,
         icon: const Icon(Icons.lan_outlined),
         label: const Text('Connect by address'),
+      ),
+      TextButton.icon(
+        onPressed: () => context.openTroubleshooter(),
+        icon: const Icon(Icons.help_outline),
+        label: Text(context.l10n.troubleOpen),
       ),
     ],
   );

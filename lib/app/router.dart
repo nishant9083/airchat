@@ -1,8 +1,11 @@
+import 'package:airchat/core/storage/hive_boxes.dart';
 import 'package:airchat/features/calls/call_peer.dart';
 import 'package:airchat/features/calls/calling_screen.dart';
 import 'package:airchat/features/chat/chat_screen.dart';
 import 'package:airchat/features/chat/gallery/chat_gallery_page.dart';
 import 'package:airchat/features/home/home_screen.dart';
+import 'package:airchat/features/home/troubleshoot_page.dart';
+import 'package:airchat/features/onboarding/welcome_page.dart';
 import 'package:airchat/features/qr/contact_code.dart';
 import 'package:airchat/features/qr/scan_page.dart';
 import 'package:airchat/features/settings/settings_screen.dart';
@@ -26,6 +29,13 @@ abstract final class AppRoutes {
 
   /// `/gallery/<peerId>`: photos, videos, files and voice notes of a chat.
   static const gallery = '/gallery/:peerId';
+
+  /// First run: what AirChat is, your name, notifications. Every other
+  /// route redirects here until a name is saved.
+  static const welcome = '/welcome';
+
+  /// Why other devices may not show up, with live checks.
+  static const troubleshoot = '/troubleshoot';
 
   /// The camera, scanning another device's QR code. Pops with a
   /// [ContactCode].
@@ -58,11 +68,35 @@ class MediaViewerArgs {
   final bool video;
 }
 
+/// Where to send [location]: to the welcome flow while it is [due], away
+/// from it once done, otherwise nowhere (null).
+String? welcomeRedirect(String location, {required bool due}) {
+  final atWelcome = location == AppRoutes.welcome;
+  if (due && !atWelcome) return AppRoutes.welcome;
+  if (!due && atWelcome) return AppRoutes.home;
+  return null;
+}
+
 /// Builds the router. Kept separate from [routerProvider] so tests can
 /// create one with another initial location.
-GoRouter createRouter({String initialLocation = AppRoutes.home}) => GoRouter(
+///
+/// [needsWelcome] says whether the first-run flow is still due (no name
+/// saved); tests leave it out.
+GoRouter createRouter({
+  String initialLocation = AppRoutes.home,
+  bool Function()? needsWelcome,
+}) => GoRouter(
   initialLocation: initialLocation,
+  redirect: (_, state) => welcomeRedirect(
+    state.matchedLocation,
+    due: needsWelcome?.call() ?? false,
+  ),
   routes: [
+    GoRoute(path: AppRoutes.welcome, builder: (_, _) => const WelcomePage()),
+    GoRoute(
+      path: AppRoutes.troubleshoot,
+      builder: (_, _) => const TroubleshootPage(),
+    ),
     GoRoute(path: AppRoutes.home, builder: (_, _) => const HomeScreen()),
     GoRoute(
       path: AppRoutes.settings,
@@ -112,7 +146,12 @@ GoRouter createRouter({String initialLocation = AppRoutes.home}) => GoRouter(
 /// banner sits above the navigator), so code there can navigate without a
 /// global navigator key.
 final routerProvider = Provider<GoRouter>((ref) {
-  final router = createRouter();
+  final router = createRouter(
+    needsWelcome: () =>
+        ((HiveBoxes.settingsBox.get(SettingsKeys.displayName) as String?) ?? '')
+            .trim()
+            .isEmpty,
+  );
   ref.onDispose(router.dispose);
   return router;
 });
@@ -124,6 +163,9 @@ extension AppNavigation on BuildContext {
   Future<void> openCall(CallPeer peer) => push(AppRoutes.callOf(peer));
 
   Future<void> openSettings() => push(AppRoutes.settings);
+
+  /// The "can't see a device?" helper.
+  Future<void> openTroubleshooter() => push(AppRoutes.troubleshoot);
 
   /// Everything shared in the chat with [peerId].
   Future<void> openGallery(String peerId) => push(AppRoutes.galleryOf(peerId));

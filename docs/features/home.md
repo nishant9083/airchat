@@ -58,7 +58,8 @@ before closing the app.
   starts and stops discovery; when off, other devices can still connect to
   this one. If discovery fails to start, an error card offers **Retry**.
   Below the list (or in the empty state): **Scan code** (phones and macOS),
-  **My code** and **Connect by address**; see [QR codes](qr.md).
+  **My code** and **Connect by address**; see [QR codes](qr.md). **Can't see a device?** opens the
+  [troubleshooter](troubleshooter.md).
 - **Calls** (`callLogProvider`): outgoing, incoming, missed (in red) and not
   answered, with duration and time. Tapping opens the chat; the phone button
   calls back.
@@ -78,11 +79,12 @@ device's own addresses and port. See
 
 ## What happens on start
 
-1. `showDisplayNamePrompt` asks for a name if none is stored
-   ([onboarding](onboarding.md)).
-2. Discovery starts (`ConnectionService.startDiscovery`, via
+Home is only reached once a name is saved: before that the router shows
+the [welcome flow](onboarding.md).
+
+1. Discovery starts (`ConnectionService.startDiscovery`, via
    `connectionServiceProvider`).
-3. The TCP server starts (`ConnectionService.startServer`).
+2. The TCP server starts (`ConnectionService.startServer`).
 
 Incoming messages and files are stored by `ChatService` for the whole app
 lifetime (see [storage](../data/storage.md#writing-chatservice)), whether or
