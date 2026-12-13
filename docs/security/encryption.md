@@ -36,7 +36,10 @@ wiped.
   DPAPI on Windows, the Secret Service (GNOME Keyring, KWallet) on Linux.
 - Builds before 1.2 kept it in the settings file. On first start it is
   copied to the keystore, read back, and only then deleted from the file,
-  so the device keeps its identity and contacts see no key change.
+  so the device keeps its identity and contacts see no key change. The
+  settings file is then compacted: Hive only appends a "deleted" record,
+  so without it the old record, key included, would stay on disk.
+  Checked on an Android phone upgrading from the previous build.
 - If the keystore fails (for example a Linux desktop without a running
   keyring) the key stays in the settings file rather than being replaced:
   a new key would look like a different device to every contact.

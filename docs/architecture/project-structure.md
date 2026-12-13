@@ -131,6 +131,11 @@ flutter test integration_test -d <device id>
 
 CI doesn't run it (no device there).
 
+**It deletes AirChat's data on that device.** `flutter test` uninstalls
+the app when the test ends (and may uninstall first if the installed build
+can't be updated in place), so the device loses its name, device id,
+identity key and chats. Use a test device, or back up first.
+
 ## Naming
 
 - Files: `snake_case.dart`. One main public class per file, named after it.

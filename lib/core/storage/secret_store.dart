@@ -60,6 +60,11 @@ class BoxSecretStore implements SecretStore {
   @override
   Future<void> write(String key, String value) => box.put(key, value);
 
+  /// Deletes and compacts: Hive appends a "deleted" record, and the old
+  /// record, secret included, stays in the file until it is rewritten.
   @override
-  Future<void> delete(String key) => box.delete(key);
+  Future<void> delete(String key) async {
+    await box.delete(key);
+    await box.compact();
+  }
 }
