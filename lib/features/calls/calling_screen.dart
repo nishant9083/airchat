@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:airchat/features/calls/call_peer.dart';
 import 'package:airchat/features/calls/call_state_provider.dart';
-import 'package:airchat/transport/calls/lan_call_service.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,7 +19,6 @@ class CallScreen extends ConsumerStatefulWidget {
 
 class _CallScreenState extends ConsumerState<CallScreen>
     with SingleTickerProviderStateMixin {
-  final LanCallService _callService = LanCallService();
   late AnimationController _avatarPulseController;
   late Animation<double> _avatarPulse;
   Timer? _uiTimer;
@@ -77,7 +75,7 @@ class _CallScreenState extends ConsumerState<CallScreen>
     await callProvider.recordCallLog();
     callProvider.endCall();
     await ref.read(connectionServiceProvider).sendCallReject(widget.user.id);
-    await _callService.endCall();
+    await ref.read(connectionServiceProvider).endCallAudio();
     // if (mounted) Navigator.of(context).pop();
   }
 
@@ -87,7 +85,7 @@ class _CallScreenState extends ConsumerState<CallScreen>
     await ref
         .read(connectionServiceProvider)
         .sendCallEnd(widget.user.id, callProvider.callId!);
-    await _callService.endCall();
+    await ref.read(connectionServiceProvider).endCallAudio();
   }
 
   @override
@@ -288,7 +286,11 @@ class _CallScreenState extends ConsumerState<CallScreen>
                           onTap: () {
                             setState(() {
                               _isMuted = !_isMuted;
-                              _callService.setMuted(_isMuted);
+                              unawaited(
+                                ref
+                                    .read(connectionServiceProvider)
+                                    .setCallMuted(_isMuted),
+                              );
                             });
                           },
                           isActive: _isMuted,
@@ -300,7 +302,9 @@ class _CallScreenState extends ConsumerState<CallScreen>
                           label: _isSpeaker ? 'Speaker On' : 'Speaker Off',
                           onTap: () async {
                             if (!Platform.isWindows || !Platform.isLinux) {
-                              await _callService.setSpeakerMode(!_isSpeaker);
+                              await ref
+                                  .read(connectionServiceProvider)
+                                  .setCallSpeaker(!_isSpeaker);
                             }
                             setState(() {
                               _isSpeaker = !_isSpeaker;
@@ -515,7 +519,6 @@ class DraggableOverlayWidget extends ConsumerStatefulWidget {
 
 class _DraggableOverlayWidgetState
     extends ConsumerState<DraggableOverlayWidget> {
-  final LanCallService _callService = LanCallService();
   bool _isMuted = false;
   Timer? _uiTimer;
   bool _wasInCall = false;
@@ -548,7 +551,7 @@ class _DraggableOverlayWidgetState
     await callProvider.recordCallLog();
     callProvider.endCall();
     await ref.read(connectionServiceProvider).sendCallReject(user.id);
-    await _callService.endCall();
+    await ref.read(connectionServiceProvider).endCallAudio();
   }
 
   Future<void> _endCall(CallStateProvider callProvider, CallPeer user) async {
@@ -557,7 +560,7 @@ class _DraggableOverlayWidgetState
     await ref
         .read(connectionServiceProvider)
         .sendCallEnd(user.id, callProvider.callId!);
-    await _callService.endCall();
+    await ref.read(connectionServiceProvider).endCallAudio();
   }
 
   @override
@@ -723,7 +726,11 @@ class _DraggableOverlayWidgetState
                       onTap: () {
                         setState(() {
                           _isMuted = !_isMuted;
-                          _callService.setMuted(_isMuted);
+                          unawaited(
+                            ref
+                                .read(connectionServiceProvider)
+                                .setCallMuted(_isMuted),
+                          );
                         });
                       },
                       isActive: _isMuted,

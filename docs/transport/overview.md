@@ -8,7 +8,7 @@ uses `dart:io` sockets directly, so it is identical on every platform.
 |---|---|---|
 | Discovery | UDP broadcast every 2 s on every interface, and mDNS (`_airchat._tcp`); see [discovery](discovery.md) | **40401/udp**, 5353/udp (mDNS) |
 | Messages and files | One TCP connection per peer | **40402/tcp** (setting `tcpPort`) |
-| Voice calls | Raw UDP audio, see [calls](calls.md) | **5555/udp** |
+| Voice calls | WebRTC (DTLS-SRTP) with v2 devices; raw UDP audio with 1.0/1.1, see [calls](calls.md) | ephemeral UDP (WebRTC); **5555/udp** (old) |
 
 The exact bytes on the wire are specified in [protocol.md](protocol.md).
 

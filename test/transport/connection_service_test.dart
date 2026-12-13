@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:airchat/core/crypto/device_identity.dart';
+import 'package:airchat/transport/calls/call_media.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:airchat/transport/lan/lan_connection_service.dart';
 import 'package:airchat/transport/peer_trust.dart';
@@ -8,11 +9,25 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'lan/fake_peer.dart';
 
-class FakeAudio implements CallAudio {
+class FakeAudio implements CallMedia {
   final calls = <String>[];
+  final signals = <Map<String, dynamic>>[];
 
   @override
-  Future<void> start(String peerIp) async => calls.add('start $peerIp');
+  Future<void> start(CallMediaStart call) async => calls.add(
+    'start ${call.peerIp} ${call.initiator ? 'caller' : 'callee'} '
+    '${call.callId}',
+  );
+
+  @override
+  Future<void> onSignal(String peerId, Map<String, dynamic> signal) async =>
+      signals.add(signal);
+
+  @override
+  Future<void> setMuted(bool muted) async => calls.add('muted $muted');
+
+  @override
+  Future<void> setSpeaker(bool on) async => calls.add('speaker $on');
 
   @override
   Future<void> stop() async => calls.add('stop');
@@ -115,14 +130,36 @@ void main() {
     await bob.sendCallAccept('alice');
     await waitUntil(() => aliceEvents.length == 2, 'accept');
     expect(aliceEvents.last, 'call_accept:bob');
-    expect(bobAudio.calls, ['start 127.0.0.1']);
+    // Both use the invite's id; the caller is the one that sends the offer.
+    expect(bobAudio.calls, ['start 127.0.0.1 callee c1']);
     await waitUntil(() => aliceAudio.calls.isNotEmpty, 'caller audio');
-    expect(aliceAudio.calls, ['start 127.0.0.1']);
+    expect(aliceAudio.calls, ['start 127.0.0.1 caller c1']);
+
+    // Mute and speaker go to the active call's media.
+    await alice.setCallMuted(true);
+    await alice.setCallSpeaker(true);
+    expect(aliceAudio.calls.sublist(1), ['muted true', 'speaker true']);
 
     await alice.sendCallEnd('bob', 'c1');
     await waitUntil(() => bobEvents.length == 3, 'end');
     expect(bobEvents.last, 'call_end:alice');
     expect(bobAudio.calls.last, 'stop');
+  });
+
+  test('call signals reach the media, not the chat', () async {
+    bob.listenForCallEvents();
+    final chatMessages = <Map<String, dynamic>>[];
+    final sub = bob.messageEvents.listen(chatMessages.add);
+    addTearDown(sub.cancel);
+    await alice.lan.sendAction('bob', {
+      'type': 'call_signal',
+      'call': 'c9',
+      'kind': 'offer',
+      'sdp': 'v=0',
+    });
+    await waitUntil(() => bobAudio.signals.isNotEmpty, 'signal');
+    expect(bobAudio.signals.single['kind'], 'offer');
+    expect(bobAudio.signals.single['from'], 'alice');
   });
 
   test('a reject reaches the caller', () async {

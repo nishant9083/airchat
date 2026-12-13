@@ -21,6 +21,10 @@ All notable changes to AirChat. Versions follow `pubspec.yaml`.
   it); edited messages say so; deleted ones leave a placeholder on both
   devices. Changes made while the other device is away are sent when it
   is back.
+- **Encrypted voice calls (WebRTC).** Calls between updated devices use
+  Opus with echo cancellation and noise suppression, encrypted with
+  DTLS-SRTP and bound to the device identity keys; no internet servers.
+  Calls with 1.0/1.1 devices still use the old, unencrypted audio.
 - **Welcome flow** on first run (what AirChat is, your name, and
   notifications with an explanation before the system asks), replacing
   the name dialog.

@@ -1,0 +1,241 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:airchat/core/logging/log.dart';
+import 'package:airchat/transport/calls/lan_call_service.dart';
+import 'package:airchat/transport/calls/rtc_session.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart' show Helper;
+
+/// What a call needs to start its media once both sides agreed to talk.
+class CallMediaStart {
+  const CallMediaStart({
+    required this.peerId,
+    required this.peerIp,
+    required this.callId,
+    required this.initiator,
+  });
+
+  final String peerId;
+  final String peerIp;
+  final String callId;
+
+  /// The device that placed the call; it sends the WebRTC offer.
+  final bool initiator;
+}
+
+/// Sends a `call_signal` to a peer (over the encrypted connection).
+typedef SignalSender =
+    Future<void> Function(String peerId, Map<String, dynamic> signal);
+
+/// The audio of a call. [WebRtcCallMedia] for protocol v2 peers,
+/// [LegacyCallMedia] (raw PCM) for 1.0/1.1 devices.
+abstract interface class CallMedia {
+  Future<void> start(CallMediaStart call);
+
+  /// A `call_signal` from [peerId]; ignored by media that has no signalling.
+  Future<void> onSignal(String peerId, Map<String, dynamic> signal);
+
+  Future<void> setMuted(bool muted);
+
+  Future<void> setSpeaker(bool on);
+
+  Future<void> stop();
+}
+
+/// Raw, unencrypted PCM over UDP port 5555: what AirChat 1.0/1.1 speak.
+/// Kept only to call devices that haven't updated.
+class LegacyCallMedia implements CallMedia {
+  const LegacyCallMedia();
+
+  @override
+  Future<void> start(CallMediaStart call) =>
+      LanCallService().startBidirectionalCall(call.peerIp);
+
+  @override
+  Future<void> onSignal(String peerId, Map<String, dynamic> signal) async {}
+
+  @override
+  Future<void> setMuted(bool muted) async => LanCallService().setMuted(muted);
+
+  @override
+  Future<void> setSpeaker(bool on) => LanCallService().setSpeakerMode(on);
+
+  @override
+  Future<void> stop() => LanCallService().endCall();
+}
+
+/// A WebRTC voice call: Opus audio, DTLS-SRTP encrypted.
+///
+/// Signalling (offer, answer, ICE candidates) travels as `call_signal`
+/// messages over the device's authenticated, encrypted connection, so the
+/// DTLS fingerprints in the SDP are bound to the peer's identity key: a
+/// device in the middle can't swap them. See docs/features/calls.md and
+/// protocol section 4.8.
+///
+/// One call at a time. Signals for another call id are ignored; signals that
+/// arrive before [start] (the offer can overtake the local accept) are kept
+/// and replayed. Remote candidates that arrive before the remote description
+/// is set are queued.
+class WebRtcCallMedia implements CallMedia {
+  WebRtcCallMedia({
+    required this.send,
+    RtcSessionFactory? createSession,
+    Future<void> Function(bool on)? setSpeakerphone,
+  }) : _createSession = createSession ?? FlutterRtcSession.create,
+       _setSpeakerphone = setSpeakerphone ?? _platformSpeaker;
+
+  final SignalSender send;
+  final RtcSessionFactory _createSession;
+  final Future<void> Function(bool on) _setSpeakerphone;
+
+  /// Signals buffered before [start], by call id. Bounded: a peer can't
+  /// make us store unlimited data.
+  final Map<String, List<Map<String, dynamic>>> _early = {};
+  static const maxEarlySignals = 64;
+
+  String? _callId;
+  String? _peerId;
+  RtcSession? _session;
+  Completer<void>? _ready;
+  bool _remoteSet = false;
+  final List<RtcCandidate> _pendingCandidates = [];
+  final List<StreamSubscription<Object?>> _subs = [];
+  final _link = StreamController<RtcLinkState>.broadcast();
+
+  /// The media path's state, for the call screen.
+  Stream<RtcLinkState> get linkState => _link.stream;
+
+  static Future<void> _platformSpeaker(bool on) async {
+    if (Platform.isAndroid || Platform.isIOS) {
+      await Helper.setSpeakerphoneOn(on);
+    }
+  }
+
+  @override
+  Future<void> start(CallMediaStart call) async {
+    if (_callId != null) await stop();
+    _callId = call.callId;
+    _peerId = call.peerId;
+    final ready = _ready = Completer<void>();
+    try {
+      final session = _session = await _createSession();
+      _subs
+        ..add(
+          session.candidates.listen(
+            (c) => unawaited(
+              _signal({'kind': 'ice', ...c.toJson()}).catchError(
+                (Object e) => log('Sending ICE candidate failed: $e'),
+              ),
+            ),
+          ),
+        )
+        ..add(session.linkState.listen(_link.add));
+      if (call.initiator) {
+        final sdp = await session.createOffer();
+        await _signal({'kind': 'offer', 'sdp': sdp});
+      }
+      ready.complete();
+    } catch (e) {
+      ready.completeError(e);
+      ready.future.ignore();
+      await stop();
+      rethrow;
+    }
+    for (final signal
+        in _early.remove(call.callId) ?? const <Map<String, dynamic>>[]) {
+      await onSignal(call.peerId, signal);
+    }
+    _early.clear();
+  }
+
+  @override
+  Future<void> onSignal(String peerId, Map<String, dynamic> signal) async {
+    final callId = signal['call'];
+    if (callId is! String) return;
+    if (callId != _callId) {
+      // Not started yet: keep it for start(), within limits.
+      final list = _early.putIfAbsent(callId, () => []);
+      if (_early.length > 4) _early.remove(_early.keys.first);
+      final kind = signal['kind'];
+      if (kind == 'offer' || kind == 'answer') {
+        // Always kept (once), ahead of candidates, so a flood of
+        // candidates can't push the description out.
+        if (!list.any((s) => s['kind'] == kind)) list.insert(0, signal);
+      } else if (list.length < maxEarlySignals) {
+        list.add(signal);
+      }
+      return;
+    }
+    if (peerId != _peerId) return;
+    await _ready?.future;
+    final session = _session;
+    if (session == null) return;
+    switch (signal['kind']) {
+      case 'offer':
+        final sdp = signal['sdp'];
+        if (sdp is! String || _remoteSet) return;
+        final answer = await session.answer(sdp);
+        await _remoteReady();
+        await _signal({'kind': 'answer', 'sdp': answer});
+      case 'answer':
+        final sdp = signal['sdp'];
+        if (sdp is! String || _remoteSet) return;
+        await session.acceptAnswer(sdp);
+        await _remoteReady();
+      case 'ice':
+        final c = RtcCandidate.tryParse(signal);
+        if (c == null) return;
+        if (_remoteSet) {
+          await session.addCandidate(c);
+        } else if (_pendingCandidates.length < maxEarlySignals) {
+          _pendingCandidates.add(c);
+        }
+    }
+  }
+
+  Future<void> _remoteReady() async {
+    _remoteSet = true;
+    final session = _session!;
+    for (final c in _pendingCandidates) {
+      await session.addCandidate(c);
+    }
+    _pendingCandidates.clear();
+  }
+
+  Future<void> _signal(Map<String, dynamic> body) =>
+      send(_peerId!, {'type': 'call_signal', 'call': _callId, ...body});
+
+  @override
+  Future<void> setMuted(bool muted) async => _session?.setMuted(muted);
+
+  @override
+  Future<void> setSpeaker(bool on) => _setSpeakerphone(on);
+
+  /// Ends any call and releases the state stream.
+  Future<void> dispose() async {
+    await stop();
+    await _link.close();
+  }
+
+  @override
+  Future<void> stop() async {
+    for (final s in _subs) {
+      await s.cancel();
+    }
+    _subs.clear();
+    final session = _session;
+    _session = null;
+    _callId = null;
+    _peerId = null;
+    _ready = null;
+    _remoteSet = false;
+    _pendingCandidates.clear();
+    if (session != null) {
+      try {
+        await session.close();
+      } catch (e) {
+        log('Closing the call session failed: $e');
+      }
+    }
+  }
+}

@@ -1,8 +1,9 @@
 import 'dart:async';
 
 import 'package:airchat/core/crypto/device_identity.dart';
+import 'package:airchat/core/logging/log.dart';
 import 'package:airchat/core/storage/hive_boxes.dart';
-import 'package:airchat/transport/calls/lan_call_service.dart';
+import 'package:airchat/transport/calls/call_media.dart';
 import 'package:airchat/transport/lan/lan_connection_service.dart';
 import 'package:airchat/transport/lan/lan_peer.dart';
 import 'package:airchat/transport/peer_trust.dart';
@@ -16,25 +17,6 @@ final connectionServiceProvider = Provider<ConnectionService>(
       throw UnimplementedError('connectionServiceProvider is not overridden'),
 );
 
-/// Plays a call's audio once both sides agreed to talk. The app uses
-/// [LanCallAudio]; M4 replaces it with WebRTC.
-abstract interface class CallAudio {
-  Future<void> start(String peerIp);
-  Future<void> stop();
-}
-
-/// [CallAudio] over the raw-PCM [LanCallService].
-class LanCallAudio implements CallAudio {
-  const LanCallAudio();
-
-  @override
-  Future<void> start(String peerIp) =>
-      LanCallService().startBidirectionalCall(peerIp);
-
-  @override
-  Future<void> stop() => LanCallService().endCall();
-}
-
 /// What the UI and `ChatService` use to reach other devices: discovery,
 /// connections, messages, files, receipts, and call signalling.
 ///
@@ -42,11 +24,28 @@ class LanCallAudio implements CallAudio {
 /// the user's settings, looking peers up by id, and turning call control
 /// messages into [callEvents]. See `docs/transport/overview.md`.
 class ConnectionService {
-  ConnectionService(this.lan, {CallAudio audio = const LanCallAudio()})
-    : _audio = audio;
+  ///
+  /// [audio] plays calls with protocol v2 devices (WebRTC by default);
+  /// [legacyAudio] with AirChat 1.0/1.1 (raw PCM). Tests pass fakes.
+  ConnectionService(
+    this.lan, {
+    CallMedia? audio,
+    CallMedia legacyAudio = const LegacyCallMedia(),
+  }) : _audioOverride = audio,
+       _legacyAudio = legacyAudio;
 
   final LanConnectionService lan;
-  final CallAudio _audio;
+  late final CallMedia _audio =
+      _audioOverride ?? WebRtcCallMedia(send: lan.sendAction);
+  final CallMedia? _audioOverride;
+  final CallMedia _legacyAudio;
+
+  /// The media of the call in progress, if any.
+  CallMedia? _active;
+
+  /// The id of the current call per peer: the invite's id, shared by both
+  /// sides and used to match `call_signal`s.
+  final Map<String, String> _callIds = {};
 
   StreamSubscription<Map<String, dynamic>>? _callSignalSub;
 
@@ -170,6 +169,10 @@ class ConnectionService {
   final StreamController<Map<String, dynamic>> _callEvents =
       StreamController.broadcast();
 
+  /// Call signalling. Invite, accept, reject and end travel as `call`
+  /// messages every version understands; WebRTC offer, answer and ICE
+  /// candidates as `call_signal` messages (v2 only, protocol 4.8).
+  ///
   /// `{type, from, id}` with type `call_invite`, `call_outgoing`,
   /// `call_accept`, `call_accept_incoming`, `call_reject` or `call_end`.
   Stream<Map<String, dynamic>> get callEvents => _callEvents.stream;
@@ -182,31 +185,40 @@ class ConnectionService {
       final from = event['from'] as String?;
       final id = event['timestamp'] as String?;
       if (from == null) return;
+      if (event['type'] == 'call_signal') {
+        await _audio.onSignal(from, event);
+        return;
+      }
       switch (msg) {
         case '__CALL_INVITE__':
+          if (id != null) _callIds[from] = id;
           _callEvents.add({'type': 'call_invite', 'from': from, 'id': id});
         case '__CALL_ACCEPT__':
           _callEvents.add({'type': 'call_accept', 'from': from, 'id': id});
-          await _startAudio(from);
+          await _startAudio(from, initiator: true);
         case '__CALL_REJECT__':
+          _callIds.remove(from);
           _callEvents.add({'type': 'call_reject', 'from': from, 'id': id});
         case '__CALL_END__':
-          await _audio.stop();
+          _callIds.remove(from);
+          await endCallAudio();
           _callEvents.add({'type': 'call_end', 'from': from, 'id': id});
       }
     });
   }
 
   Future<void> sendCallInvite(String userId, String id) async {
+    _callIds[userId] = id;
     await sendMessage(id, userId, '__CALL_INVITE__', 'call');
     _callEvents.add({'type': 'call_outgoing', 'from': userId, 'id': id});
   }
 
   Future<void> sendCallAccept(String userId) async {
     final id = DateTime.now().toIso8601String();
+    // Ready for the caller's offer before it is asked to send one.
+    await _startAudio(userId, initiator: false);
     await sendMessage(id, userId, '__CALL_ACCEPT__', 'call');
     _callEvents.add({'type': 'call_accept_incoming', 'from': userId, 'id': id});
-    await _startAudio(userId);
   }
 
   Future<void> sendCallReject(String userId) => sendMessage(
@@ -216,15 +228,54 @@ class ConnectionService {
     'call',
   );
 
-  Future<void> sendCallEnd(String userId, String id) =>
-      sendMessage(id, userId, '__CALL_END__', 'call');
+  Future<void> sendCallEnd(String userId, String id) {
+    _callIds.remove(userId);
+    return sendMessage(id, userId, '__CALL_END__', 'call');
+  }
 
-  /// Ends the audio stream of the current call.
-  Future<void> endCallAudio() => _audio.stop();
+  /// Ends the audio of the current call.
+  Future<void> endCallAudio() async {
+    final active = _active;
+    _active = null;
+    await active?.stop();
+  }
 
-  Future<void> _startAudio(String userId) async {
+  /// Mutes or unmutes the microphone in the current call.
+  Future<void> setCallMuted(bool muted) async => _active?.setMuted(muted);
+
+  /// Switches between earpiece and loudspeaker (phones).
+  Future<void> setCallSpeaker(bool on) async => _active?.setSpeaker(on);
+
+  /// Whether calls with [userId] use WebRTC (encrypted) rather than the
+  /// 1.0/1.1 raw audio.
+  bool callsEncryptedWith(String userId) => (protocolOf(userId) ?? 0) >= 2;
+
+  Future<void> _startAudio(String userId, {required bool initiator}) async {
     final peer = _find(lan.connectedPeers, userId);
-    if (peer != null) await _audio.start(peer.ip);
+    if (peer == null) return;
+    await endCallAudio();
+    final media = callsEncryptedWith(userId) ? _audio : _legacyAudio;
+    _active = media;
+    try {
+      await media.start(
+        CallMediaStart(
+          peerId: userId,
+          peerIp: peer.ip,
+          callId: _callIds[userId] ?? 'call-$userId',
+          initiator: initiator,
+        ),
+      );
+    } catch (e) {
+      // No microphone, permission refused, or WebRTC failed: the call
+      // stays connected without audio; the UI can offer to hang up.
+      log('Call audio with $userId failed to start: $e');
+      _active = null;
+      _callEvents.add({
+        'type': 'call_media_failed',
+        'from': userId,
+        'error': '$e',
+      });
+    }
   }
 
   // ---------------------------------------------------------------------------

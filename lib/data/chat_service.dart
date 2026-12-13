@@ -205,7 +205,13 @@ class ChatService {
         return _onDelete(peerId, event);
     }
 
-    if (event['type'] == 'call') {
+    final type = event['type'];
+    if (type != null && type != 'message' && type != 'call') {
+      // A message kind this version doesn't know (or call_signal, handled by
+      // ConnectionService): never store it as text.
+      return;
+    }
+    if (type == 'call') {
       // Signalling only; ConnectionService turns it into call events and the
       // call log is written when the call ends.
       if (text == '__CALL_INVITE__' && !hooks.isInForeground()) {

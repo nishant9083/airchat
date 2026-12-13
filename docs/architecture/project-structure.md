@@ -80,7 +80,9 @@ airchat/
 | `transport/lan/files/file_frames.dart` | The binary `FILE_CHUNK` payload |
 | `transport/lan/files/partial_store.dart` | Unfinished downloads kept for resume (`.partial/`) |
 | `transport/lan/lan_peer.dart` | A discovered device (id, name, IP, port) |
-| `transport/calls/lan_call_service.dart` | Voice call audio over UDP (replaced in M4) |
+| `transport/calls/call_media.dart` | `CallMedia`: `WebRtcCallMedia` (signalling state machine) and `LegacyCallMedia` ([calls](../transport/calls.md)) |
+| `transport/calls/rtc_session.dart` | `RtcSession` interface and `FlutterRtcSession` (the WebRTC peer connection) |
+| `transport/calls/lan_call_service.dart` | Raw-PCM call audio, only for 1.0/1.1 devices |
 
 ### Screens: `lib/features/`
 

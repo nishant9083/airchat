@@ -167,7 +167,9 @@ Rules:
 
 ## 3. Calls (UDP, port 5555)
 
-Raw, **unencrypted** 16-bit PCM audio datagrams. See [calls](calls.md).
+Raw, **unencrypted** 16-bit PCM audio datagrams, used only when one side is
+a 1.0/1.1 device. v2 devices use WebRTC ([4.8](#48-call-signalling-webrtc)).
+See [calls](calls.md).
 
 ## 4. Protocol v2
 
@@ -405,6 +407,30 @@ Rules:
 - Editing or deleting a message that is still in the sender's outbox
   changes or removes it locally; nothing extra is sent.
 - Actions are not acknowledged with receipts.
+
+### 4.8 Call signalling (WebRTC)
+
+After `__CALL_ACCEPT__`, v2 devices negotiate WebRTC with encrypted
+messages of type `call_signal` (same envelope as 4.7, v2 only):
+
+| Field | Meaning |
+|---|---|
+| `call` | The call id: the id of the `__CALL_INVITE__` message |
+| `kind` | `offer`, `answer` or `ice` |
+| `sdp` | For `offer` and `answer`: the session description |
+| `candidate`, `sdpMid`, `sdpMLineIndex` | For `ice`: one ICE candidate (at most 1 KiB) |
+
+The caller sends the offer once it receives the accept; the callee answers.
+Candidates may arrive before the description they belong to and are
+queued. A receiver keeps at most 64 early signals per call (plus one offer
+or answer) and ignores signals from anyone but the peer of the current
+call. Receivers that don't know `call_signal` (any unknown `type`) must
+ignore it, never show it as text.
+
+Media then flows as DTLS-SRTP on UDP ports chosen by WebRTC, host
+candidates only (no STUN/TURN). Because the DTLS fingerprints travel inside
+the authenticated connection (4.2), the media keys are bound to the
+devices' identity keys.
 
 ## Versioning
 

@@ -22,7 +22,8 @@ All platforms must allow these on the local network:
 | 40401 | UDP | Discovery broadcast |
 | 5353 | UDP (multicast) | mDNS discovery (system service on most platforms) |
 | 40402 | TCP | Messages and files |
-| 5555 | UDP | Call audio |
+| 5555 | UDP | Call audio with 1.0/1.1 devices only |
+| any | UDP | WebRTC call audio (ports chosen per call; allow the app, not a port) |
 
 ## Why web isn't supported
 

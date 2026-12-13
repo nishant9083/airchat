@@ -1,56 +1,83 @@
 # Voice calls
 
-> **Status:** works, but it's a prototype. The audio is **not encrypted**
-> and has no echo cancellation, jitter buffer or packet-loss handling. M4
-> replaces it with WebRTC. Don't build new features on it.
+Calls between two devices on protocol v2 (AirChat 1.2 and later) use
+**WebRTC**: Opus audio with echo cancellation, noise suppression, a jitter
+buffer and **DTLS-SRTP encryption**. Calls with a 1.0/1.1 device still use
+the old raw-PCM audio, which is unencrypted.
 
 ## Signalling
 
-Calls are negotiated with ordinary encrypted chat messages of type `call`
-(see [protocol](protocol.md#23-encrypted-messages-chat_msg)):
+Call control (invite, accept, reject, end) is unchanged: encrypted chat
+messages of type `call` that every version understands (see
+[protocol](protocol.md#23-encrypted-messages-chat_msg)). With a v2 peer,
+WebRTC's offer, answer and ICE candidates follow as `call_signal`
+messages ([protocol 4.8](protocol.md#48-call-signalling-webrtc)):
 
 ```
 Caller                                   Callee
-  │── __CALL_INVITE__ ─────────────────────▶│  ringing (notification if backgrounded)
-  │◀──────────────────── __CALL_ACCEPT__ ───│  both start audio
-  │◀════════ UDP audio (port 5555) ════════▶│
-  │── __CALL_END__ (or REJECT) ────────────▶│  both stop audio, call logged
+  │── __CALL_INVITE__ (id = call id) ─────▶│  ringing
+  │                                         │  accept: start WebRTC (waits for offer)
+  │◀──────────────────── __CALL_ACCEPT__ ───│
+  │  start WebRTC, create offer             │
+  │── call_signal offer ───────────────────▶│  answer
+  │◀─────────────────── call_signal answer ─│
+  │◀══ call_signal ice (both ways) ════════▶│
+  │◀════════ SRTP audio (UDP, any port) ═══▶│
+  │── __CALL_END__ (or REJECT) ────────────▶│  both close WebRTC, call logged
 ```
+
+Both sides use the invite's message id as the call id. Signals for another
+call or from another peer are ignored; an offer that arrives before the
+callee has started (it can overtake the accept) is kept and replayed.
 
 | Code | Role |
 |---|---|
-| `ConnectionService.sendCallInvite/Accept/Reject/End` | sends signalling messages |
-| `ConnectionService.listenForCallEvents` | turns incoming signalling into `callEvents` and starts/stops audio through `CallAudio` (`LanCallAudio` in the app, a fake in tests) |
-| `CallEventListener` (`features/calls/`) | applies those events to `CallStateProvider` and logs the call |
-| `CallStateProvider` | state machine `idle → calling/ringing → inCall → ended → idle`, ringtones, 60 s unanswered timeout |
+| `ConnectionService` | sends call control, routes `call_signal`s, picks the media per peer (`callsEncryptedWith`), `setCallMuted`, `setCallSpeaker`, `endCallAudio` |
+| `CallMedia` (`transport/calls/call_media.dart`) | the media interface: `WebRtcCallMedia` for v2, `LegacyCallMedia` for 1.0/1.1 |
+| `WebRtcCallMedia` | the signalling state machine: offer/answer, queued candidates, early signals (bounded) |
+| `RtcSession` / `FlutterRtcSession` (`rtc_session.dart`) | the WebRTC peer connection behind an interface, so the state machine is tested with a fake |
+| `CallEventListener`, `CallStateProvider` (`features/calls/`) | UI state, ringtones, 60 s timeout, call log |
 
-`CallStateProvider.recordCallLog()` stores the call through
-`ChatService.recordCall`: a message with `kind = call`, body
-`Incoming`/`Outgoing` and `call_duration` (`mm:ss`) if it was answered.
+If the media can't start (microphone permission refused, no device),
+`callEvents` emits `call_media_failed` and the call stays up without
+audio.
 
-## Audio
+## Why it is secure
 
-`LanCallService` (`transport/calls/lan_call_service.dart`):
+The SDP carries each side's DTLS certificate fingerprint. It travels inside
+the connection that is encrypted and **authenticated by the devices'
+identity keys** (protocol 4.2), so nobody on the network can substitute
+their own fingerprint: the SRTP keys are bound to the verified devices.
+Verify the security code (or scan QR codes) once to rule out an attacker
+present at the very first connection.
 
-- records 16-bit PCM with `record` (44.1 kHz) and sends each chunk as a UDP
-  datagram to the peer's IP on port 5555,
-- receives on port 5555 and plays through a `just_audio`
-  `StreamAudioSource` that adds a streaming WAV header.
+## Network
 
-## Known problems
+No STUN or TURN servers are configured: both devices share a network, so
+host candidates are enough and nothing leaves the LAN. The audio uses
+ephemeral UDP ports chosen by WebRTC; port 5555 is only used for calls with
+1.0/1.1 devices.
 
-- No encryption: anyone on the network can listen in.
-- About 1.4 Mbit/s of uncompressed audio.
-- No echo cancellation, so speakerphone causes feedback.
-- No jitter buffer or loss handling, so audio breaks up on busy Wi-Fi.
-- Speaker and earpiece switching is incomplete.
-- Fixed port 5555: only one call at a time, and it collides with other
-  software using that port.
+## Old audio (1.0/1.1 peers)
 
-## Plan (M4)
+`LanCallService` (`lan_call_service.dart`) records 16-bit PCM and sends it
+as UDP datagrams to port 5555: unencrypted, ~1.4 Mbit/s, no echo
+cancellation or jitter buffer. Kept only until those devices update.
 
-Use `flutter_webrtc` and send WebRTC offers, answers and ICE candidates
-over the existing encrypted TCP connection. On a LAN, host candidates are
-enough, so no STUN/TURN servers are needed. This brings Opus, echo
-cancellation, noise suppression, a jitter buffer, DTLS-SRTP encryption and
-video.
+## Tests
+
+- `test/transport/calls/webrtc_call_media_test.dart`: offer/answer order,
+  candidates before the remote description, an offer before start,
+  signals from the wrong peer or call, malformed signals, duplicate offers,
+  bounded early signals, mute and stop, failing start.
+- `test/transport/connection_service_test.dart`: invite → accept → end over
+  two real transports, call ids and roles, mute/speaker routing,
+  `call_signal`s reach the media and not the chat.
+
+Not covered automatically: real audio between two devices (needs a device
+test).
+
+## Next (M4)
+
+Video calls on the same signalling, a call-quality indicator, and moving
+the call UI to the new state (`call_media_failed`, link state).
