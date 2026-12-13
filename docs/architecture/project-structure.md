@@ -70,6 +70,10 @@ airchat/
 | `transport/lan/discovery/udp_discovery.dart` | UDP broadcast announce on every interface; this device's addresses |
 | `transport/lan/discovery/mdns_discovery.dart` | mDNS (`_airchat._tcp`) through `bonsoir` |
 | `transport/lan/frame_codec.dart` | Frame encoding/decoding for the TCP stream |
+| `transport/lan/file_transfer_v2.dart` | Part of the service: v2 file offer/accept/chunks and resume ([protocol 4.6](../transport/protocol.md#46-file-transfer-v2)) |
+| `transport/lan/files/chunk_cipher.dart` | Per-chunk AES-GCM and its background-isolate worker |
+| `transport/lan/files/file_frames.dart` | The binary `FILE_CHUNK` payload |
+| `transport/lan/files/partial_store.dart` | Unfinished downloads kept for resume (`.partial/`) |
 | `transport/lan/lan_peer.dart` | A discovered device (id, name, IP, port) |
 | `transport/calls/lan_call_service.dart` | Voice call audio over UDP (replaced in M4) |
 

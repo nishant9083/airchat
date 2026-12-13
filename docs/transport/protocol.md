@@ -5,7 +5,8 @@ This page specifies everything AirChat sends over the network.
 - **v1** is what AirChat 1.0 and 1.1 speak. 1.1 changed the implementation
   but not the bytes.
 - **v2** (since 1.2) adds signed identity keys, delivery and read receipts,
-  and keepalive. It is negotiated per connection, so a 1.2 device still talks
+  keepalive, and streamed, resumable file transfer with encrypted file
+  names. It is negotiated per connection, so a 1.2 device still talks
   to 1.0 and 1.1 devices over v1. See [section 4](#4-protocol-v2).
 
 All JSON is UTF-8. All integers in frame headers are big-endian.
@@ -58,6 +59,10 @@ The TCP stream is a sequence of frames:
 | `0x07` | `PING` | empty (v2 only) | n/a |
 | `0x08` | `PONG` | empty (v2 only) | n/a |
 | `0x09` | `READY` | JSON envelope like 2.3, plaintext `airchat-v2-ready` (v2 only) | yes |
+| `0x0A` | `FILE_OFFER` | JSON envelope like 2.3, see 4.6 (v2 only) | yes |
+| `0x0B` | `FILE_ACCEPT` | JSON envelope like 2.3, see 4.6 (v2 only) | yes |
+| `0x0C` | `FILE_CHUNK` | binary, see 4.6 (v2 only) | yes |
+| `0x0D` | `FILE_CANCEL` | JSON envelope like 2.3, see 4.6 (v2 only) | yes |
 
 Receivers reject payloads larger than **16 MiB** (`maxFramePayload`) and
 close the connection. Unknown frame types are ignored.
@@ -123,6 +128,8 @@ another peer's id.
 
 ### 2.4 File transfer
 
+v1 only; v2 connections use [4.6](#46-file-transfer-v2).
+
 ```
 FILE_HEADER  →  FILE_DATA × n  →  FILE_END
 ```
@@ -164,8 +171,8 @@ Raw, **unencrypted** 16-bit PCM audio datagrams. See [calls](calls.md).
 
 ## 4. Protocol v2
 
-v2 keeps the framing, message formats and file transfer of v1 and changes
-the handshake. Everything here applies only when **both** sides announce v2.
+v2 keeps the framing and message formats of v1, changes the handshake and
+replaces file transfer. Everything here applies only when **both** sides announce v2.
 
 ### 4.1 Negotiation
 
@@ -275,6 +282,86 @@ answered with `PONG`. Any frame counts as a sign of life; if nothing at all
 arrives for 45 seconds the connection is closed, so a peer that left
 without closing the socket (Wi-Fi off, sleep) disappears quickly.
 
+### 4.6 File transfer v2
+
+v2 connections never send `FILE_HEADER` / `FILE_DATA` / `FILE_END`. Files
+travel in independently encrypted **64 KiB chunks**, so neither side holds a
+whole file in memory, a dropped transfer continues where it stopped, and
+the file name and size are encrypted.
+
+```
+sender                                      receiver
+  FILE_OFFER   {id, fileName, fileSize, …} ──▶  find or create partial file
+               ◀── FILE_ACCEPT {id, offset}
+  FILE_CHUNK   index = offset / 65536      ──▶  decrypt, check, append
+  …
+  FILE_CHUNK   last                        ──▶  move into received_files
+               ◀── FILE_ACCEPT {id, offset: fileSize, done: true}
+```
+
+Like v1, one file is in flight per connection; transfers are queued.
+
+**`FILE_OFFER`** (envelope plaintext):
+```json
+{
+  "id": "<message id>",
+  "fileName": "video.mp4",
+  "fileSize": 1572857,
+  "fileType": "video",
+  "chunkSize": 65536,
+  "fingerprint": "1572857:1765584000000"
+}
+```
+
+| Field | Notes |
+|---|---|
+| `id` | The sender's message id (1–128 characters). Identifies the transfer across reconnects and becomes the receiver's message id |
+| `fileName` | **Untrusted**, sanitised as in v1 |
+| `fileSize` | Plaintext size in bytes, at most 64 GiB |
+| `chunkSize` | Must be `65536`; any other value is a protocol error |
+| `fingerprint` | Opaque to the receiver. AirChat sends `size:modifiedMillis`. A different value on a resume means the source changed, so the receiver starts over |
+
+A malformed offer closes the connection. A new offer replaces (pauses) any
+unfinished incoming file on that connection.
+
+**`FILE_ACCEPT`** (envelope plaintext): `{"id", "offset"}` asks for data from
+byte `offset`, always a multiple of `chunkSize` (`0` for a new transfer).
+`{"id", "offset": fileSize, "done": true}` means the receiver has the whole
+file saved. It is sent after the last chunk, and instead of a resume offset
+when an earlier attempt finished but the sender never saw the confirmation.
+The sender reports success **only** on `done`. Bytes the OS accepted are not
+bytes the receiver saved.
+
+**`FILE_CHUNK`** payload (not JSON):
+```
+idLength (u8) ‖ id (UTF-8) ‖ index (u32 BE) ‖ flags (u8) ‖ sealed
+```
+- Flag bit 0 marks the last chunk. An empty file is one empty last chunk.
+- `sealed` = `nonce (12) ‖ ciphertext ‖ mac (16)`, AES-256-GCM under the
+  session key with a fresh random nonce. The associated data is
+  `"airchat-v2-chunk" ‖ 0x00 ‖ id ‖ 0x00 ‖ index (u64 BE) ‖ last (u8)`.
+  A chunk can't be moved to another file or position or falsely marked last
+  without failing authentication.
+- Every chunk but the last holds exactly `chunkSize` plaintext bytes; the last
+  holds the rest.
+
+The receiver rejects a chunk that is out of order, fails to decrypt, has
+the wrong length, or ends the file early. It deletes what it received,
+reports the transfer failed and sends `FILE_CANCEL`.
+
+**`FILE_CANCEL`** (envelope plaintext): `{"id"}`. Either side may send it; the
+transfer fails and is not resumed.
+
+**Resume.** The receiver keeps decrypted data in
+`<received files>/.partial/<key>.part` with a JSON sidecar, where `key` is
+the first 16 bytes of SHA-256(`senderId ‖ 0x00 ‖ id`) in hex, so peer
+supplied ids never appear in paths. When a connection closes mid-transfer,
+the sender reports the transfer *paused* and keeps it in its outbox. On
+the next connection it offers the same `id` again. The receiver answers with
+the length of the whole chunks it has, dropping any partial chunk. After a
+file is saved the sidecar stays as a small "done" marker. Partial files and
+markers untouched for 7 days are deleted at startup.
+
 ## Versioning
 
 v1 has no version field: a missing `protocol` means v1. Each version adds
@@ -286,5 +373,4 @@ from that `userId`, because otherwise an attacker could skip authentication
 by pretending to be an older version. See
 [threat model](../security/threat-model.md).
 
-Planned: a binary message encoding (the JSON byte arrays in 2.3 are large)
-and streamed, resumable file chunks.
+Planned: a binary message encoding (the JSON byte arrays in 2.3 are large).

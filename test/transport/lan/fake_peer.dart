@@ -186,6 +186,34 @@ class FakePeer {
   /// Whether the service sent READY (it accepted us, protocol v2).
   bool gotReady = false;
 
+  /// Sends [message] as an encrypted envelope in a frame of [type] (the
+  /// format of v2 control frames such as FILE_OFFER).
+  Future<void> sendSealed(int type, Map<String, dynamic> message) async {
+    final enc = await crypto.encrypt(utf8.encode(jsonEncode(message)));
+    send(
+      type,
+      utf8.encode(
+        jsonEncode({
+          'nonce': enc.nonce,
+          'cipherText': enc.cipherText,
+          'mac': enc.mac,
+        }),
+      ),
+    );
+  }
+
+  /// Decrypts an envelope frame of [type] sent by the service.
+  Future<Map<String, dynamic>> openSealed(Frame frame, int type) async {
+    expect(frame.type, type);
+    final enc = jsonDecode(utf8.decode(frame.payload)) as Map<String, dynamic>;
+    final plain = await crypto.decrypt(
+      nonce: enc['nonce'] as String,
+      cipherText: List<int>.from(enc['cipherText'] as List),
+      mac: enc['mac'] as String,
+    );
+    return jsonDecode(utf8.decode(plain)) as Map<String, dynamic>;
+  }
+
   Future<Uint8List> chatFrame(Map<String, dynamic> message) async {
     final enc = await crypto.encrypt(utf8.encode(jsonEncode(message)));
     return encodeFrame(

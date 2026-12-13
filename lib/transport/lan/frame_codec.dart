@@ -21,6 +21,13 @@ abstract final class FrameType {
   /// peer's identity and derived the key. A connection is ready only once
   /// both sides have received the other's READY.
   static const int ready = 0x09;
+
+  /// Protocol v2 file transfer: encrypted offer and answer, sealed chunks,
+  /// cancel. See `docs/transport/protocol.md#46-file-transfer-v2`.
+  static const int fileOffer = 0x0A;
+  static const int fileAccept = 0x0B;
+  static const int fileChunk = 0x0C;
+  static const int fileCancel = 0x0D;
 }
 
 const int frameHeaderLength = 5;

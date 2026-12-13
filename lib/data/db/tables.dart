@@ -15,7 +15,10 @@ enum MessageKind { text, image, video, audio, file, call, system }
 enum DeliveryStatus { sending, sent, delivered, read, failed, received, queued }
 
 /// State of a file attached to a message. Stored by name.
-enum TransferState { inProgress, completed, failed, canceled }
+///
+/// [paused]: the connection dropped mid-transfer. Protocol v2 transfers
+/// continue where they stopped when the peer reconnects.
+enum TransferState { inProgress, completed, failed, canceled, paused }
 
 /// A device we have talked to.
 @DataClassName('PeerRow')

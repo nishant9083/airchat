@@ -1,0 +1,341 @@
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:airchat/core/crypto/device_identity.dart';
+import 'package:airchat/transport/lan/files/chunk_cipher.dart';
+import 'package:airchat/transport/lan/files/file_frames.dart';
+import 'package:airchat/transport/lan/frame_codec.dart';
+import 'package:airchat/transport/lan/lan_connection_service.dart';
+import 'package:airchat/transport/lan/lan_peer.dart';
+import 'package:airchat/transport/peer_trust.dart';
+import 'package:airchat/transport/transfer_progress.dart';
+import 'package:cryptography/cryptography.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+
+import 'fake_peer.dart';
+
+/// Protocol v2 file transfer between two real service instances: chunked
+/// streaming, resume after a dropped connection, and tamper handling. See
+/// docs/transport/protocol.md#46-file-transfer-v2.
+void main() {
+  late Directory root;
+  late LanConnectionService alice;
+  late LanConnectionService bob;
+
+  Future<LanConnectionService> device(String id) async {
+    final dir = await Directory(p.join(root.path, id)).create();
+    final s = LanConnectionService.separate()
+      ..userId = id
+      ..name = id
+      ..tcpPort = await freePort()
+      ..receivedFilesDir = (() async => dir.path)
+      ..identity = await DeviceIdentity.generate()
+      ..trust = MemoryPeerTrust();
+    await s.startServer();
+    return s;
+  }
+
+  Future<void> connect() async {
+    await alice.connectToAddress('127.0.0.1', bob.tcpPort);
+    await waitForConnected(bob, 'alice');
+    await waitForConnected(alice, 'bob');
+  }
+
+  LanPeer bobPeer() =>
+      LanPeer(userId: 'bob', name: 'bob', ip: '127.0.0.1', port: bob.tcpPort);
+
+  Future<File> randomFile(String name, int size) async {
+    final rnd = Random(size);
+    final bytes = Uint8List(size);
+    for (var i = 0; i < size; i++) {
+      bytes[i] = rnd.nextInt(256);
+    }
+    return File(p.join(root.path, name)).writeAsBytes(bytes);
+  }
+
+  /// Completes with bob's final progress event for [id].
+  Future<Map<String, dynamic>> bobFinishes(String id) =>
+      bob.fileTransferProgressStream.firstWhere(
+        (e) =>
+            e['id'] == id &&
+            (e['status'] == TransferStatus.success ||
+                e['status'] == TransferStatus.failed),
+      );
+
+  setUp(() async {
+    root = await Directory.systemTemp.createTemp('airchat_ft2_');
+    alice = await device('alice');
+    bob = await device('bob');
+    await connect();
+  });
+
+  tearDown(() async {
+    await alice.stopServer();
+    await bob.stopServer();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await root.delete(recursive: true);
+  });
+
+  test('a file streams in chunks and arrives intact', () async {
+    const size = 20 * 64 * 1024 + 123;
+    final file = await randomFile('report.pdf', size);
+    final offered = bob.fileEventStream.first;
+    final done = bobFinishes('m1');
+
+    await alice.sendFile('m1', bobPeer(), file.path, fileName: 'report.pdf');
+
+    final event = await offered;
+    expect(event['from'], 'alice');
+    expect(event['fileName'], 'report.pdf');
+    expect(event['fileSize'], size);
+    expect(event['timestamp'], 'm1');
+    final result = await done;
+    expect(result['status'], TransferStatus.success);
+    final saved = File(result['filePath'] as String);
+    expect(p.basename(saved.path), 'report.pdf');
+    expect(await saved.readAsBytes(), await file.readAsBytes());
+  });
+
+  test('an empty file is sent as one empty chunk', () async {
+    final file = await randomFile('empty.txt', 0);
+    final done = bobFinishes('m0');
+    await alice.sendFile('m0', bobPeer(), file.path);
+    final result = await done;
+    expect(result['status'], TransferStatus.success);
+    expect(await File(result['filePath'] as String).length(), 0);
+  });
+
+  test('a dropped transfer resumes where it stopped', () async {
+    const chunks = 24;
+    final file = await randomFile('video.mp4', chunks * 64 * 1024 - 7);
+    var dropped = false;
+    bob.debugOnChunkWritten = (id, index) {
+      if (index == 5 && !dropped) {
+        dropped = true;
+        bob.dropConnection('alice');
+      }
+    };
+    final paused = bob.fileTransferProgressStream.firstWhere(
+      (e) => e['id'] == 'm2' && e['status'] == TransferStatus.paused,
+    );
+
+    await expectLater(
+      alice.sendFile('m2', bobPeer(), file.path),
+      throwsA(isA<TransferInterrupted>()),
+    );
+    await paused;
+
+    // Reconnect and send again: only the missing chunks travel.
+    final resumedAt = <int>[];
+    bob.debugOnChunkWritten = (id, index) => resumedAt.add(index);
+    await connect();
+    final done = bobFinishes('m2');
+    await alice.sendFile('m2', bobPeer(), file.path);
+
+    final result = await done;
+    expect(result['status'], TransferStatus.success);
+    expect(resumedAt.first, 6, reason: 'chunks 0–5 were kept');
+    expect(resumedAt.length, chunks - 6);
+    expect(
+      await File(result['filePath'] as String).readAsBytes(),
+      await file.readAsBytes(),
+    );
+  });
+
+  test('a file the receiver already saved is not sent again', () async {
+    final file = await randomFile('photo.jpg', 3 * 64 * 1024);
+    var done = bobFinishes('m3');
+    await alice.sendFile('m3', bobPeer(), file.path);
+    await done;
+
+    final chunks = <int>[];
+    bob.debugOnChunkWritten = (id, index) => chunks.add(index);
+    final aliceDone = alice.fileTransferProgressStream.firstWhere(
+      (e) => e['id'] == 'm3' && e['status'] == TransferStatus.success,
+    );
+    await alice.sendFile('m3', bobPeer(), file.path);
+    await aliceDone;
+    expect(chunks, isEmpty);
+    done = Future.value(const {});
+  });
+
+  test('a changed source file starts over instead of mixing data', () async {
+    final file = await randomFile('doc.bin', 10 * 64 * 1024);
+    var dropped = false;
+    bob.debugOnChunkWritten = (id, index) {
+      if (index == 3 && !dropped) {
+        dropped = true;
+        bob.dropConnection('alice');
+      }
+    };
+    await expectLater(
+      alice.sendFile('m4', bobPeer(), file.path),
+      throwsA(isA<TransferInterrupted>()),
+    );
+
+    // Same name, new contents (and a new modification time).
+    final changed = await randomFile('doc.bin', 10 * 64 * 1024 + 1);
+    await changed.setLastModified(DateTime.now().add(const Duration(hours: 1)));
+    final firstChunk = <int>[];
+    bob.debugOnChunkWritten = (id, index) => firstChunk.add(index);
+    await connect();
+    final done = bobFinishes('m4');
+    await alice.sendFile('m4', bobPeer(), changed.path);
+    final result = await done;
+    expect(firstChunk.first, 0);
+    expect(
+      await File(result['filePath'] as String).readAsBytes(),
+      await changed.readAsBytes(),
+    );
+  });
+
+  test('a v1 peer still gets the old whole-file format', () async {
+    final v1 = LanConnectionService.separate()
+      ..userId = 'carol'
+      ..name = 'carol'
+      ..tcpPort = await freePort()
+      ..receivedFilesDir = (() async => root.path)
+      ..identity = null
+      ..trust = MemoryPeerTrust();
+    await v1.startServer();
+    addTearDown(v1.stopServer);
+    await alice.connectToAddress('127.0.0.1', v1.tcpPort);
+    await waitForConnected(alice, 'carol');
+    expect(alice.protocolOf('carol'), 1);
+
+    final file = await randomFile('old.txt', 5000);
+    final done = v1.fileTransferProgressStream.firstWhere(
+      (e) => e['id'] == 'm5' && e['status'] == TransferStatus.success,
+    );
+    final offered = v1.fileEventStream.first;
+    await alice.sendFile(
+      'm5',
+      LanPeer(userId: 'carol', name: 'carol', ip: '127.0.0.1', port: 0),
+      file.path,
+    );
+    await done;
+    final path = (await offered)['filePath'] as String;
+    expect(await File(path).readAsBytes(), await file.readAsBytes());
+  });
+
+  group('from a hostile sender', () {
+    late FakePeer mallory;
+    late SecretKey key;
+
+    setUp(() async {
+      mallory = await FakePeer.connectV2(
+        bob.tcpPort,
+        'mallory',
+        await DeviceIdentity.generate(),
+      );
+      await waitForConnected(bob, 'mallory');
+      key = SecretKey(await mallory.crypto.exportKeyBytes());
+    });
+    tearDown(() => mallory.close());
+
+    Future<Map<String, dynamic>> offer(String id, String name, int size) async {
+      await mallory.sendSealed(FrameType.fileOffer, {
+        'id': id,
+        'fileName': name,
+        'fileSize': size,
+        'fileType': 'file',
+        'chunkSize': 64 * 1024,
+        'fingerprint': '$size:1',
+      });
+      return mallory.openSealed(await mallory.next(), FrameType.fileAccept);
+    }
+
+    Future<void> sendChunk(
+      String id,
+      List<int> plain, {
+      required int index,
+      required bool last,
+      int? sealAs,
+    }) async {
+      final sealed = await ChunkCipher.seal(
+        key,
+        plain,
+        fileId: id,
+        index: sealAs ?? index,
+        last: last,
+      );
+      mallory.send(
+        FrameType.fileChunk,
+        FileChunk(
+          fileId: id,
+          index: index,
+          last: last,
+          sealed: sealed,
+        ).encode(),
+      );
+    }
+
+    test('a file name cannot escape received_files', () async {
+      final accept = await offer('x1', '../../evil.txt', 3);
+      expect(accept['offset'], 0);
+      final done = bobFinishes('x1');
+      await sendChunk('x1', [1, 2, 3], index: 0, last: true);
+      final path = (await done)['filePath'] as String;
+      expect(
+        p.isWithin(p.join(root.path, 'bob', 'received_files'), path),
+        isTrue,
+      );
+      expect(p.basename(path), 'evil.txt');
+      final confirm = await mallory.openSealed(
+        await mallory.next(),
+        FrameType.fileAccept,
+      );
+      expect(confirm, {'id': 'x1', 'offset': 3, 'done': true});
+    });
+
+    test('a replayed or reordered chunk fails the transfer', () async {
+      await offer('x2', 'data.bin', 3 * 64 * 1024);
+      final done = bobFinishes('x2');
+      // Sealed as chunk 1 but sent as chunk 0: decryption fails.
+      await sendChunk(
+        'x2',
+        List.filled(64 * 1024, 9),
+        index: 0,
+        last: false,
+        sealAs: 1,
+      );
+      expect((await done)['status'], TransferStatus.failed);
+      final cancel = await mallory.openSealed(
+        await mallory.next(),
+        FrameType.fileCancel,
+      );
+      expect(cancel['id'], 'x2');
+      final partials = Directory(p.join(root.path, 'bob', '.partial'));
+      expect(partials.listSync(), isEmpty, reason: 'received data deleted');
+    });
+
+    test('a skipped chunk fails the transfer', () async {
+      await offer('x5', 'gap.bin', 3 * 64 * 1024);
+      final done = bobFinishes('x5');
+      // Validly sealed chunk 1, but chunk 0 never came.
+      await sendChunk('x5', List.filled(64 * 1024, 2), index: 1, last: false);
+      expect((await done)['status'], TransferStatus.failed);
+    });
+
+    test('a file cut short (early last chunk) fails', () async {
+      await offer('x3', 'short.bin', 2 * 64 * 1024);
+      final done = bobFinishes('x3');
+      await sendChunk('x3', List.filled(64 * 1024, 1), index: 0, last: true);
+      expect((await done)['status'], TransferStatus.failed);
+    });
+
+    test('an offer with another chunk size is refused', () async {
+      await mallory.sendSealed(FrameType.fileOffer, {
+        'id': 'x4',
+        'fileName': 'a',
+        'fileSize': 10,
+        'fileType': 'file',
+        'chunkSize': 1,
+        'fingerprint': '10:1',
+      });
+      await mallory.closedByServer();
+    });
+  });
+}

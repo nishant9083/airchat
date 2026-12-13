@@ -48,31 +48,37 @@ class MessageRepository {
             ..where((m) => m.peerId.equals(peerId) & m.id.equals(id)))
           .write(MessagesCompanion(delivery: Value(status)));
 
-  /// Updates the transfer of the in-progress file message with [id].
+  /// Updates the transfer of the in-progress or paused file message with
+  /// [id] and returns the rows that were changed (as they were before the
+  /// update).
   ///
   /// Transfer events carry only the message id, so this matches on id among
-  /// messages that are still transferring.
-  /// Updates the transfer of the in-progress file message with [id] and
-  /// returns the rows that were changed (as they were before the update).
-  ///
-  /// Transfer events carry only the message id, so this matches on id among
-  /// messages that are still transferring.
+  /// messages that are still transferring. A pause keeps the last progress;
+  /// [filePath] replaces the stored path (the receiver may rename the file
+  /// when it finishes).
   Future<List<MessageRow>> updateTransfer(
     String id, {
     required TransferState state,
     double? progress,
+    String? filePath,
   }) {
     final outgoingFailed = state == TransferState.failed;
     return _db.transaction(() async {
       Expression<bool> match($MessagesTable m) =>
           m.id.equals(id) &
-          m.transferState.equalsValue(TransferState.inProgress);
+          m.transferState.isInValues(const [
+            TransferState.inProgress,
+            TransferState.paused,
+          ]);
       final rows = await (_db.select(_db.messages)..where(match)).get();
       if (rows.isEmpty) return rows;
       await (_db.update(_db.messages)..where(match)).write(
         MessagesCompanion(
           transferState: Value(state),
-          transferProgress: Value(progress),
+          transferProgress: state == TransferState.paused && progress == null
+              ? const Value.absent()
+              : Value(progress),
+          filePath: filePath == null ? const Value.absent() : Value(filePath),
           // A failed upload means the message itself wasn't delivered.
           delivery: outgoingFailed
               ? const Value(DeliveryStatus.failed)
@@ -86,29 +92,30 @@ class MessageRepository {
   /// Repairs state left by a previous run that ended mid-send. Call once at
   /// startup.
   ///
-  /// - Transfers still "in progress" can't resume (yet): marked failed, and
-  ///   outgoing ones count as not delivered.
-  /// - Text messages still "sending" go back to the outbox.
+  /// - Outgoing transfers that were running or paused go back in the outbox
+  ///   as paused; v2 peers continue them where they stopped.
+  /// - Incoming transfers that were running are paused; they continue when
+  ///   the sender offers the file again.
+  /// - Text messages stuck in "sending" go back in the outbox.
   Future<void> recoverAfterRestart() => _db.transaction(() async {
     await (_db.update(_db.messages)..where(
           (m) =>
-              m.transferState.equalsValue(TransferState.inProgress) &
+              m.transferState.isInValues(const [
+                TransferState.inProgress,
+                TransferState.paused,
+              ]) &
               m.outgoing.equals(true),
         ))
         .write(
           const MessagesCompanion(
-            transferState: Value(TransferState.failed),
-            transferProgress: Value(null),
-            delivery: Value(DeliveryStatus.failed),
+            transferState: Value(TransferState.paused),
+            delivery: Value(DeliveryStatus.queued),
           ),
         );
     await (_db.update(_db.messages)
           ..where((m) => m.transferState.equalsValue(TransferState.inProgress)))
         .write(
-          const MessagesCompanion(
-            transferState: Value(TransferState.failed),
-            transferProgress: Value(null),
-          ),
+          const MessagesCompanion(transferState: Value(TransferState.paused)),
         );
     await (_db.update(_db.messages)..where(
           (m) =>
@@ -220,14 +227,18 @@ class MessageRepository {
           .write(MessagesCompanion(delivery: Value(status)));
 
   /// Marks a queued attachment as being sent.
+  /// Marks a file message as sending. A resumed transfer keeps its progress.
   Future<void> startTransfer(String peerId, String id) =>
       (_db.update(
         _db.messages,
       )..where((m) => m.peerId.equals(peerId) & m.id.equals(id))).write(
-        const MessagesCompanion(
-          delivery: Value(DeliveryStatus.sending),
-          transferState: Value(TransferState.inProgress),
-          transferProgress: Value(0),
+        MessagesCompanion.custom(
+          delivery: Constant(DeliveryStatus.sending.name),
+          transferState: Constant(TransferState.inProgress.name),
+          transferProgress: coalesce([
+            _db.messages.transferProgress,
+            const Constant(0.0),
+          ]),
         ),
       );
 

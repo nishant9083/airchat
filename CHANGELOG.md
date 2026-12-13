@@ -30,6 +30,13 @@ use the new protocol v2.
   a hotspot) without restarting the app.
 - Devices that leave without saying goodbye disappear from the list after
   10 seconds, including ones connected to by address.
+- **Large files stream instead of loading into memory**, and an
+  interrupted transfer (Wi-Fi drop, app closed, device asleep) pauses and
+  **continues where it stopped** when the devices reconnect. Between 1.2
+  devices.
+- File names and sizes are now encrypted too (between 1.2 devices), and
+  every 64 KiB piece of a file is checked as it arrives. A tampered file is
+  rejected at once instead of after the whole download.
 - Debug builds print the app's network log to the console (`adb logcat`,
   `flutter logs`), for testing on devices.
 
@@ -63,8 +70,10 @@ use the new protocol v2.
   the key before either one sends anything.
 - A file's final status could be lost if it arrived before the message was
   saved; incoming events are now stored strictly in order.
-- Transfers interrupted by closing the app are shown as failed instead of
-  "in progress" forever.
+- Transfers interrupted by closing the app no longer show "in progress"
+  forever: they are paused and resume on the next connection.
+- A sent file is only marked done once the other device confirms it saved
+  it, not as soon as the data left this device.
 - The desktop chat pane leaked a keyboard focus node each time a chat was
   opened.
 - Tapping the in-call banner crashed when the caller wasn't a saved contact.

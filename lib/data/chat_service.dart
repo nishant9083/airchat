@@ -267,6 +267,7 @@ class ChatService {
       TransferStatus.success => TransferState.completed,
       TransferStatus.failed => TransferState.failed,
       TransferStatus.canceled => TransferState.canceled,
+      TransferStatus.paused => TransferState.paused,
       _ => TransferState.inProgress,
     };
 
@@ -283,6 +284,7 @@ class ChatService {
       id,
       state: state,
       progress: (event['progress'] as num?)?.toDouble(),
+      filePath: event['filePath'] as String?,
     );
     if (state == TransferState.completed) {
       for (final row in rows.where((r) => !r.outgoing)) {
@@ -443,8 +445,20 @@ class ChatService {
     await _messages.startTransfer(m.peerId, m.id);
     try {
       await _transport.sendFile(m.id, m.peerId, path, m.fileName ?? 'file');
+    } on TransferInterrupted catch (e) {
+      // The connection dropped: keep it queued. v2 continues where it
+      // stopped when the peer reconnects.
+      log('File to ${m.peerId} paused: $e');
+      await _messages.updateTransfer(m.id, state: TransferState.paused);
+      await _messages.setDeliveryIf(
+        m.peerId,
+        m.id,
+        DeliveryStatus.queued,
+        from: const [DeliveryStatus.sending],
+      );
+      return false;
     } catch (e) {
-      // Transfers can't resume yet, so a broken transfer fails; the user can
+      // Refused, unreadable file, or a v1 transfer that broke: the user can
       // retry it.
       log('File to ${m.peerId} failed: $e');
       await _messages.updateTransfer(m.id, state: TransferState.failed);

@@ -85,6 +85,11 @@ class PeerCryptoSession {
     return false;
   }
 
+  /// The derived AES key, for the file-chunk worker isolate
+  /// (`ChunkCipherWorker`), which can't share this object. Keep it inside
+  /// the transport.
+  Future<List<int>> exportKeyBytes() => _requireKey.extractBytes();
+
   SecretKey get _requireKey =>
       _key ?? (throw StateError('Crypto session not established'));
 

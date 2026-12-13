@@ -11,6 +11,9 @@ import 'package:airchat/transport/base_connection_service.dart';
 import 'package:airchat/transport/lan/discovery/mdns_discovery.dart';
 import 'package:airchat/transport/lan/discovery/peer_directory.dart';
 import 'package:airchat/transport/lan/discovery/udp_discovery.dart';
+import 'package:airchat/transport/lan/files/chunk_cipher.dart';
+import 'package:airchat/transport/lan/files/file_frames.dart';
+import 'package:airchat/transport/lan/files/partial_store.dart';
 import 'package:airchat/transport/lan/frame_codec.dart';
 import 'package:airchat/transport/lan/lan_peer.dart';
 import 'package:airchat/transport/peer_trust.dart';
@@ -19,6 +22,8 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
+
+part 'file_transfer_v2.dart';
 
 /// Peer discovery (UDP broadcast and mDNS) and encrypted messaging / file
 /// transfer (TCP) on the local network.
@@ -30,6 +35,11 @@ class LanConnectionService implements BaseConnectionService {
   LanConnectionService._internal();
   static final LanConnectionService _instance =
       LanConnectionService._internal();
+
+  /// A second, independent instance, so tests can run two devices in one
+  /// process. The app always uses the shared instance.
+  @visibleForTesting
+  factory LanConnectionService.separate() => LanConnectionService._internal();
 
   // ---------------------------------------------------------------------------
   // Configuration
@@ -94,6 +104,15 @@ class LanConnectionService implements BaseConnectionService {
 
   @visibleForTesting
   PeerDirectory get directory => _directory;
+
+  /// Called after each v2 file chunk is written, so tests can cut the
+  /// connection at a known point.
+  @visibleForTesting
+  void Function(String fileId, int index)? debugOnChunkWritten;
+
+  /// Closes the connection to [peerId] as if the network dropped.
+  @visibleForTesting
+  void dropConnection(String peerId) => _established[peerId]?.socket.destroy();
 
   /// Connections whose handshake has completed, by peer userId.
   final Map<String, _PeerConnection> _established = {};
@@ -264,6 +283,11 @@ class LanConnectionService implements BaseConnectionService {
       _serverSocket = await ServerSocket.bind(InternetAddress.anyIPv4, tcpPort);
       _serverSocket!.listen((s) => _run(_PeerConnection(s, isOutgoing: false)));
       log('TCP server listening on $tcpPort');
+      unawaited(
+        _partials()
+            .then((s) => s.purgeOlderThan(_FileTransferV2.partialMaxAge))
+            .catchError((Object e) => log('Purging partial files failed: $e')),
+      );
     } catch (e) {
       log('Could not start TCP server on $tcpPort: $e');
     }
@@ -533,6 +557,22 @@ class LanConnectionService implements BaseConnectionService {
           _messageController.add(message);
         }
 
+      case FrameType.fileOffer:
+        if (!conn.registered || conn.protocol < 2) return false;
+        return _onFileOffer(conn, frame.payload);
+
+      case FrameType.fileAccept:
+        if (!conn.registered || conn.protocol < 2) return false;
+        return _onFileAccept(conn, frame.payload);
+
+      case FrameType.fileChunk:
+        if (!conn.registered || conn.protocol < 2) return false;
+        return _onFileChunk(conn, frame.payload);
+
+      case FrameType.fileCancel:
+        if (!conn.registered || conn.protocol < 2) return false;
+        return _onFileCancel(conn, frame.payload);
+
       case FrameType.fileHeader:
         if (!conn.registered) return false;
         await conn.incoming?.abort();
@@ -672,6 +712,15 @@ class LanConnectionService implements BaseConnectionService {
     }
     conn.keepAlive?.cancel();
     await conn.incoming?.abort();
+    for (final incoming in conn.incomingV2.values.toList()) {
+      await _pauseIncoming(conn, incoming);
+    }
+    for (final waiting in conn.pendingAccepts.values) {
+      if (!waiting.isCompleted) {
+        waiting.completeError(const TransferInterrupted('connection closed'));
+      }
+    }
+    await conn.closeCipherWorker();
     final peerId = conn.peerId;
     if (peerId != null && _established[peerId] == conn) {
       _established.remove(peerId);
@@ -736,6 +785,9 @@ class LanConnectionService implements BaseConnectionService {
     String filePath, {
     String? fileName,
   }) async {
+    if (conn.protocol >= 2) {
+      return _transmitFileV2(conn, id, filePath, fileName: fileName);
+    }
     final key = '${conn.hashCode}:out:$id';
     try {
       final file = File(filePath);
@@ -743,8 +795,8 @@ class LanConnectionService implements BaseConnectionService {
         throw FileSystemException('File not found', filePath);
       }
 
-      // M1 still encrypts the whole file in one AES-GCM message (v1 wire
-      // format). M2 switches to chunked streaming so memory use stays flat.
+      // v1 wire format: the whole file in one AES-GCM message. v2 peers use
+      // chunked streaming instead (file_transfer_v2.dart).
       final plain = await file.readAsBytes();
       final enc = await conn.crypto!.encrypt(
         plain,
@@ -805,6 +857,7 @@ class LanConnectionService implements BaseConnectionService {
     double? progress,
     int status, {
     bool force = false,
+    Map<String, Object?>? extra,
   }) {
     final now = DateTime.now();
     final last = _lastProgress[key];
@@ -816,7 +869,12 @@ class LanConnectionService implements BaseConnectionService {
     } else {
       _lastProgress[key] = now;
     }
-    _progressController.add({'id': id, 'progress': progress, 'status': status});
+    _progressController.add({
+      'id': id,
+      'progress': progress,
+      'status': status,
+      ...?extra,
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -923,6 +981,30 @@ class _PeerConnection {
   Timer? keepAlive;
   _IncomingFile? incoming;
   Future<void> fileQueue = Future.value();
+
+  /// v2 transfers: outgoing files waiting for the receiver's FILE_ACCEPT
+  /// (first the resume offset, then the confirmation), by file id; and
+  /// files being received.
+  final Map<String, Completer<_Accept>> pendingAccepts = {};
+  final Map<String, _IncomingFileV2> incomingV2 = {};
+
+  Future<ChunkCipherWorker>? _cipherWorker;
+
+  /// The isolate that seals and opens file chunks, started on first use.
+  Future<ChunkCipherWorker> cipherWorker() => _cipherWorker ??= () async {
+    return ChunkCipherWorker.start(await crypto!.exportKeyBytes());
+  }();
+
+  Future<void> closeCipherWorker() async {
+    final worker = _cipherWorker;
+    _cipherWorker = null;
+    if (worker == null) return;
+    try {
+      (await worker).close();
+    } catch (e) {
+      log('Closing chunk worker failed: $e');
+    }
+  }
 
   void sendFrame(int type, List<int> payload) =>
       socket.add(encodeFrame(type, payload));

@@ -25,6 +25,9 @@ class FakeTransport implements ChatTransport {
   bool v2 = true;
   bool fail = false;
 
+  /// When set, sendFile reports a dropped connection.
+  bool interrupt = false;
+
   @override
   Stream<Map<String, dynamic>> get messageEvents => messages.stream;
   @override
@@ -67,6 +70,10 @@ class FakeTransport implements ChatTransport {
     String fileName,
   ) async {
     if (fail) throw const SocketException('down');
+    if (interrupt) {
+      online.remove(peerId);
+      throw const TransferInterrupted('connection closed');
+    }
     sentFiles.add((id, peerId, filePath));
   }
 
@@ -326,6 +333,82 @@ void main() {
     expect(row.delivery, DeliveryStatus.sent);
     expect(row.transferState, TransferState.inProgress);
   });
+
+  test('an interrupted upload is paused and resumes on reconnect', () async {
+    final src = File(p.join(tmp.path, 'big.bin'))..writeAsBytesSync([1, 2, 3]);
+    transport.interrupt = true;
+    await service.sendAttachment(
+      'bob',
+      sourcePath: src.path,
+      name: 'big.bin',
+      kind: MessageKind.file,
+    );
+    final paused = (await repo.watchConversation('bob').first).single;
+    expect(paused.transferState, TransferState.paused);
+    expect(paused.delivery, DeliveryStatus.queued);
+    expect(transport.wanted, contains('bob'), reason: 'reconnect wanted');
+
+    transport
+      ..interrupt = false
+      ..online.add('bob')
+      ..connected.add('bob');
+    await Future<void>.delayed(Duration.zero);
+    await service.flush('bob');
+    expect(transport.sentFiles.single.$1, paused.id);
+    final row = (await repo.find('bob', paused.id))!;
+    expect(row.delivery, DeliveryStatus.sent);
+    expect(row.transferState, TransferState.inProgress);
+  });
+
+  test(
+    'incoming paused then resumed transfer completes with its path',
+    () async {
+      transport.files.add({
+        'from': 'bob',
+        'fileName': 'v.mp4',
+        'filePath': '/r/v.mp4',
+        'fileType': 'video',
+        'timestamp': 'f9',
+      });
+      transport.progress
+        ..add({
+          'id': 'f9',
+          'progress': 0.4,
+          'status': TransferStatus.inProgress,
+        })
+        ..add({'id': 'f9', 'progress': null, 'status': TransferStatus.paused});
+      await Future<void>.delayed(Duration.zero);
+      await service.idle;
+      var row = (await repo.find('bob', 'f9'))!;
+      expect(row.transferState, TransferState.paused);
+      expect(row.transferProgress, 0.4);
+
+      // The sender offers it again after reconnecting.
+      transport.files.add({
+        'from': 'bob',
+        'fileName': 'v.mp4',
+        'filePath': '/r/v.mp4',
+        'fileType': 'video',
+        'timestamp': 'f9',
+      });
+      transport.progress.add({
+        'id': 'f9',
+        'progress': 1.0,
+        'status': TransferStatus.success,
+        'filePath': '/r/v (1).mp4',
+      });
+      await Future<void>.delayed(Duration.zero);
+      await service.idle;
+      row = (await repo.find('bob', 'f9'))!;
+      expect(row.transferState, TransferState.completed);
+      expect(row.filePath, '/r/v (1).mp4');
+      expect(
+        (await repo.watchConversation('bob').first).length,
+        1,
+        reason: 'no duplicate row',
+      );
+    },
+  );
 
   test('sendAttachment copies the file and records the transfer', () async {
     final src = File(p.join(tmp.path, 'photo.jpg'))..writeAsBytesSync([1, 2]);

@@ -7,4 +7,18 @@ abstract final class TransferStatus {
   static const int failed = 2;
   static const int inProgress = 3;
   static const int canceled = 4;
+
+  /// The connection dropped; the transfer resumes when the peer is back
+  /// (protocol v2 only).
+  static const int paused = 5;
+}
+
+/// A file transfer stopped because the connection was lost. With protocol
+/// v2 it can resume from where it stopped; callers should retry later
+/// rather than mark it failed.
+class TransferInterrupted implements Exception {
+  const TransferInterrupted(this.message);
+  final String message;
+  @override
+  String toString() => 'TransferInterrupted: $message';
 }

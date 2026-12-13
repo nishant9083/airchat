@@ -54,8 +54,10 @@ arrive.
 3. When the peer is connected, the outbox starts the transfer
    (`transfer_state = inProgress`) through `ConnectionService.sendFile`.
 4. Progress and the final state are saved by `ChatService` as transfer
-   events arrive. A broken transfer is marked failed; **Tap to retry**
-   queues it again (transfers can't resume yet, so it starts over).
+   events arrive. If the connection drops, the transfer is **paused** and
+   stays queued. When the peer reconnects it continues where it stopped
+   (with a 1.0/1.1 peer it starts over). A transfer that fails for another
+   reason is marked failed; **Tap to retry** queues it again.
 
 ## Voice notes
 
@@ -76,8 +78,10 @@ Outgoing messages show a tick under the bubble (with a screen-reader label):
 | `read` | blue ✓✓ |
 | `failed` (or `transfer_state = failed`) | **Failed · Tap to retry** |
 
-Also: `transfer_state = inProgress` shows a progress indicator and
-`canceled` shows **Cancelled**. Incoming messages show no status.
+Also: `transfer_state = inProgress` shows a progress indicator,
+`canceled` shows **Cancelled**, and `paused` shows **Paused at N% · resumes
+when connected**, for both sent and incoming files. Otherwise incoming
+messages show no status.
 
 Incoming attachments can only be opened once completely received.
 

@@ -134,6 +134,29 @@ Widget buildStatusLabel(MessageRow msg, {VoidCallback? onRetry}) {
       ),
     );
   }
+  if (msg.transferState == TransferState.paused) {
+    final progress = msg.transferProgress;
+    final percent = progress == null || progress <= 0
+        ? ''
+        : ' at ${(progress * 100).floor()}%';
+    return Padding(
+      padding: padding,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.pause_circle_outline, size: 13, color: Colors.grey[600]),
+          const SizedBox(width: 3),
+          Text(
+            'Paused$percent · resumes when connected',
+            style: labelStyle.copyWith(
+              color: Colors.grey[600],
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
   if (!msg.outgoing) return const SizedBox.shrink();
 
   final Widget indicator = switch (msg.delivery) {

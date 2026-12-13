@@ -14,7 +14,7 @@ Keep this page honest: users rely on it to decide what to send.
 | Threat | Protection |
 |---|---|
 | Someone on the network **passively** capturing chat messages or files | AES-256-GCM with per-connection keys |
-| Modifying messages or files in transit | GCM authentication; modified data is rejected |
+| Modifying messages or files in transit | GCM authentication; modified data is rejected. v2 file chunks are also bound to their file, position and end-of-file flag, so they can't be reordered, replayed or cut short |
 | One peer reading traffic meant for another peer | Separate keys per connection |
 | A malicious peer writing files outside the download folder | File names are sanitised (`sanitizeFileName`); output paths always stay in `received_files/` |
 | A malicious peer exhausting memory with a huge frame length | Frames over 16 MiB are rejected |
@@ -34,7 +34,8 @@ Keep this page honest: users rely on it to decide what to send.
 | **Discovery is unauthenticated** | Anyone can announce themselves with any name, including another user's name, under a new `userId` | Check the security code for contacts that matter; discovery tied to identity keys planned |
 | **Identity key stored in app files** | Someone who can read the app's storage can copy the identity and impersonate the device | Move the seed to the platform keystore |
 | **Call audio is unencrypted** | Anyone on the network can listen to calls | M4: WebRTC (DTLS-SRTP) |
-| File names and sizes travel in clear text | Observers learn what is being sent | M2: encrypted headers |
+| File names and sizes travel in clear text **with v1 peers** | Observers learn what is being sent to or from a 1.0/1.1 device | Encrypted for v2 (since 1.2); v1 can't change |
+| Partially received files are kept for up to 7 days | Decrypted parts of unfinished files stay in `.partial/` so transfers can resume | Same exposure as received files; deleted when finished, cancelled, or after 7 days |
 | Data at rest is unencrypted | Anyone with access to the device's storage can read chat history (`airchat.sqlite`) and files | M2: SQLCipher for the database |
 | No replay protection within a connection | A captured message could be re-sent within the same connection. Text duplicates are dropped by message id; call signals are not | Message counters |
 | Received files are trusted once saved | A malicious file could exploit the app that opens it | Out of scope; same as any file download |

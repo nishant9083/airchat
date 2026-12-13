@@ -75,7 +75,7 @@ One row per peer that has connected with protocol v2.
 | `is_read` | bool | for incoming messages: seen by the user |
 | `file_name`, `file_path`, `mime_type` | text, nullable | attachments; `file_path` is absolute on this device |
 | `file_size` | int, nullable | bytes |
-| `transfer_state` | text enum `TransferState`, nullable | `inProgress`, `completed`, `failed`, `canceled` |
+| `transfer_state` | text enum `TransferState`, nullable | `inProgress`, `completed`, `failed`, `canceled`, `paused` (connection dropped; continues on reconnect) |
 | `transfer_progress` | real, nullable | 0.0–1.0 |
 | `call_duration` | text, nullable | `mm:ss` for answered calls |
 
@@ -128,8 +128,11 @@ messages appear without scrolling code.
   final status can arrive right after its header; the queue guarantees the
   message row exists before its status is saved. v1 could lose that status.
 - **Transfer progress** is saved at most every 500 ms per transfer; final
-  states are always saved. Updates only touch messages still `inProgress`,
-  so a late progress event can't revive a finished transfer.
+  states are always saved. Updates only touch messages still `inProgress`
+  or `paused`, so a late progress event can't revive a finished transfer.
+  A pause keeps the last progress. The final event of a v2 receive carries
+  `filePath`, because the receiver may rename the file if the name was taken
+  meanwhile.
 - **Outbox.** `sendText` and `sendAttachment` store the message as
   `queued` and then *flush* the peer's outbox: if the peer is connected,
   queued messages are sent oldest first, one flush per peer at a time.
@@ -141,15 +144,24 @@ messages appear without scrolling code.
   drops duplicates by message id but acknowledges them. v1 peers can't drop
   duplicates, so nothing is resent to them.
 - **Failures.** A text that fails to send goes back to `queued` and the
-  flush stops until the next connection. A failed attachment becomes
-  `failed`; *Tap to retry* puts it back in the queue (`ChatService.retry`).
+  flush stops until the next connection.
+- **Paused files.** If the connection drops during an upload, the transport
+  throws `TransferInterrupted`. The message becomes `queued` with transfer
+  state `paused`, and the flush stops. On the next connection it is sent
+  again; with a v2 peer it continues from the receiver's last whole chunk
+  (`startTransfer` keeps the progress). An incoming file whose connection
+  drops is `paused` until the sender offers it again.
+- **Failed files.** An attachment that fails for another reason (refused,
+  tampered, unreadable, or a v1 transfer that broke) becomes `failed`; *Tap
+  to retry* puts it back in the queue (`ChatService.retry`).
 - **Receipts.** Incoming texts (and duplicates) are acknowledged with
   `delivered`, or `read` if the chat is open. A completed incoming file is
   acknowledged the same way. Opening a chat sends `read` for everything
   newly read. Notices (`system`) are never acknowledged.
-- **At startup** (`recoverAfterRestart`): transfers left `inProgress` by a
-  previous run are marked `failed` (they can't resume yet), and texts left
-  `sending` go back to `queued`.
+- **At startup** (`recoverAfterRestart`): outgoing transfers left
+  `inProgress` or `paused` by a previous run go back to `queued` as
+  `paused`; incoming ones become `paused`; texts left `sending` go back to
+  `queued`.
 - Incoming messages are marked read immediately when their chat is open and
   the app is in the foreground. Opening a chat marks the rest read.
 - Notifications for messages and incoming calls are sent only when the app
@@ -229,6 +241,10 @@ Inside the base folder:
 - `sent/`: copies of files you sent, so they stay available if the original
   moves. On Android it contains `.nomedia` so sent copies don't appear twice
   in the gallery. Voice notes are recorded here directly.
+- `.partial/`: unfinished v2 downloads (`<key>.part` plus a `<key>.json`
+  sidecar) and small "done" markers, so transfers resume after a dropped
+  connection or a restart. Entries untouched for 7 days are deleted at
+  startup. See [protocol 4.6](../transport/protocol.md#46-file-transfer-v2).
 
 ## Changing the schema
 

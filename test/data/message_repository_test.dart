@@ -133,7 +133,7 @@ void main() {
     );
   });
 
-  test('recoverAfterRestart fails transfers and requeues texts', () async {
+  test('recoverAfterRestart pauses transfers and requeues texts', () async {
     await messages.insert(
       MessagesCompanion.insert(
         peerId: 'bob',
@@ -154,6 +154,7 @@ void main() {
         createdAt: t0,
         delivery: DeliveryStatus.sending,
         transferState: const Value(TransferState.inProgress),
+        transferProgress: const Value(0.5),
       ),
     );
     await messages.insert(textMessage('bob', 't1', at: t0, outgoing: true));
@@ -161,12 +162,64 @@ void main() {
 
     await messages.recoverAfterRestart();
     final incoming = (await messages.find('bob', 'f2'))!;
-    expect(incoming.transferState, TransferState.failed);
+    expect(incoming.transferState, TransferState.paused);
     expect(incoming.delivery, DeliveryStatus.received);
     final outgoing = (await messages.find('bob', 'f3'))!;
-    expect(outgoing.transferState, TransferState.failed);
-    expect(outgoing.delivery, DeliveryStatus.failed);
+    expect(outgoing.transferState, TransferState.paused);
+    expect(outgoing.delivery, DeliveryStatus.queued);
+    expect(outgoing.transferProgress, 0.5);
+    expect((await messages.outbox('bob')).map((m) => m.id), contains('f3'));
     expect((await messages.find('bob', 't1'))!.delivery, DeliveryStatus.queued);
+  });
+
+  test('a paused transfer resumes with its progress and new path', () async {
+    await messages.insert(
+      MessagesCompanion.insert(
+        peerId: 'bob',
+        id: 'f4',
+        outgoing: true,
+        kind: MessageKind.file,
+        createdAt: t0,
+        delivery: DeliveryStatus.queued,
+        transferState: const Value(TransferState.paused),
+        transferProgress: const Value(0.25),
+      ),
+    );
+    await messages.startTransfer('bob', 'f4');
+    var row = (await messages.find('bob', 'f4'))!;
+    expect(row.transferState, TransferState.inProgress);
+    expect(row.delivery, DeliveryStatus.sending);
+    expect(row.transferProgress, 0.25);
+
+    await messages.updateTransfer('f4', state: TransferState.paused);
+    row = (await messages.find('bob', 'f4'))!;
+    expect(row.transferState, TransferState.paused);
+    expect(row.transferProgress, 0.25, reason: 'a pause keeps progress');
+
+    await messages.updateTransfer(
+      'f4',
+      state: TransferState.completed,
+      progress: 1,
+      filePath: '/x/f4 (1).bin',
+    );
+    row = (await messages.find('bob', 'f4'))!;
+    expect(row.transferState, TransferState.completed);
+    expect(row.filePath, '/x/f4 (1).bin');
+  });
+
+  test('startTransfer starts a new transfer at 0', () async {
+    await messages.insert(
+      MessagesCompanion.insert(
+        peerId: 'bob',
+        id: 'f5',
+        outgoing: true,
+        kind: MessageKind.file,
+        createdAt: t0,
+        delivery: DeliveryStatus.queued,
+      ),
+    );
+    await messages.startTransfer('bob', 'f5');
+    expect((await messages.find('bob', 'f5'))!.transferProgress, 0);
   });
 
   test('outbox is oldest first; peersWithQueued lists waiting peers', () async {

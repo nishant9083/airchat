@@ -17,8 +17,12 @@ The exact bytes on the wire are specified in [protocol.md](protocol.md).
 | Type | File | Role |
 |---|---|---|
 | `LanConnectionService` | `transport/lan/lan_connection_service.dart` | Singleton that runs discovery, the TCP server and all connections |
-| `_PeerConnection` | same file | One socket plus its crypto session, incoming file and outgoing file queue |
-| `_IncomingFile` | same file | A file being received: temp file, output path, byte count |
+| `_PeerConnection` | same file | One socket plus its crypto session, incoming files, outgoing file queue and chunk worker |
+| `_IncomingFile` | same file | A v1 file being received: temp file, output path, byte count |
+| `_FileTransferV2` / `_IncomingFileV2` | `transport/lan/file_transfer_v2.dart` (part of the service) | v2 file transfer: offer, accept, chunks, resume |
+| `ChunkCipher` / `ChunkCipherWorker` | `transport/lan/files/chunk_cipher.dart` | Seals and opens 64 KiB chunks, on a background isolate |
+| `FileChunk` | `transport/lan/files/file_frames.dart` | The binary `FILE_CHUNK` payload |
+| `PartialStore` | `transport/lan/files/partial_store.dart` | Unfinished downloads in `.partial/`, for resume |
 | `FrameDecoder` / `encodeFrame` | `transport/lan/frame_codec.dart` | Splits the TCP byte stream into frames, and builds frames |
 | `PeerCryptoSession` | `core/crypto/peer_crypto_session.dart` | Keys and AES-GCM for one connection |
 | `DeviceIdentity` | `core/crypto/device_identity.dart` | This install's Ed25519 identity key; signs v2 handshakes |
@@ -54,8 +58,9 @@ _register          ─▶ connectedPeerIds + peerConnectedStream
 CHAT_MSG / FILE_* / PING / PONG handled until the socket closes or errors
         │
         ▼
-_close(conn) ── stop keepalive, abort partial file, remove from
-                connectedPeerIds, destroy socket
+_close(conn) ── stop keepalive, abort v1 file, pause v2 files (kept for
+                resume), interrupt waiting senders, stop chunk worker,
+                remove from connectedPeerIds, destroy socket
 ```
 
 Security setup happens once at startup:
@@ -130,19 +135,51 @@ same way, but only on v2 connections. Incoming receipts go to
 
 `sendFile(id, peer, path)`:
 
-1. Transfers to the same peer go through `conn.fileQueue`, one at a time.
-   The protocol has a single "current incoming file" per connection, so two
-   files at once would mix their data.
-2. The whole file is read and encrypted as **one** AES-GCM message (on a
-   background isolate above 2 MiB). This is the v1 format; M2 switches to
-   chunked streaming so large files don't need to fit in memory.
-3. `FILE_HEADER`, then 64 KiB `FILE_DATA` frames, then `FILE_END`. After each
-   chunk the sender awaits `socket.flush()`, so memory use is bounded and
-   progress reflects what has actually been sent.
+Transfers to the same peer go through `conn.fileQueue`, one at a time. The
+protocol has a single "current incoming file" per connection, so two files
+at once would mix their data. The connection's protocol picks the format.
+
+**v2** (`_transmitFileV2`,
+[protocol 4.6](protocol.md#46-file-transfer-v2)):
+
+1. Send an encrypted `FILE_OFFER` and wait up to 30 s for `FILE_ACCEPT`.
+   Its offset says where to start (0, or where an earlier attempt stopped).
+   `done` means the receiver already has the file.
+2. Read 64 KiB, seal it on the connection's `ChunkCipherWorker`, send a
+   `FILE_CHUNK`, await `socket.flush()`, and repeat. Only one chunk is in
+   memory at a time.
+3. Wait up to 60 s for the receiver's `FILE_ACCEPT` with `done`. Only then
+   is the transfer a success.
+4. If the connection closes at any point, the transfer is reported
+   `paused` and `sendFile` throws `TransferInterrupted`. `ChatService`
+   keeps it queued and sends it again on the next connection, which resumes
+   it.
+
+**v1** (`_transmitFile`): the whole file is read and encrypted as **one**
+AES-GCM message (on a background isolate above 2 MiB). Then `FILE_HEADER`,
+64 KiB `FILE_DATA` frames, and `FILE_END`, awaiting `socket.flush()` after
+each frame.
 
 ### Receiving files
 
-On `FILE_HEADER` the receiver:
+**v2.** On `FILE_OFFER` the receiver validates it (a malformed offer closes
+the connection) and looks in `PartialStore` for the same sender and id:
+
+- a "done" marker: it answers `done`, and nothing is sent again;
+- a partial with the same size and fingerprint: it keeps the whole chunks
+  and answers with their length;
+- otherwise: it starts a new partial, with the output path chosen (and
+  sanitised) as for v1.
+
+It emits a `fileEventStream` event each time, and `ChatService` ignores the
+repeat. Each chunk must arrive in order, decrypt, and have the right
+length. Then it is appended to the `.part` file. The last chunk moves the
+file into `received_files/` (renaming it if the name was taken meanwhile),
+leaves a done marker and confirms with `FILE_ACCEPT` `done`. A bad chunk
+deletes the partial, reports `failed` and sends `FILE_CANCEL`. A closed
+connection reports `paused` and keeps the partial.
+
+**v1.** On `FILE_HEADER` the receiver:
 - validates the header,
 - creates a unique temp file `airchat_<uuid>.part` in the system temp folder,
 - picks the output path with `uniqueFilePath()` inside
@@ -157,7 +194,7 @@ transfer leaves no output file and reports `TransferStatus.failed`.
 ## Progress events
 
 `fileTransferProgressStream` emits `{"id", "progress": 0.0–1.0 | null, "status"}`
-with status codes from `TransferStatus` (`transport/transfer_progress.dart`):
+(plus `filePath` on a v2 receive's final event) with status codes from `TransferStatus` (`transport/transfer_progress.dart`):
 
 | Code | Meaning |
 |---|---|
@@ -165,6 +202,7 @@ with status codes from `TransferStatus` (`transport/transfer_progress.dart`):
 | 2 | failed |
 | 3 | in progress |
 | 4 | cancelled (not produced yet) |
+| 5 | paused (connection dropped; resumes on reconnect) |
 
 In-progress events are emitted at most every 100 ms per transfer; the
 final event is always emitted. `ChatService` saves them to the message.
@@ -172,8 +210,9 @@ See [storage](../data/storage.md#writing-chatservice).
 
 ## Testing
 
-Both test files run the real service on loopback against a fake peer
-(`test/transport/lan/fake_peer.dart`) that speaks the protocol:
+The test files run the real service on loopback, against a fake peer
+(`test/transport/lan/fake_peer.dart`) that speaks the protocol, or against
+a second real instance (`LanConnectionService.separate()`):
 
 - `lan_connection_service_test.dart` (v1): handshake, sender binding, two
   simultaneous peers, outgoing encryption, files sent in a single burst,
@@ -182,6 +221,13 @@ Both test files run the real service on loopback against a fake peer
   signature, changed key, downgrade to v1, a v1 peer still connecting,
   connection rebinding, receipts in both directions, ping/pong, keepalive
   timeout and auto-connect.
+- `file_transfer_v2_test.dart`: two real instances stream files (including
+  empty ones), resume after a dropped connection, skip a file already saved,
+  start over when the source changed, and still use v1 with a v1 peer. A
+  hostile fake peer tries path traversal and reordered, skipped and early
+  last chunks, plus a bad offer.
+- `files/`: the chunk cipher (tampering, wrong position, wrong key, the
+  worker), the `FILE_CHUNK` format and `PartialStore`.
 
 ## Related
 

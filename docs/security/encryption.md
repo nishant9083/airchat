@@ -13,8 +13,9 @@ server is involved, and the keys never leave the devices.
 | Integrity | GCM tag; tampered data is rejected | same |
 | Scope | One key per **connection** (and therefore per peer) | same |
 | Peer authentication | Ed25519 identity key signs the handshake; trust on first use; optional safety-number check | **None** |
-| Covers | chat messages, receipts, call signalling, file contents | same, no receipts |
-| Does not cover | discovery packets, file headers (name, size), call audio | same |
+| Covers | chat messages, receipts, call signalling, file contents, file names and sizes | chat messages, call signalling, file contents |
+| Files | Each 64 KiB chunk sealed separately, bound to its file and position | Whole file sealed once |
+| Does not cover | discovery packets, call audio | same, plus file headers (name, size) |
 
 The wire format is in [protocol.md](../transport/protocol.md#21-handshake)
 (v1) and [protocol.md section 4](../transport/protocol.md#4-protocol-v2) (v2).
@@ -93,7 +94,8 @@ final plain = await session.decrypt(nonce: ..., cipherText: ..., mac: ...);
 ```
 
 - `encrypt`/`decrypt` take `inIsolate: true` to run on a background isolate.
-  The transport does this for files over 2 MiB so the UI doesn't stutter.
+  The v1 file path does this for files over 2 MiB so the UI doesn't stutter.
+- `exportKeyBytes()` hands the session key to the chunk worker below.
 - `encrypt` before `establish` throws `StateError`.
 - `establish` rejects keys that aren't exactly 32 bytes.
 - `decrypt` throws `SecretBoxAuthenticationError` if the data was modified or
@@ -108,17 +110,39 @@ messages from the first device stopped decrypting. v1.1 keeps a
 `test/core/crypto/peer_crypto_session_test.dart` and the transport
 integration test cover this.
 
+## File chunks (v2)
+
+`lib/transport/lan/files/chunk_cipher.dart`
+
+v2 files are split into 64 KiB chunks. Each one is a separate AES-256-GCM
+message under the session key, with a fresh random nonce and associated
+data that names the file id, the chunk index and whether it is the last
+chunk. That means:
+
+- a chunk can't be replayed at another position or into another file;
+- a file can't be cut short by marking an earlier chunk as last;
+- a modified chunk is rejected on its own, without waiting for the end of
+  the file. The receiver then deletes what it has and cancels.
+
+`ChunkCipherWorker` runs sealing and opening on one background isolate per
+connection, so only one chunk per direction is in memory at a time and the
+UI thread never encrypts. The receiver also checks order and length (see
+[protocol 4.6](../transport/protocol.md#46-file-transfer-v2)).
+
+Received data is written decrypted to the `.partial` folder while a
+transfer is unfinished, like any received file. It is not encrypted at rest
+(see the [threat model](threat-model.md)).
+
 ## Nonces
 
 Each `encrypt` call makes a random 12-byte nonce. With random nonces,
 AES-GCM stays safe for well over 2³² messages under one key, far more than
-a chat session sends, and keys change on every new connection anyway.
+a chat session sends, and keys change on every new connection anyway. File
+chunks count too: even the largest allowed file (64 GiB) is about a million
+chunks.
 
 ## Planned
 
 - Identity seed in the platform keystore (`flutter_secure_storage`).
 - QR-code verification.
-- **Chunked file encryption**, so large files stream without being held in
-  memory and can resume.
-- Encrypted file headers.
 - Message counters against replay within a connection.
