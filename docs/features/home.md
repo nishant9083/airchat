@@ -57,6 +57,8 @@ before closing the app.
   (`ChatService.ensurePeer`) and opens the chat. The **Find devices** switch
   starts and stops discovery; when off, other devices can still connect to
   this one. If discovery fails to start, an error card offers **Retry**.
+  Below the list (or in the empty state): **Scan code** (phones and macOS),
+  **My code** and **Connect by address**; see [QR codes](qr.md).
 - **Calls** (`callLogProvider`): outgoing, incoming, missed (in red) and not
   answered, with duration and time. Tapping opens the chat; the phone button
   calls back.

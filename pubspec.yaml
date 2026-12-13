@@ -49,6 +49,8 @@ dependencies:
   connectivity_plus: ^7.3.2
   go_router: ^18.2.0
   dynamic_color: ^2.1.0
+  qr_flutter: ^4.1.0
+  mobile_scanner: ^7.5.1
 
 dev_dependencies:
   flutter_test:

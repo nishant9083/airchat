@@ -16,6 +16,10 @@ All notable changes to AirChat. Versions follow `pubspec.yaml`.
 - **Nearby** tab listing devices on the network, with the discovery switch
   and connect by address in one place.
 - **Search** in chats, nearby devices and calls.
+- **QR codes**: show your code (Nearby or Settings) and scan another
+  device's to connect and verify it in one step, even on networks that
+  block discovery. Scanning works on Android, iOS and macOS; Windows and
+  Linux show their code for a phone to scan.
 - **Contact info**: presence or last seen, security code status, and
   everything shared in the chat.
 - **Day separators** in chats, avatars with a presence dot, and an unread

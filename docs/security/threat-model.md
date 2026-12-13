@@ -29,7 +29,7 @@ Keep this page honest: users rely on it to decide what to send.
 
 | Gap | Impact | Plan |
 |---|---|---|
-| **The first connection is trusted blindly** (trust on first use) | An attacker present the *first* time two devices connect can intercept that and later connections | Compare the security code in the chat menu; QR verification planned |
+| **The first connection is trusted blindly** (trust on first use) | An attacker present the *first* time two devices connect can intercept that and later connections | Compare the security code in the chat menu, or scan each other's QR code in person ([QR codes](../features/qr.md)) |
 | **Older peers are unauthenticated.** 1.0/1.1 devices speak v1 | Connections with them can be intercepted as before | Update both devices |
 | **Discovery is unauthenticated** | Anyone can announce themselves with any name, including another user's name, under a new `userId` | Check the security code for contacts that matter; discovery tied to identity keys planned |
 | **Identity key stored in app files** | Someone who can read the app's storage can copy the identity and impersonate the device | Move the seed to the platform keystore |

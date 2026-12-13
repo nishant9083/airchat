@@ -2,6 +2,8 @@ import 'package:airchat/features/calls/call_peer.dart';
 import 'package:airchat/features/calls/calling_screen.dart';
 import 'package:airchat/features/chat/chat_screen.dart';
 import 'package:airchat/features/home/home_screen.dart';
+import 'package:airchat/features/qr/contact_code.dart';
+import 'package:airchat/features/qr/scan_page.dart';
 import 'package:airchat/features/settings/settings_screen.dart';
 import 'package:airchat/shared/media/image_viewer.dart';
 import 'package:airchat/shared/media/video_viewer.dart';
@@ -20,6 +22,10 @@ abstract final class AppRoutes {
 
   /// `/call/<peerId>?name=<display name>`: the full calling screen.
   static const call = '/call/:peerId';
+
+  /// The camera, scanning another device's QR code. Pops with a
+  /// [ContactCode].
+  static const scan = '/scan';
 
   /// Full-screen images or videos; needs [MediaViewerArgs] as `extra`.
   static const media = '/media';
@@ -69,6 +75,7 @@ GoRouter createRouter({String initialLocation = AppRoutes.home}) => GoRouter(
         );
       },
     ),
+    GoRoute(path: AppRoutes.scan, builder: (_, _) => const ScanCodePage()),
     GoRoute(
       path: AppRoutes.media,
       redirect: (_, state) =>
@@ -105,6 +112,9 @@ extension AppNavigation on BuildContext {
   Future<void> openCall(CallPeer peer) => push(AppRoutes.callOf(peer));
 
   Future<void> openSettings() => push(AppRoutes.settings);
+
+  /// Opens the scanner; completes with the code scanned, or null.
+  Future<ContactCode?> scanCode() => push<ContactCode>(AppRoutes.scan);
 
   Future<void> openMedia(MediaViewerArgs args) =>
       push(AppRoutes.media, extra: args);

@@ -34,7 +34,8 @@ to work on it.
 
 **Features**
 - [Home](features/home.md) · [Chat](features/chat.md) · [Calls](features/calls.md) ·
-  [Settings](features/settings.md) · [Onboarding](features/onboarding.md)
+  [Settings](features/settings.md) · [QR codes](features/qr.md) ·
+  [Onboarding](features/onboarding.md)
 
 **Platforms**
 - [Support matrix](platforms/README.md) · [Android](platforms/android.md) ·

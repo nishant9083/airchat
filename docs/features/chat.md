@@ -156,6 +156,9 @@ Chat menu → **Security code** opens `showSecurityCodeDialog`:
 - **Accept new key** when a changed key is waiting (then reconnects),
 - **Mark as verified** / **Mark as not verified**,
 - **Forget key** (after confirming): the next key is trusted on first use.
+- **Scan code** (phones and macOS): scan the other device's
+  [QR code](qr.md) instead of comparing digits; the dialog then shows the
+  new state.
 
 Before the first v2 connection there is no key yet, and the dialog says so.
 

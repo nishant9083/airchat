@@ -87,6 +87,7 @@ airchat/
 | `features/home/` | `home_screen.dart` (discovery, lifecycle), `home_shell.dart` (adaptive layout), `widgets/` (chat list, nearby list, call log, empty state, exit and connect-by-address dialogs) |
 | `features/chat/` | `chat_view.dart` (the conversation, page or pane), `chat_screen.dart` (as a page), `open_attachment.dart`, `media_selection.dart` (attach and send), `widgets/` (message bubble, composer, contact info, dialogs, audio recorder, security code dialog) |
 | `features/calls/` | `calling_screen.dart`, `call_state_provider.dart`, `call_event_listener.dart`, `call_peer.dart` (who a call is with), `start_call.dart` (start a call from any screen), `call_overlay_service.dart` (draggable desktop call window), `widgets/call_overlay_widget.dart` |
+| `features/qr/` | `contact_code.dart` (what a QR code carries), `use_contact_code.dart` (verify and connect), `qr_flow.dart` (show and scan), `scan_page.dart` (camera) |
 | `features/settings/` | `settings_screen.dart` (every platform), `widgets/theme_mode_picker.dart` |
 | `features/onboarding/` | `display_name_prompt.dart` |
 

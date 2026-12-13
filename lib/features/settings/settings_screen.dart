@@ -5,6 +5,7 @@ import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/core/logging/log.dart';
 import 'package:airchat/core/storage/hive_boxes.dart';
 import 'package:airchat/features/home/widgets/connect_by_address_dialog.dart';
+import 'package:airchat/features/qr/qr_flow.dart';
 import 'package:airchat/features/settings/widgets/theme_mode_picker.dart';
 import 'package:airchat/shared/widgets/snackbar_util.dart';
 import 'package:airchat/transport/connection_service.dart';
@@ -144,6 +145,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     }),
                   );
                 },
+              ),
+              ListTile(
+                leading: const Icon(Icons.qr_code_2),
+                title: const Text('My QR code'),
+                subtitle: const Text(
+                  'Another device scans it to connect and verify you',
+                ),
+                onTap: () => unawaited(showMyCodeSheet(context, ref)),
               ),
               ListTile(
                 leading: const Icon(Icons.add_link),

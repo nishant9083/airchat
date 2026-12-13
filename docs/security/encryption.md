@@ -79,7 +79,10 @@ To rule out an attacker on the very first connection, both users compare a
   side), the user taps **Mark as verified**.
 - The dialog can also accept a pending key or forget the stored key.
 
-QR-code verification is planned with the M3 UI work.
+In person, scanning the other device's QR code does the same in one step:
+the code carries its identity key, and the scan marks the contact verified
+only if that key matches (or pins it for a new contact). See
+[QR codes](../features/qr.md#what-scanning-does).
 
 ## `PeerCryptoSession`
 
@@ -144,5 +147,4 @@ chunks.
 ## Planned
 
 - Identity seed in the platform keystore (`flutter_secure_storage`).
-- QR-code verification.
 - Message counters against replay within a connection.

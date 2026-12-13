@@ -2,6 +2,7 @@ import 'package:airchat/app/providers/connection_state_provider.dart';
 import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/features/home/widgets/connect_by_address_dialog.dart';
 import 'package:airchat/features/home/widgets/empty_state.dart';
+import 'package:airchat/features/qr/qr_flow.dart';
 import 'package:airchat/shared/widgets/peer_avatar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -124,13 +125,11 @@ class NearbyList extends ConsumerWidget {
               message: devices.isEmpty
                   ? 'Open AirChat on another device on the same Wi-Fi. If it '
                         "doesn't appear, the network may block discovery: "
-                        'connect by its address instead.'
+                        'scan its code or connect by its address instead.'
                   : 'No device matches "$query".',
               action: devices.isEmpty
-                  ? OutlinedButton.icon(
-                      onPressed: () => _connectByAddress(context, ref),
-                      icon: const Icon(Icons.lan_outlined),
-                      label: const Text('Connect by address'),
+                  ? _ConnectActions(
+                      onConnectByAddress: () => _connectByAddress(context, ref),
                     )
                   : null,
             ),
@@ -164,12 +163,8 @@ class NearbyList extends ConsumerWidget {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.all(Spacing.l),
-              child: Center(
-                child: TextButton.icon(
-                  onPressed: () => _connectByAddress(context, ref),
-                  icon: const Icon(Icons.lan_outlined),
-                  label: const Text('Connect by address'),
-                ),
+              child: _ConnectActions(
+                onConnectByAddress: () => _connectByAddress(context, ref),
               ),
             ),
           ),
@@ -177,4 +172,36 @@ class NearbyList extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// Other ways to connect: show or scan a QR code, or type an address.
+class _ConnectActions extends ConsumerWidget {
+  const _ConnectActions({required this.onConnectByAddress});
+
+  final VoidCallback onConnectByAddress;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Wrap(
+    alignment: WrapAlignment.center,
+    spacing: Spacing.s,
+    runSpacing: Spacing.s,
+    children: [
+      if (canScanCodes)
+        FilledButton.tonalIcon(
+          onPressed: () => scanContactCode(context, ref),
+          icon: const Icon(Icons.qr_code_scanner),
+          label: const Text('Scan code'),
+        ),
+      OutlinedButton.icon(
+        onPressed: () => showMyCodeSheet(context, ref),
+        icon: const Icon(Icons.qr_code_2),
+        label: const Text('My code'),
+      ),
+      OutlinedButton.icon(
+        onPressed: onConnectByAddress,
+        icon: const Icon(Icons.lan_outlined),
+        label: const Text('Connect by address'),
+      ),
+    ],
+  );
 }

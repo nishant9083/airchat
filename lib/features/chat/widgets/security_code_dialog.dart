@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:airchat/core/crypto/device_identity.dart';
 import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/providers.dart';
+import 'package:airchat/features/qr/qr_flow.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -63,6 +66,13 @@ class _SecurityCodeDialog extends ConsumerWidget {
             },
             child: const Text('Forget key'),
           ),
+        if (canScanCodes)
+          TextButton(
+            // Over the dialog, which then shows the new state.
+            onPressed: () =>
+                unawaited(scanContactCode(context, ref, openChat: false)),
+            child: const Text('Scan code'),
+          ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Close'),
@@ -123,7 +133,9 @@ class _Body extends ConsumerWidget {
         ] else
           Text(
             'Compare this code with the one on $name\'s device, in person or '
-            'by phone. If they match, your messages go only to $name.',
+            'by phone. If they match, your messages go only to $name. In '
+            'person, you can instead scan the QR code $name shows under '
+            'Nearby → My code.',
           ),
         const SizedBox(height: 16),
         FutureBuilder<String>(

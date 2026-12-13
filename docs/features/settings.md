@@ -19,6 +19,7 @@ reads well on desktop.
 | Appearance | Match system colours | `useSystemColors` | Builds the colours from the platform accent instead of the brand blue. Shown only where the platform has an accent (Android 12+, Windows, macOS, Linux). See [design system](../architecture/design-system.md) |
 | Notifications | Message notifications | `messageNotifications` (default on) | When off, no notification is shown for new messages. Incoming call alerts are not affected |
 | Network | This device | — | This device's addresses and TCP port, for connecting by address from another device |
+| Network | My QR code | — | Shows this device's [QR code](qr.md) for another device to scan |
 | Network | Connect by address | — | Opens the [connect by address](home.md#connect-by-address) dialog |
 | About | About AirChat and licences | — | App name and the licences page, including the bundled Poppins font |
 
