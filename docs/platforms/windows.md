@@ -28,7 +28,30 @@ to recognise the app, and v1.0 generated a new one on every launch.
 
 Visual Studio 2022 with the *Desktop development with C++* workload.
 
-## Planned (M5)
+## Packages
 
-MSIX packaging, a firewall rule added by the installer, a tray icon, and
-launch at startup.
+CI builds two, from `flutter build windows --release`:
+
+| File | What |
+|---|---|
+| `AirChat-<version>-windows-x64.msix` | Installer, made by `dart run msix:create` from `msix_config` in `pubspec.yaml` (identity `com.airchat.app`) |
+| `AirChat-<version>-windows-x64.zip` | Portable: unzip and run `airchat.exe` |
+
+**Signing.** Without a certificate the MSIX is signed with a test
+certificate, which Windows won't install until that certificate is trusted.
+Use the zip, or sign it (step 5 of the release work adds signing from CI
+secrets). The Store signs submitted packages itself.
+
+**MSIX data.** An MSIX-installed AirChat is a packaged app: Windows keeps
+its `%LOCALAPPDATA%` writes in a per-package folder. So the MSIX and the zip
+(or a 1.x install) don't share chats. Pick one.
+
+Not done: a firewall rule from the installer (Windows still asks on first
+run; MSIX can't add one), launch at startup.
+
+## App identity
+
+`windows/runner/Runner.rc` sets company and product to `AirChat`. Data
+paths don't depend on them (they're fixed to `%LOCALAPPDATA%\AirChat`),
+except the keystore file of `flutter_secure_storage`; that changed before
+any release used it.

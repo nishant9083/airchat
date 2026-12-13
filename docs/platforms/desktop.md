@@ -63,11 +63,31 @@ Settings → Keyboard shortcuts).
 The list lives in `shortcutList()`; keep it, this table and the bindings in
 step.
 
+## One instance
+
+Opening AirChat while it's already running (Start menu, launcher, dock)
+shows the running window, also when it's hidden in the tray, instead of
+starting a second copy that would clash on the network ports and write the
+same database.
+
+`lib/app/desktop/single_instance.dart`, first thing in `bootstrap()`: the
+first instance listens on loopback TCP **40403**. A later one sends
+`airchat:show:<user>`; the first shows its window and answers `ok`, and the
+later one exits before opening any storage.
+
+- Another user's AirChat on the same machine answers `busy`, and both keep
+  running (their LAN ports still clash: one machine, one AirChat user).
+- If something else holds port 40403, AirChat runs without the check.
+
 ## Tests
 
 - `test/features/home/home_shell_test.dart`: tab, search and help shortcuts.
 - `test/features/chat/send_files_test.dart`: kinds by extension, folders
   skipped, pasted image naming, the confirmation dialog.
+- `test/app/desktop/single_instance_test.dart`, over real loopback sockets:
+  hand-over to the first instance, another user left alone, a foreign
+  program on the port, a stray line not activating, and claiming again
+  after the first quits.
 
 Not covered by automated tests: the tray, real drag and drop and the native
 clipboard (they need a desktop session); check them by hand.

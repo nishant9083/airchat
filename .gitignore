@@ -47,3 +47,6 @@ app.*.map.json
 
 # Test coverage output
 /coverage/
+
+# Packaged installers (linux/packaging, CI)
+/dist/

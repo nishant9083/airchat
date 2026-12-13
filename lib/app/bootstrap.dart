@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:airchat/app/desktop/desktop_tray.dart';
+import 'package:airchat/app/desktop/single_instance.dart';
 import 'package:airchat/app/providers/connection_state_provider.dart';
 import 'package:airchat/app/providers/theme_provider.dart';
 import 'package:airchat/app/theme/system_colors.dart';
@@ -42,6 +44,13 @@ import 'package:uuid/uuid.dart';
 /// See `docs/architecture/overview.md`.
 Future<ProviderContainer> bootstrap() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Before any storage opens: a second copy must not touch the same files.
+  if (DesktopTray.supported) {
+    final instance = await SingleInstance.claim(
+      onActivate: () => unawaited(DesktopTray.instance?.show()),
+    );
+    if (instance == null) exit(0);
+  }
   MediaKit.ensureInitialized();
   JustAudioMediaKit.ensureInitialized();
 

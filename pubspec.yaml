@@ -72,6 +72,7 @@ dev_dependencies:
   flutter_native_splash: ^2.4.4
   hive_ce_generator: ^1.12.2
   drift_dev: ^2.36.0
+  msix: ^3.18.0
 
 flutter:
   uses-material-design: true
@@ -95,3 +96,20 @@ flutter:
           weight: 600
         - asset: assets/fonts/poppins/Poppins-Bold.ttf
           weight: 700
+
+# Windows installer (MSIX), built in CI with `dart run msix:create`.
+# The version comes from `version:` above. Without a certificate it is
+# signed with a test certificate; see docs/platforms/windows.md.
+msix_config:
+  display_name: AirChat
+  publisher_display_name: AirChat
+  identity_name: com.airchat.app
+  description: Private, offline messaging and calls over your local network.
+  logo_path: assets/icon/icon.png
+  # Full-trust desktop app; these are declared for clarity and for the
+  # Store's listing. Private network: discovery, messages and calls.
+  capabilities: internetClient,internetClientServer,privateNetworkClientServer,microphone,webcam
+  languages: en-us
+  build_windows: false
+  install_certificate: false
+  output_name: AirChat

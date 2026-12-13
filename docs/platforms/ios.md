@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Deployment target | 15.0 (Flutter 3.50 minimum) |
-| Bundle id | set in Xcode (`ios/Runner.xcodeproj`) |
+| Bundle id | `com.airchat.app` (`ios/Runner.xcodeproj`); display name `AirChat` |
 
 ## Info.plist usage strings
 

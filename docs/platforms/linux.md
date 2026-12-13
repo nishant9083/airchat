@@ -25,6 +25,32 @@ in the settings file.
   desktops; if it doesn't (`systemctl status avahi-daemon`), UDP broadcast
   discovery still works. See [discovery](../transport/discovery.md).
 
-## Planned (M5)
+## Packages
 
-Flatpak and AppImage packages.
+CI runs `linux/packaging/build-appimage.sh <version>` after
+`flutter build linux --release`:
+
+| File | What |
+|---|---|
+| `AirChat-<version>-x86_64.AppImage` | One file; `chmod +x` and run |
+| `AirChat-<version>-linux-x64.tar.gz` | The bundle as Flutter builds it; run `./airchat` |
+
+The AppDir carries `linux/packaging/com.airchat.app.desktop` and the icon,
+so AppImage integrators add a menu entry. The AppImage still needs the
+system libraries the app links: GTK 3, `libmpv`, Ayatana AppIndicator (tray)
+and `libsecret` (keystore), present on most desktops.
+
+The script was dry-run in WSL against a stand-in bundle and a fake
+`appimagetool` (layout, tarball, `AppRun`); the real build runs in CI.
+
+Not done: Flatpak. It needs a manifest with every native dependency
+(`libmpv`, WebRTC) built in the sandbox, plus the network and device
+permissions; worth doing for Flathub.
+
+## App identity
+
+GTK application id `com.airchat.app` (`linux/CMakeLists.txt`), matching
+the `.desktop` file's `StartupWMClass` so docks group the window with its
+launcher. The id also names the data folder
+(`~/.local/share/com.airchat.app`); builds before M5 used the placeholder
+`com.example.airchat`, which no release shipped with a database.

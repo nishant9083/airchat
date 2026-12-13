@@ -82,6 +82,19 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - run: flutter build linux --release
+      - name: Package (AppImage, tarball)
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          wget -q -O "$HOME/.local/bin/appimagetool" \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x "$HOME/.local/bin/appimagetool"
+          export PATH="$HOME/.local/bin:$PATH"
+          version=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
+          APPIMAGE_EXTRACT_AND_RUN=1 linux/packaging/build-appimage.sh "$version"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*
 
   build-windows:
     name: Build Windows
@@ -94,6 +107,18 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - run: flutter build windows --release
+      - name: Package (MSIX, zip)
+        shell: pwsh
+        run: |
+          dart run msix:create
+          $version = ((Select-String -Path pubspec.yaml -Pattern '^version:').Line -replace 'version:\s*', '') -replace '\+.*', ''
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Move-Item build/windows/x64/runner/Release/AirChat.msix "dist/AirChat-$version-windows-x64.msix"
+          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath "dist/AirChat-$version-windows-x64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*
 
   build-apple:
     name: Build ${{ matrix.target }}
@@ -115,3 +140,17 @@ jobs:
       - name: Build macOS
         if: matrix.target == 'macos'
         run: flutter build macos --release
+      - name: Package macOS (DMG, unsigned)
+        if: matrix.target == 'macos'
+        run: |
+          version=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
+          mkdir -p dist dmg
+          cp -R build/macos/Build/Products/Release/airchat.app dmg/AirChat.app
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname AirChat -srcfolder dmg -ov -format UDZO \
+            "dist/AirChat-$version-macos.dmg"
+      - uses: actions/upload-artifact@v4
+        if: matrix.target == 'macos'
+        with:
+          name: macos
+          path: dist/*

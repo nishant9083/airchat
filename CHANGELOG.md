@@ -12,6 +12,10 @@ All notable changes to AirChat. Versions follow `pubspec.yaml`.
   reachable in the background* turns it off.
 - **Android: battery optimisation hint** in Settings while AirChat isn't
   exempt, opening the system list.
+- **Desktop: one instance.** Opening AirChat again shows the running
+  window (also from the tray) instead of starting a second copy.
+- **Installers:** Windows MSIX and portable zip, Linux AppImage and
+  tarball, macOS DMG (unsigned for now), built by CI.
 
 ### Fixed
 - **Desktop:** after a voice call ended without closing its floating
@@ -21,6 +25,10 @@ All notable changes to AirChat. Versions follow `pubspec.yaml`.
   shrinks.
 
 ### Changed
+- **App ids** are `com.airchat.app` everywhere (desktop and iOS builds used
+  Flutter's `com.example.airchat` placeholder) and the name shows as
+  "AirChat". On macOS and Linux the data folder follows the id, so data
+  from earlier development builds isn't picked up; no release used it.
 - No app-wide singletons left in calls: the floating call window is app
   state drawn above every page, and the old (1.0/1.1) call audio belongs
   to the call media that uses it.

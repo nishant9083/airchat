@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=AirChat
+GenericName=LAN Messenger
+Comment=Private, offline messaging and calls over your local network
+Exec=airchat
+Icon=com.airchat.app
+Terminal=false
+Categories=Network;InstantMessaging;Chat;
+Keywords=chat;lan;offline;messenger;call;
+StartupWMClass=com.airchat.app

@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.example" "\0"
-            VALUE "FileDescription", "airchat" "\0"
+            VALUE "CompanyName", "AirChat" "\0"
+            VALUE "FileDescription", "AirChat" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "airchat" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2025 com.example. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 AirChat contributors" "\0"
             VALUE "OriginalFilename", "airchat.exe" "\0"
-            VALUE "ProductName", "airchat" "\0"
+            VALUE "ProductName", "AirChat" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END
