@@ -27,6 +27,10 @@ abstract final class SettingsKeys {
   static const String tcpPort = 'tcpPort';
   static const String themeMode = 'themeMode';
 
+  /// Use the platform's accent colour instead of the brand colour (bool,
+  /// default false).
+  static const String useSystemColors = 'useSystemColors';
+
   /// True once v1 chat history has been copied into the database.
   static const String historyImported = 'historyImported';
 

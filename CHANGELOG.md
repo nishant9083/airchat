@@ -2,7 +2,26 @@
 
 All notable changes to AirChat. Versions follow `pubspec.yaml`.
 
-## Unreleased: core rewrite (M2, in progress)
+## Unreleased: adaptive UI (M3, in progress)
+
+### Added
+- **Material 3 design system**: one colour seed drives every colour,
+  with readable contrast checked in tests for light and dark.
+- **Match system colours** (Settings): use your wallpaper colour (Android
+  12+) or accent colour (Windows, macOS, Linux).
+- Window size classes, so layouts can adapt to the window instead of the
+  platform.
+
+### Changed
+- **The Poppins font is bundled** instead of downloaded at runtime, so text
+  looks right offline. Its licence is on the licences page.
+- Message bubbles, ticks and the voice-note player take their colours from
+  the theme. In dark mode, sent bubbles no longer blend into the background.
+
+### Removed
+- `google_fonts`.
+
+## Unreleased: core rewrite (M2)
 
 Still compatible with 1.0 and 1.1 devices on the network. Two 1.2 devices
 use the new protocol v2.

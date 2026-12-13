@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:airchat/app/providers/connection_state_provider.dart';
 import 'package:airchat/app/router.dart';
+import 'package:airchat/app/theme/chat_colors.dart';
 import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/providers.dart';
 import 'package:airchat/features/calls/call_overlay_service.dart';
@@ -429,8 +430,8 @@ class _DesktopChatSectionState extends ConsumerState<DesktopChatSection> {
                               ),
                               decoration: BoxDecoration(
                                 color: msg.outgoing
-                                    ? Theme.of(context).primaryColor
-                                    : colorScheme.secondary,
+                                    ? ChatColors.of(context).outgoingBubble
+                                    : ChatColors.of(context).incomingBubble,
                                 borderRadius: BorderRadius.circular(16),
                                 boxShadow: [
                                   BoxShadow(
@@ -784,8 +785,8 @@ class MessageBubbleWithMenu extends StatelessWidget {
                       //  bottomRight: Radius.circular(16),
                     ),
                     color: isMe
-                        ? Theme.of(context).colorScheme.primary
-                        : Theme.of(context).colorScheme.secondary,
+                        ? ChatColors.of(context).outgoingBubble
+                        : ChatColors.of(context).incomingBubble,
                   ),
                   child: Icon(Icons.keyboard_arrow_down_rounded, size: 24),
                 ),

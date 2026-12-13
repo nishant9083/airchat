@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:airchat/app/providers/connection_state_provider.dart';
+import 'package:airchat/app/providers/theme_provider.dart';
+import 'package:airchat/app/theme/system_colors.dart';
 import 'package:airchat/core/crypto/device_identity.dart';
 import 'package:airchat/core/logging/log.dart';
 import 'package:airchat/core/notifications/notification_util.dart';
@@ -19,6 +21,8 @@ import 'package:airchat/data/repositories/peer_repository.dart';
 import 'package:airchat/hive_registrar.g.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:airchat/transport/lan/lan_connection_service.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:just_audio_media_kit/just_audio_media_kit.dart';
@@ -55,6 +59,8 @@ Future<ProviderContainer> bootstrap() async {
     );
 
   await NotificationUtil.initialize();
+  _registerLicenses();
+  final accent = await loadSystemAccent();
 
   // The hooks read UI state through the container, created just below.
   late final ProviderContainer container;
@@ -86,10 +92,20 @@ Future<ProviderContainer> bootstrap() async {
       connectionServiceProvider.overrideWithValue(connection),
       chatServiceProvider.overrideWithValue(chat),
       deviceIdentityProvider.overrideWithValue(identity),
+      systemAccentProvider.overrideWithValue(accent),
     ],
   );
   chat.start();
   return container;
+}
+
+/// Adds licences of bundled assets to the licences page.
+void _registerLicenses() {
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(const [
+      'Poppins (font)',
+    ], await rootBundle.loadString('assets/fonts/poppins/OFL.txt'));
+  });
 }
 
 int _notificationId() => DateTime.now().millisecondsSinceEpoch & 0x7FFFFFFF;

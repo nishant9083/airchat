@@ -25,7 +25,10 @@ airchat/
 | `app/router.dart` | go_router routes, `routerProvider`, `AppRoutes`, typed `context.open…` helpers ([docs](navigation.md)) |
 | `app/providers/connection_state_provider.dart` | `connectionStateProvider`: discovered and connected peers for the UI, open chat, lifecycle state |
 | `app/providers/theme_provider.dart` | `themeModeProvider`: theme mode, persisted in settings |
-| `app/theme/app_theme.dart` | Light and dark `ThemeData` |
+| `app/theme/app_theme.dart` | Material 3 light and dark themes from one seed colour ([design system](design-system.md)) |
+| `app/theme/chat_colors.dart` | `ChatColors` theme extension: bubbles, ticks, presence |
+| `app/theme/tokens.dart` | `Spacing` and `Radii` |
+| `app/theme/system_colors.dart` | Reads the platform accent colour (`dynamic_color`) |
 
 ### Foundations: `lib/core/`
 
@@ -91,6 +94,7 @@ airchat/
 
 | File | Purpose |
 |---|---|
+| `shared/layout/window_size.dart` | Material 3 window size classes and `context.windowSize` |
 | `shared/media/audio_player.dart` | Voice-note player bubble |
 | `shared/media/image_viewer.dart` | Full-screen zoomable image gallery |
 | `shared/media/video_viewer.dart` | Video thumbnail and full-screen player |

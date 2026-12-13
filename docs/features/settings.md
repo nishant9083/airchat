@@ -6,7 +6,7 @@
 |---|---|
 | `features/settings/settings_screen.dart` | Mobile settings: display name, theme |
 | `features/settings/desktop_settings.dart` | Desktop settings page: display name, theme, notifications toggle |
-| `features/settings/widgets/theme_mode_picker.dart` | Light/Dark/System picker shared by both screens |
+| `features/settings/widgets/theme_mode_picker.dart` | Light/Dark/System picker and the *Match system colours* switch, shared by both screens |
 
 ## Options
 
@@ -14,6 +14,7 @@
 |---|---|---|
 | Display name | `displayName` | Sent in discovery and messages. Other devices see it after discovery restarts |
 | Theme | `themeMode` | Applied immediately through `themeModeProvider` |
+| Match system colours | `useSystemColors` | Builds the colours from the platform accent instead of the brand blue. Shown only where the platform has an accent (Android 12+, Windows, macOS, Linux). See [design system](../architecture/design-system.md) |
 | Notifications (desktop) | `notifications` | Stored only; not yet used to suppress notifications |
 
 ## Removed in 1.1

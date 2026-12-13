@@ -1,0 +1,97 @@
+# Design system
+
+AirChat uses Material 3. Everything visual comes from one place,
+`lib/app/theme/`, so screens never pick colours, sizes or fonts themselves.
+
+## Colour
+
+`AirChatTheme.light()` / `AirChatTheme.dark()` (`app/theme/app_theme.dart`)
+build the whole theme from **one seed colour** with
+`ColorScheme.fromSeed`:
+
+- the brand colour, deep muted blue `#1B3C53` (`AirChatTheme.brandSeed`), or
+- the **system accent** when *Settings → Match system colours* is on. That
+  is the wallpaper-based colour on Android 12+, and the accent colour on
+  Windows, macOS and Linux (GTK). `loadSystemAccent()` reads it once at
+  startup into `systemAccentProvider`. Where the platform has none (iOS,
+  older Android), the switch is hidden and the brand colour is used.
+
+Use colour **roles**, never literal colours:
+
+| Need | Use |
+|---|---|
+| Page background | `colorScheme.surface` |
+| Grouped content (cards, lists) | `surfaceContainerLow` … `surfaceContainerHighest` |
+| Main action, selected state | `primary` / `onPrimary`, `primaryContainer` / `onPrimaryContainer` |
+| Secondary text, icons | `onSurfaceVariant` |
+| Lines | `outlineVariant` |
+| Errors | `error` / `onError` |
+
+Chat-specific colours are a theme extension, `ChatColors`
+(`app/theme/chat_colors.dart`), derived from the scheme:
+
+| Field | Used for |
+|---|---|
+| `outgoingBubble` / `onOutgoingBubble` | messages you sent (`primary` / `onPrimary`) |
+| `incomingBubble` / `onIncomingBubble` | messages you received (`surfaceContainerHigh` / `onSurface`) |
+| `tickSent`, `tickRead` | ✓ / ✓✓ and blue ✓✓ |
+| `online`, `available` | presence dot: connected, or on the network |
+| `failed` | "Failed · Tap to retry" |
+
+```dart
+final chat = ChatColors.of(context);
+Container(color: chat.outgoingBubble, child: Text('Hi', style: TextStyle(color: chat.onOutgoingBubble)));
+```
+
+`test/app/theme/app_theme_test.dart` checks, for the brand colour and five
+sample accents in light and dark, that bubble text meets WCAG AA (4.5:1)
+and ticks, presence and errors meet 3:1 against the background.
+
+## Type
+
+The font is **Poppins**, bundled in `assets/fonts/poppins/` (Regular,
+Medium, SemiBold, Bold) under the SIL Open Font License. Its licence is
+registered on the licences page at startup. Text renders the same offline:
+1.x downloaded the font at runtime with `google_fonts`.
+
+Use the text theme's roles (`textTheme.titleLarge`, `bodyMedium`,
+`labelSmall`, …) instead of literal sizes.
+
+## Spacing, shape and motion
+
+`app/theme/tokens.dart`:
+
+| | Values |
+|---|---|
+| `Spacing` | `xxs` 2, `xs` 4, `s` 8, `m` 12, `l` 16, `xl` 24, `xxl` 32, `xxxl` 48 |
+| `Radii` | `s` 8, `m` 12, `l` 16, `xl` 24, `full`; plus `smallAll` … `extraLargeAll` |
+
+Motion uses the framework's Material 3 `Durations` and `Easing`.
+
+Component themes (app bar, inputs, buttons, cards, list tiles, navigation
+bar and rail, FAB, dialogs, bottom sheets, snack bars, dividers, tooltips)
+are set once in `AirChatTheme.build`. Don't restyle them per screen.
+
+## Layout
+
+Layouts switch on the **window size class**, not the platform
+(`shared/layout/window_size.dart`, Material 3 breakpoints):
+
+| Class | Width | Layout |
+|---|---|---|
+| `compact` | < 600 | one pane, bottom navigation |
+| `medium` | 600–839 | one pane, navigation rail |
+| `expanded` | 840–1199 | list and detail side by side |
+| `large` | ≥ 1200 | list and detail, room for a side panel |
+
+```dart
+if (context.windowSize.showsTwoPanes) { ... }
+```
+
+So a narrow desktop window gets the phone layout and a tablet the wide one.
+
+## Status
+
+The theme, tokens and breakpoints are in place (M3 step 1). Screens still
+contain hard-coded colours and separate phone/desktop copies; M3 step 2
+rebuilds them on this system, one adaptive layout for every platform.

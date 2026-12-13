@@ -180,6 +180,7 @@ Defined in `lib/core/storage/hive_boxes.dart`. Box `settings`
 | `displayName` | String | Name shown to other devices |
 | `tcpPort` | int | TCP port for messaging (default 40402) |
 | `themeMode` | String | `light`, `dark` or `system` |
+| `useSystemColors` | bool | Use the platform accent colour (default false) |
 | `notifications` | bool | Desktop settings toggle |
 | `historyImported` | bool | v1 chat history has been copied into the database |
 | `identitySeed` | String | base64 of this install's 32-byte Ed25519 seed (see [encryption](../security/encryption.md#identity-keys)). **Secret.** Created on first launch of 1.2 |

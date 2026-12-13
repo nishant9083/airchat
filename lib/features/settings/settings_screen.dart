@@ -213,6 +213,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                         const SizedBox(height: 18),
                         const ThemeModePicker(),
+                        const SystemColorsSwitch(),
                       ],
                     ),
                   ),

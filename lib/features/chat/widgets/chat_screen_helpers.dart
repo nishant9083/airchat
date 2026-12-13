@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:airchat/app/theme/chat_colors.dart';
 import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/shared/media/audio_player.dart';
 import 'package:airchat/shared/media/video_viewer.dart';
@@ -251,8 +252,8 @@ Widget getWidgetForMsg(MessageRow msg, BuildContext context) {
           padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
             color: msg.outgoing
-                ? Theme.of(context).primaryColor
-                : Colors.grey[200],
+                ? ChatColors.of(context).outgoingBubble
+                : ChatColors.of(context).incomingBubble,
             borderRadius: BorderRadius.circular(16),
           ),
           child: ClipRRect(
@@ -273,7 +274,9 @@ Widget getWidgetForMsg(MessageRow msg, BuildContext context) {
                           child: Text(
                             'Image not found',
                             style: TextStyle(
-                              color: msg.outgoing ? Colors.white : Colors.black,
+                              color: msg.outgoing
+                                  ? ChatColors.of(context).onOutgoingBubble
+                                  : ChatColors.of(context).onIncomingBubble,
                             ),
                           ),
                         ),
@@ -331,15 +334,21 @@ Widget getWidgetForMsg(MessageRow msg, BuildContext context) {
                       ),
                       decoration: BoxDecoration(
                         color: msg.outgoing
-                            ? Theme.of(context).primaryColor
-                            : Colors.grey[200],
+                            ? ChatColors.of(context).outgoingBubble
+                            : ChatColors.of(context).incomingBubble,
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Row(
                         children: [
                           Icon(
                             Icons.audiotrack,
-                            color: msg.outgoing ? Colors.white : Colors.black54,
+                            color: msg.outgoing
+                                ? ChatColors.of(
+                                    context,
+                                  ).onOutgoingBubble.withValues(alpha: 0.75)
+                                : ChatColors.of(
+                                    context,
+                                  ).onIncomingBubble.withValues(alpha: 0.7),
                           ),
                           const SizedBox(width: 8),
                           Expanded(
@@ -347,8 +356,8 @@ Widget getWidgetForMsg(MessageRow msg, BuildContext context) {
                               msg.fileName ?? 'Audio',
                               style: TextStyle(
                                 color: msg.outgoing
-                                    ? Colors.white
-                                    : Colors.black87,
+                                    ? ChatColors.of(context).onOutgoingBubble
+                                    : ChatColors.of(context).onIncomingBubble,
                               ),
                               overflow: TextOverflow.ellipsis,
                               maxLines: 1,
@@ -395,8 +404,8 @@ Widget getWidgetForMsg(MessageRow msg, BuildContext context) {
             padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
               color: msg.outgoing
-                  ? Theme.of(context).primaryColor
-                  : Theme.of(context).colorScheme.secondary,
+                  ? ChatColors.of(context).outgoingBubble
+                  : ChatColors.of(context).incomingBubble,
               borderRadius: BorderRadius.circular(16),
             ),
             child: ClipRRect(
@@ -457,8 +466,8 @@ Widget getWidgetForMsg(MessageRow msg, BuildContext context) {
           // margin: const EdgeInsets.symmetric(vertical: 4),
           decoration: BoxDecoration(
             color: msg.outgoing
-                ? Theme.of(context).primaryColor
-                : Theme.of(context).colorScheme.secondary,
+                ? ChatColors.of(context).outgoingBubble
+                : ChatColors.of(context).incomingBubble,
             borderRadius: BorderRadius.circular(16),
           ),
           child: SizedBox(
@@ -468,7 +477,9 @@ Widget getWidgetForMsg(MessageRow msg, BuildContext context) {
               title: Text(
                 msg.fileName ?? 'File',
                 style: TextStyle(
-                  color: msg.outgoing ? Colors.white : Colors.black87,
+                  color: msg.outgoing
+                      ? ChatColors.of(context).onOutgoingBubble
+                      : ChatColors.of(context).onIncomingBubble,
                 ),
                 overflow: TextOverflow.ellipsis,
                 maxLines: 1,
@@ -480,7 +491,13 @@ Widget getWidgetForMsg(MessageRow msg, BuildContext context) {
                     getFileType(msg.fileName),
                     style: TextStyle(
                       fontSize: 10,
-                      color: msg.outgoing ? Colors.white70 : Colors.black54,
+                      color: msg.outgoing
+                          ? ChatColors.of(
+                              context,
+                            ).onOutgoingBubble.withValues(alpha: 0.75)
+                          : ChatColors.of(
+                              context,
+                            ).onIncomingBubble.withValues(alpha: 0.7),
                     ),
                   ),
                   msg.filePath != null
@@ -489,8 +506,12 @@ Widget getWidgetForMsg(MessageRow msg, BuildContext context) {
                           style: TextStyle(
                             fontSize: 10,
                             color: msg.outgoing
-                                ? Colors.white70
-                                : Colors.black54,
+                                ? ChatColors.of(
+                                    context,
+                                  ).onOutgoingBubble.withValues(alpha: 0.75)
+                                : ChatColors.of(
+                                    context,
+                                  ).onIncomingBubble.withValues(alpha: 0.7),
                           ),
                         )
                       : const SizedBox.shrink(),

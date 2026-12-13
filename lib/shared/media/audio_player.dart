@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:developer';
 
+import 'package:airchat/app/theme/chat_colors.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 
@@ -107,9 +108,13 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
   @override
   Widget build(BuildContext context) {
     if (!_isReady) return _buildFallback();
+    final chat = ChatColors.of(context);
+    final fg = widget.isMe ? chat.onOutgoingBubble : chat.onIncomingBubble;
 
     return Card(
-      color: widget.isMe ? Theme.of(context).primaryColor : Colors.black87,
+      color: widget.isMe
+          ? ChatColors.of(context).outgoingBubble
+          : ChatColors.of(context).incomingBubble,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Padding(
         padding: const EdgeInsets.all(6),
@@ -120,7 +125,7 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
               icon: Icon(
                 _playing ? Icons.pause_circle : Icons.play_circle,
                 size: 40,
-                color: Colors.white,
+                color: fg,
               ),
             ),
             Expanded(
@@ -128,13 +133,13 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
                 value: _position.inSeconds.toDouble(),
                 max: _duration.inSeconds.toDouble().clamp(1, double.infinity),
                 onChanged: _seek,
-                activeColor: Colors.blueAccent,
-                inactiveColor: Colors.white30,
+                activeColor: fg,
+                inactiveColor: fg.withValues(alpha: 0.3),
               ),
             ),
             Text(
               "${_format(_position)} / ${_format(_duration)}",
-              style: const TextStyle(color: Colors.white70, fontSize: 12),
+              style: TextStyle(color: fg.withValues(alpha: 0.75), fontSize: 12),
             ),
           ],
         ),

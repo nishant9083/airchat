@@ -21,12 +21,14 @@ class AirChatApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final themeMode = ref.watch(themeModeProvider.select((p) => p.themeMode));
+    final appearance = ref.watch(themeModeProvider);
+    final accent = ref.watch(systemAccentProvider);
+    final seed = appearance.useSystemColors ? accent : null;
     return MaterialApp.router(
       title: 'AirChat',
-      theme: AirChatTheme.lightTheme,
-      darkTheme: AirChatTheme.darkTheme,
-      themeMode: themeMode,
+      theme: AirChatTheme.light(seed: seed),
+      darkTheme: AirChatTheme.dark(seed: seed),
+      themeMode: appearance.themeMode,
       debugShowCheckedModeBanner: false,
       routerConfig: ref.watch(routerProvider),
       builder: (context, child) => _CallBannerHost(child: child),

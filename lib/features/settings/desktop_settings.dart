@@ -137,6 +137,7 @@ class _DesktopSettingsPageState extends State<DesktopSettingsPage> {
                             ],
                           ),
                           const ThemeModePicker(),
+                          const SystemColorsSwitch(),
                         ],
                       ),
                     ),

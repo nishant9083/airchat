@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:airchat/app/providers/connection_state_provider.dart';
 import 'package:airchat/app/router.dart';
+import 'package:airchat/app/theme/chat_colors.dart';
 import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/providers.dart';
 import 'package:airchat/features/calls/call_overlay_service.dart';
@@ -612,8 +613,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                       ),
                                       decoration: BoxDecoration(
                                         color: msg.outgoing
-                                            ? Theme.of(context).primaryColor
-                                            : colorScheme.secondary,
+                                            ? ChatColors.of(
+                                                context,
+                                              ).outgoingBubble
+                                            : ChatColors.of(
+                                                context,
+                                              ).incomingBubble,
                                         borderRadius: BorderRadius.circular(16),
                                         boxShadow: [
                                           BoxShadow(

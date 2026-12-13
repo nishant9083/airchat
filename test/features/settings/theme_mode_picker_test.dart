@@ -55,4 +55,38 @@ void main() {
     );
     expect(ThemeProvider().themeMode, ThemeMode.light);
   });
+
+  testWidgets('match system colours is saved, and hidden without an accent', (
+    tester,
+  ) async {
+    final container = ProviderContainer(
+      overrides: [
+        systemAccentProvider.overrideWithValue(const Color(0xFF00897B)),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: Scaffold(body: SystemColorsSwitch())),
+      ),
+    );
+    expect(container.read(themeModeProvider).useSystemColors, isFalse);
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Match system colours'));
+    });
+    await tester.pump();
+    expect(container.read(themeModeProvider).useSystemColors, isTrue);
+    expect(HiveBoxes.settingsBox.get(SettingsKeys.useSystemColors), isTrue);
+
+    final noAccent = ProviderContainer();
+    addTearDown(noAccent.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: noAccent,
+        child: const MaterialApp(home: Scaffold(body: SystemColorsSwitch())),
+      ),
+    );
+    expect(find.text('Match system colours'), findsNothing);
+  });
 }
