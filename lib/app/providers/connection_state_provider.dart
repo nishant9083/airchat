@@ -1,33 +1,41 @@
-import 'package:airchat/transport/lan/lan_connection_service.dart';
+import 'package:airchat/transport/connection_service.dart';
 import 'package:airchat/transport/lan/lan_peer.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:material_ui/material_ui.dart';
 
 final connectionStateProvider = ChangeNotifierProvider<ConnectionStateProvider>(
-  (ref) => ConnectionStateProvider(),
+  (ref) => ConnectionStateProvider(ref.watch(connectionServiceProvider)),
 );
 
-/// UI-facing connection state: discovered peers, which chat is open, and
-/// the app lifecycle state. Rebuilds listeners when a peer connects or
-/// disconnects.
+/// UI-facing connection state: discovered and connected peers, which chat is
+/// open, and the app lifecycle state. Notifies listeners whenever a peer is
+/// discovered, leaves, connects or disconnects.
 class ConnectionStateProvider extends ChangeNotifier {
-  ConnectionStateProvider() {
-    LanConnectionService().connectedPeerIds.addListener(notifyListeners);
+  ConnectionStateProvider(this._connection) {
+    _connection.connectedPeerIds.addListener(notifyListeners);
+    _connection.discoveredPeers.addListener(notifyListeners);
   }
+
+  final ConnectionService _connection;
 
   @override
   void dispose() {
-    LanConnectionService().connectedPeerIds.removeListener(notifyListeners);
+    _connection.connectedPeerIds.removeListener(notifyListeners);
+    _connection.discoveredPeers.removeListener(notifyListeners);
     super.dispose();
   }
 
-  final Map<String, String> discovered = {}; // userId -> name
   String? inChatUserId;
   bool discovering = false;
   AppLifecycleState appState = AppLifecycleState.resumed;
 
-  // Use LAN backend's connected peers
-  List<LanPeer> get connectedPeers => LanConnectionService().connectedPeers;
+  /// Devices on the network, by userId → announced name.
+  Map<String, String> get discovered => {
+    for (final peer in _connection.discoveredPeers.value)
+      peer.userId: peer.name,
+  };
+
+  List<LanPeer> get connectedPeers => _connection.lan.connectedPeers;
 
   void setAppState(AppLifecycleState state) {
     appState = state;
@@ -41,21 +49,6 @@ class ConnectionStateProvider extends ChangeNotifier {
 
   void setDiscovering(bool value) {
     discovering = value;
-    notifyListeners();
-  }
-
-  void setDiscovered(String userId, String name) {
-    discovered[userId] = name;
-    notifyListeners();
-  }
-
-  void removeDiscovered(String userId) {
-    discovered.remove(userId);
-    notifyListeners();
-  }
-
-  void clearAll() {
-    discovered.clear();
     notifyListeners();
   }
 }

@@ -1,12 +1,9 @@
-import 'package:airchat/app/navigation.dart';
 import 'package:airchat/app/providers/theme_provider.dart';
+import 'package:airchat/app/router.dart';
 import 'package:airchat/app/theme/app_theme.dart';
-
 import 'package:airchat/features/calls/call_event_listener.dart';
 import 'package:airchat/features/calls/call_state_provider.dart';
 import 'package:airchat/features/calls/widgets/call_overlay_widget.dart';
-import 'package:airchat/features/home/home_screen.dart';
-import 'package:airchat/features/settings/settings_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -25,18 +22,13 @@ class AirChatApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeModeProvider.select((p) => p.themeMode));
-    return MaterialApp(
+    return MaterialApp.router(
       title: 'AirChat',
       theme: AirChatTheme.lightTheme,
       darkTheme: AirChatTheme.darkTheme,
       themeMode: themeMode,
       debugShowCheckedModeBanner: false,
-      navigatorKey: navigatorKey,
-      initialRoute: Routes.home,
-      routes: {
-        Routes.home: (_) => const HomeScreen(),
-        Routes.settings: (_) => const SettingsScreen(),
-      },
+      routerConfig: ref.watch(routerProvider),
       builder: (context, child) => _CallBannerHost(child: child),
     );
   }
@@ -61,7 +53,7 @@ class _CallBannerHost extends ConsumerWidget {
     );
     return Column(
       children: [
-        if (showBanner) CallOverlayWidget(navigatorKey: navigatorKey),
+        if (showBanner) const CallOverlayWidget(),
         Expanded(child: child ?? const SizedBox.shrink()),
       ],
     );

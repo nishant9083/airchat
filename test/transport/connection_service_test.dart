@@ -1,0 +1,136 @@
+import 'dart:io';
+
+import 'package:airchat/core/crypto/device_identity.dart';
+import 'package:airchat/transport/connection_service.dart';
+import 'package:airchat/transport/lan/lan_connection_service.dart';
+import 'package:airchat/transport/peer_trust.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'lan/fake_peer.dart';
+
+class FakeAudio implements CallAudio {
+  final calls = <String>[];
+
+  @override
+  Future<void> start(String peerIp) async => calls.add('start $peerIp');
+
+  @override
+  Future<void> stop() async => calls.add('stop');
+}
+
+/// [ConnectionService] over two real transports on loopback: lookups, sends
+/// and call signalling.
+void main() {
+  late Directory root;
+  late ConnectionService alice;
+  late ConnectionService bob;
+  late FakeAudio aliceAudio;
+  late FakeAudio bobAudio;
+
+  Future<ConnectionService> device(String id, FakeAudio audio) async {
+    final lan = LanConnectionService()
+      ..userId = id
+      ..name = id
+      ..tcpPort = await freePort()
+      ..receivedFilesDir = (() async => root.path)
+      ..trust = MemoryPeerTrust();
+    final service = ConnectionService(lan, audio: audio)
+      ..configureSecurity(
+        identity: await DeviceIdentity.generate(),
+        trust: MemoryPeerTrust(),
+      );
+    await lan.startServer();
+    return service;
+  }
+
+  setUp(() async {
+    root = await Directory.systemTemp.createTemp('airchat_conn_');
+    aliceAudio = FakeAudio();
+    bobAudio = FakeAudio();
+    alice = await device('alice', aliceAudio);
+    bob = await device('bob', bobAudio);
+    await alice.connectToAddress('127.0.0.1', bob.lan.tcpPort);
+    await waitForConnected(bob.lan, 'alice');
+    await waitForConnected(alice.lan, 'bob');
+  });
+
+  tearDown(() async {
+    await alice.dispose();
+    await bob.dispose();
+    await alice.lan.stopServer();
+    await bob.lan.stopServer();
+    await root.delete(recursive: true);
+  });
+
+  test('connection state and names come from the transport', () {
+    expect(alice.isConnected('bob'), isTrue);
+    expect(alice.connectedPeerIds.value, contains('bob'));
+    expect(alice.protocolOf('bob'), 2);
+    expect(alice.peerName('bob'), 'bob', reason: 'listed after connecting');
+    expect(alice.peerName('nobody'), isNull);
+  });
+
+  test('sending to a peer that is not connected fails clearly', () {
+    expect(
+      alice.sendMessage('m1', 'nobody', 'hi', 'message'),
+      throwsA(isA<StateError>()),
+    );
+    expect(
+      alice.sendFile('f1', 'nobody', '/x', 'x'),
+      throwsA(isA<StateError>()),
+    );
+  });
+
+  test('messages arrive on the other side', () async {
+    final got = bob.messageEvents.first;
+    await alice.sendMessage('m1', 'bob', 'hello', 'message');
+    expect((await got)['message'], 'hello');
+  });
+
+  test('invite, accept and end become call events and start audio', () async {
+    alice.listenForCallEvents();
+    bob.listenForCallEvents();
+    // Calling it twice must not duplicate events.
+    bob.listenForCallEvents();
+
+    final bobEvents = <String>[];
+    final aliceEvents = <String>[];
+    final subs = [
+      bob.callEvents.listen((e) => bobEvents.add('${e['type']}:${e['from']}')),
+      alice.callEvents.listen(
+        (e) => aliceEvents.add('${e['type']}:${e['from']}'),
+      ),
+    ];
+    addTearDown(() async {
+      for (final s in subs) {
+        await s.cancel();
+      }
+    });
+
+    await alice.sendCallInvite('bob', 'c1');
+    await waitUntil(() => bobEvents.isNotEmpty, 'invite');
+    expect(bobEvents, ['call_invite:alice']);
+    expect(aliceEvents, ['call_outgoing:bob']);
+
+    await bob.sendCallAccept('alice');
+    await waitUntil(() => aliceEvents.length == 2, 'accept');
+    expect(aliceEvents.last, 'call_accept:bob');
+    expect(bobAudio.calls, ['start 127.0.0.1']);
+    await waitUntil(() => aliceAudio.calls.isNotEmpty, 'caller audio');
+    expect(aliceAudio.calls, ['start 127.0.0.1']);
+
+    await alice.sendCallEnd('bob', 'c1');
+    await waitUntil(() => bobEvents.length == 3, 'end');
+    expect(bobEvents.last, 'call_end:alice');
+    expect(bobAudio.calls.last, 'stop');
+  });
+
+  test('a reject reaches the caller', () async {
+    alice.listenForCallEvents();
+    final rejected = alice.callEvents.firstWhere(
+      (e) => e['type'] == 'call_reject',
+    );
+    await bob.sendCallReject('alice');
+    expect((await rejected)['from'], 'bob');
+  });
+}

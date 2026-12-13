@@ -26,7 +26,7 @@ void main() {
 
   Future<LanConnectionService> device(String id) async {
     final dir = await Directory(p.join(root.path, id)).create();
-    final s = LanConnectionService.separate()
+    final s = LanConnectionService()
       ..userId = id
       ..name = id
       ..tcpPort = await freePort()
@@ -192,7 +192,7 @@ void main() {
   });
 
   test('a v1 peer still gets the old whole-file format', () async {
-    final v1 = LanConnectionService.separate()
+    final v1 = LanConnectionService()
       ..userId = 'carol'
       ..name = 'carol'
       ..tcpPort = await freePort()

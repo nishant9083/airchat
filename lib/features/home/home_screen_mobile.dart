@@ -1,10 +1,10 @@
 import 'dart:async';
 
 import 'package:airchat/app/providers/connection_state_provider.dart';
+import 'package:airchat/app/router.dart';
 import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/providers.dart';
 import 'package:airchat/data/repositories/message_repository.dart';
-import 'package:airchat/features/chat/chat_screen.dart';
 import 'package:airchat/features/home/widgets/connect_by_address_dialog.dart';
 import 'package:airchat/features/home/widgets/exit_popup.dart';
 import 'package:airchat/shared/widgets/snackbar_util.dart';
@@ -44,11 +44,9 @@ class _HomeScreenMobile extends ConsumerState<HomeScreenMobile> {
     ConnectionStateProvider connProvider,
   ) async {
     connProvider.setInChatUserId(peerId);
-    await ConnectionService.connectToDevice(peerId);
+    await ref.read(connectionServiceProvider).connectToDevice(peerId);
     if (mounted) {
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => ChatScreen(peerId: peerId)),
-      );
+      await context.openChat(peerId);
     }
     connProvider.setInChatUserId(null);
   }
@@ -265,9 +263,7 @@ class _HomeScreenMobile extends ConsumerState<HomeScreenMobile> {
                                     color: Colors.white,
                                     size: 26,
                                   ),
-                                  onPressed: () => Navigator.of(
-                                    context,
-                                  ).pushNamed('/settings'),
+                                  onPressed: () => context.openSettings(),
                                   tooltip: 'Settings',
                                 ),
                               ],
@@ -1029,7 +1025,8 @@ class _HomeScreenMobile extends ConsumerState<HomeScreenMobile> {
     if (peerId == null || !context.mounted) return;
     SnackbarUtil.show(
       context,
-      message: 'Connected to ${ConnectionService.peerName(peerId) ?? 'device'}',
+      message:
+          'Connected to ${ref.read(connectionServiceProvider).peerName(peerId) ?? 'device'}',
     );
   }
 

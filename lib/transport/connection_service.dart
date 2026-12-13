@@ -6,261 +6,231 @@ import 'package:airchat/transport/calls/lan_call_service.dart';
 import 'package:airchat/transport/lan/lan_connection_service.dart';
 import 'package:airchat/transport/lan/lan_peer.dart';
 import 'package:airchat/transport/peer_trust.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+/// The app's transport. Created once at startup (see `app/bootstrap.dart`).
+/// Screens read it with `ref.read(connectionServiceProvider)`.
+final connectionServiceProvider = Provider<ConnectionService>(
+  (ref) =>
+      throw UnimplementedError('connectionServiceProvider is not overridden'),
+);
+
+/// Plays a call's audio once both sides agreed to talk. The app uses
+/// [LanCallAudio]; M4 replaces it with WebRTC.
+abstract interface class CallAudio {
+  Future<void> start(String peerIp);
+  Future<void> stop();
+}
+
+/// [CallAudio] over the raw-PCM [LanCallService].
+class LanCallAudio implements CallAudio {
+  const LanCallAudio();
+
+  @override
+  Future<void> start(String peerIp) =>
+      LanCallService().startBidirectionalCall(peerIp);
+
+  @override
+  Future<void> stop() => LanCallService().endCall();
+}
+
+/// What the UI and `ChatService` use to reach other devices: discovery,
+/// connections, messages, files, receipts, and call signalling.
+///
+/// Wraps one [LanConnectionService] and adds what is app-specific: reading
+/// the user's settings, looking peers up by id, and turning call control
+/// messages into [callEvents]. See `docs/transport/overview.md`.
 class ConnectionService {
-  static final LanConnectionService _lan = LanConnectionService();
+  ConnectionService(this.lan, {CallAudio audio = const LanCallAudio()})
+    : _audio = audio;
 
-  // Call signaling
-  static final StreamController<Map<String, dynamic>> _callEventsController =
-      StreamController.broadcast();
-  static Stream<Map<String, dynamic>> get callEventsStream =>
-      _callEventsController.stream;
+  final LanConnectionService lan;
+  final CallAudio _audio;
 
-  static Future<void> sendCallInvite(String userId, String id) async {
-    await sendMessage(id, userId, '__CALL_INVITE__', 'call');
-    _callEventsController.add({
-      'type': 'call_outgoing',
-      'from': userId,
-      'id': id,
-    });
-  }
+  StreamSubscription<Map<String, dynamic>>? _callSignalSub;
 
-  static Future<void> sendCallAccept(String userId) async {
-    final id = DateTime.now().toIso8601String();
-    await sendMessage(id, userId, '__CALL_ACCEPT__', 'call');
-    _callEventsController.add({
-      'type': 'call_accept_incoming',
-      'from': userId,
-      'id': id,
-    });
-    final peer = await _findConnectedPeerById(userId);
-    await LanCallService().startBidirectionalCall(peer!.ip);
-  }
-
-  static Future<void> sendCallReject(String userId) async {
-    final id = DateTime.now().toIso8601String();
-    await sendMessage(id, userId, '__CALL_REJECT__', 'call');
-    // _callEventsController
-    //     .add({'type': 'call_reject', 'from': userId, 'id': id});
-  }
-
-  static Future<void> sendCallEnd(String userId, String id) async {
-    await sendMessage(id, userId, '__CALL_END__', 'call');
-    // _callEventsController.add({'type': 'call_end', 'from': userId, 'id': id});
-  }
+  // ---------------------------------------------------------------------------
+  // Setup and discovery
+  // ---------------------------------------------------------------------------
 
   /// Enables protocol v2: handshakes are signed with [identity] and peers'
   /// keys are checked with [trust]. Call before discovery starts.
-  static void configureSecurity({
+  void configureSecurity({
     required DeviceIdentity identity,
     required PeerTrust trust,
   }) {
-    _lan
+    lan
       ..identity = identity
       ..trust = trust;
   }
 
-  static Stream<Map<String, dynamic>> get receiptEventsStream =>
-      _lan.receiptEventStream;
-
-  static Stream<String> get peerConnectedStream => _lan.peerConnectedStream;
-
-  static bool isConnected(String userId) =>
-      _lan.connectedPeerIds.value.contains(userId);
-
-  /// Protocol version of the connection to [userId], or null.
-  static int? protocolOf(String userId) => _lan.protocolOf(userId);
-
-  static Future<void> sendReceipt(
-    String userId,
-    String status,
-    List<String> ids,
-  ) => _lan.sendReceipt(userId, status, ids);
-
-  /// Keep (or stop) trying to connect to [userId] whenever it is on the
-  /// network.
-  static void setWanted(String userId, {required bool wanted}) =>
-      _lan.setWanted(userId, wanted: wanted);
-
-  /// The display name a discovered peer announces, if it is on the network.
-  static String? peerName(String userId) {
-    for (final peer in _lan.discoveredPeers.value) {
-      if (peer.userId == userId) return peer.name;
-    }
-    return null;
-  }
-
-  // Listen for incoming call messages and add to callEventsStream
-  static void listenForCallEvents() {
-    messageEventsStream.listen((event) async {
-      final msg = event['message'] as String?;
-      final from = event['from'] as String?;
-      final id = event['timestamp'] as String?;
-      if (msg == '__CALL_INVITE__') {
-        _callEventsController.add({
-          'type': 'call_invite',
-          'from': from,
-          'id': id,
-        });
-      } else if (msg == '__CALL_ACCEPT__') {
-        final peer = await _findConnectedPeerById(from!);
-        _callEventsController.add({
-          'type': 'call_accept',
-          'from': from,
-          'id': id,
-        });
-        await LanCallService().startBidirectionalCall(peer!.ip);
-      } else if (msg == '__CALL_REJECT__') {
-        _callEventsController.add({
-          'type': 'call_reject',
-          'from': from,
-          'id': id,
-        });
-      } else if (msg == '__CALL_END__') {
-        await LanCallService().endCall();
-        _callEventsController.add({'type': 'call_end', 'from': from, 'id': id});
-      }
-    });
-  }
-
-  // Streams for UI compatibility
-  static Stream<Map<String, dynamic>> get discoveredDevicesStream => _lan
-      .discoveredPeersStream
-      .map((peers) => peers.cast<LanPeer>())
-      .asyncExpand((peers) {
-        if (peers.isEmpty) {
-          return Stream.value({'type': 'off'});
-        }
-        return Stream.fromIterable(
-          peers.map(
-            (peer) => {
-              'type': 'found',
-              'id': peer.userId,
-              'name': peer.name,
-              'ip': peer.ip,
-              'port': peer.port,
-            },
-          ),
-        );
-      });
-
-  static Stream<Map<String, dynamic>> get messageEventsStream =>
-      _lan.messageEventStream;
-
-  static Stream<Map<String, dynamic>> get fileEventsStream =>
-      _lan.fileEventStream;
-
-  static Stream<Map<String, dynamic>> get fileTransferProgressStream =>
-      _lan.fileTransferProgressStream;
-
-  // Discovery/Advertising (LAN: only discovery is needed)
-  static Future<void> startDiscovery() async {
-    final settingsBox = HiveBoxes.settingsBox;
-    final userId = settingsBox.get(SettingsKeys.userId) as String;
-    final displayName =
-        settingsBox.get(SettingsKeys.displayName, defaultValue: 'AirChatUser')
-            as String;
-    final tcpPort =
-        settingsBox.get(SettingsKeys.tcpPort, defaultValue: 40402) as int;
-    await _lan.startService(
-      userId: userId,
-      name: displayName,
+  /// Starts discovery with the user id, name and port from settings.
+  Future<void> startDiscovery() {
+    final settings = HiveBoxes.settingsBox;
+    return lan.startService(
+      userId: settings.get(SettingsKeys.userId) as String,
+      name:
+          settings.get(SettingsKeys.displayName, defaultValue: 'AirChatUser')
+              as String,
       tcpPort: tcpPort,
     );
   }
 
-  static Future<void> startServer() async {
-    await _lan.startServer();
-  }
+  Future<void> stopDiscovery() => lan.stopDiscovery();
 
-  static Future<void> stopDiscovery() => _lan.stopDiscovery();
+  Future<void> startServer() => lan.startServer();
 
-  /// Connects to a device by IP address and port; completes with its
-  /// userId. See [LanConnectionService.connectToAddress].
-  static Future<String> connectToAddress(String host, int port) =>
-      _lan.connectToAddress(host, port);
-
-  /// This device's addresses and port, to tell someone who wants to
-  /// connect by address.
-  static Future<List<String>> localAddresses() => _lan.localAddresses();
-
-  static int get tcpPort =>
+  /// The TCP port from settings.
+  int get tcpPort =>
       HiveBoxes.settingsBox.get(SettingsKeys.tcpPort, defaultValue: 40402)
           as int;
 
-  // Advertising is not needed for LAN, but keep for UI compatibility
-  static Future<void> startAdvertising() async {
-    // No-op for LAN
+  /// Every device found on the network, connected or not.
+  ValueListenable<List<LanPeer>> get discoveredPeers => lan.discoveredPeers;
+
+  /// Ids of peers with an open, encrypted connection.
+  ValueListenable<Set<String>> get connectedPeerIds => lan.connectedPeerIds;
+
+  /// The display name a discovered peer announces, if it is on the network.
+  String? peerName(String userId) =>
+      _find(lan.discoveredPeers.value, userId)?.name;
+
+  /// Connects to [userId] if it has been discovered.
+  Future<void> connectToDevice(String userId) async {
+    final peer = _find(lan.discoveredPeers.value, userId);
+    if (peer != null) await lan.connectToPeer(peer);
   }
 
-  static Future<void> stopAdvertising() async {
-    // No-op for LAN
-  }
+  /// Connects to a device by IP address and port; completes with its
+  /// userId. See [LanConnectionService.connectToAddress].
+  Future<String> connectToAddress(String host, int port) =>
+      lan.connectToAddress(host, port);
 
-  // Connect to device (not needed for LAN, but keep for UI compatibility)
-  static Future<void> connectToDevice(String userId) async {
-    final peer = await _findPeerById(userId);
-    if (peer == null) return;
-    await _lan.connectToPeer(peer);
-  }
+  /// This device's addresses, to tell someone who wants to connect by
+  /// address.
+  Future<List<String>> localAddresses() => lan.localAddresses();
 
-  // Send a message to a peer
-  static Future<String> sendMessage(
+  // ---------------------------------------------------------------------------
+  // Messages, files, receipts (used by ChatService)
+  // ---------------------------------------------------------------------------
+
+  Stream<Map<String, dynamic>> get messageEvents => lan.messageEventStream;
+  Stream<Map<String, dynamic>> get fileEvents => lan.fileEventStream;
+  Stream<Map<String, dynamic>> get transferProgress =>
+      lan.fileTransferProgressStream;
+  Stream<Map<String, dynamic>> get receiptEvents => lan.receiptEventStream;
+  Stream<String> get peerConnected => lan.peerConnectedStream;
+
+  bool isConnected(String userId) =>
+      lan.connectedPeerIds.value.contains(userId);
+
+  /// Protocol version of the connection to [userId], or null.
+  int? protocolOf(String userId) => lan.protocolOf(userId);
+
+  /// Keep (or stop) trying to connect to [userId] whenever it is on the
+  /// network.
+  void setWanted(String userId, {required bool wanted}) =>
+      lan.setWanted(userId, wanted: wanted);
+
+  Future<void> sendMessage(
     String id,
     String userId,
     String message,
     String type,
-  ) async {
-    final peer = await _findConnectedPeerById(userId);
-    if (peer == null) throw Exception('Peer not found');
-    await _lan.sendMessage(id, peer, message, type);
-    // Return a timestamp as a fake message ID for compatibility
-    return DateTime.now().toIso8601String();
-  }
+  ) async => lan.sendMessage(id, _connected(userId), message, type);
 
-  // Send a file to a peer
-  static Future<String> sendFile(
+  /// Throws `TransferInterrupted` if the connection drops mid-transfer.
+  Future<void> sendFile(
     String id,
     String userId,
     String filePath,
     String fileName,
-  ) async {
-    final peer = await _findConnectedPeerById(userId);
-    if (peer == null) throw Exception('Peer not found');
-    await _lan.sendFile(id, peer, filePath, fileName: fileName);
-    // Return a timestamp as a fake file ID for compatibility
-    return DateTime.now().toIso8601String();
+  ) async => lan.sendFile(id, _connected(userId), filePath, fileName: fileName);
+
+  Future<void> sendReceipt(String userId, String status, List<String> ids) =>
+      lan.sendReceipt(userId, status, ids);
+
+  // ---------------------------------------------------------------------------
+  // Call signalling (replaced by WebRTC signalling in M4)
+  // ---------------------------------------------------------------------------
+
+  final StreamController<Map<String, dynamic>> _callEvents =
+      StreamController.broadcast();
+
+  /// `{type, from, id}` with type `call_invite`, `call_outgoing`,
+  /// `call_accept`, `call_accept_incoming`, `call_reject` or `call_end`.
+  Stream<Map<String, dynamic>> get callEvents => _callEvents.stream;
+
+  /// Turns incoming call control messages into [callEvents]. Calling it
+  /// again does nothing.
+  void listenForCallEvents() {
+    _callSignalSub ??= messageEvents.listen((event) async {
+      final msg = event['message'] as String?;
+      final from = event['from'] as String?;
+      final id = event['timestamp'] as String?;
+      if (from == null) return;
+      switch (msg) {
+        case '__CALL_INVITE__':
+          _callEvents.add({'type': 'call_invite', 'from': from, 'id': id});
+        case '__CALL_ACCEPT__':
+          _callEvents.add({'type': 'call_accept', 'from': from, 'id': id});
+          await _startAudio(from);
+        case '__CALL_REJECT__':
+          _callEvents.add({'type': 'call_reject', 'from': from, 'id': id});
+        case '__CALL_END__':
+          await _audio.stop();
+          _callEvents.add({'type': 'call_end', 'from': from, 'id': id});
+      }
+    });
   }
 
-  // Get connected users (for UI refresh)
-  static Future<List<Map<String, dynamic>>> getConnectedUsers() async {
-    // For LAN, all discovered peers are considered available
-    final peers = _lan.discoveredPeers.value;
-    return peers.map((p) => {'id': p.userId, 'name': p.name}).toList();
+  Future<void> sendCallInvite(String userId, String id) async {
+    await sendMessage(id, userId, '__CALL_INVITE__', 'call');
+    _callEvents.add({'type': 'call_outgoing', 'from': userId, 'id': id});
   }
 
-  // Get discovered users (for UI refresh)
-  static Future<List<Map<String, dynamic>>> getDiscoveredUsers() async {
-    final peers = _lan.discoveredPeers.value;
-    return peers.map((p) => {'id': p.userId, 'name': p.name}).toList();
+  Future<void> sendCallAccept(String userId) async {
+    final id = DateTime.now().toIso8601String();
+    await sendMessage(id, userId, '__CALL_ACCEPT__', 'call');
+    _callEvents.add({'type': 'call_accept_incoming', 'from': userId, 'id': id});
+    await _startAudio(userId);
   }
 
-  // Helper to find a peer by userId
-  static Future<LanPeer?> _findPeerById(String userId) async {
-    final peers = _lan.discoveredPeers.value;
-    try {
-      return peers.firstWhere((p) => p.userId == userId);
-    } catch (_) {
-      return null;
+  Future<void> sendCallReject(String userId) => sendMessage(
+    DateTime.now().toIso8601String(),
+    userId,
+    '__CALL_REJECT__',
+    'call',
+  );
+
+  Future<void> sendCallEnd(String userId, String id) =>
+      sendMessage(id, userId, '__CALL_END__', 'call');
+
+  /// Ends the audio stream of the current call.
+  Future<void> endCallAudio() => _audio.stop();
+
+  Future<void> _startAudio(String userId) async {
+    final peer = _find(lan.connectedPeers, userId);
+    if (peer != null) await _audio.start(peer.ip);
+  }
+
+  // ---------------------------------------------------------------------------
+
+  /// Stops listening for call signals.
+  Future<void> dispose() async {
+    await _callSignalSub?.cancel();
+    _callSignalSub = null;
+  }
+
+  static LanPeer? _find(Iterable<LanPeer> peers, String userId) {
+    for (final peer in peers) {
+      if (peer.userId == userId) return peer;
     }
+    return null;
   }
 
-  static Future<LanPeer?> _findConnectedPeerById(String userId) async {
-    final peers = _lan.connectedPeers;
-    try {
-      return peers.firstWhere((p) => p.userId == userId);
-    } catch (_) {
-      return null;
-    }
-  }
+  LanPeer _connected(String userId) =>
+      _find(lan.connectedPeers, userId) ??
+      (throw StateError('Not connected to $userId'));
 }

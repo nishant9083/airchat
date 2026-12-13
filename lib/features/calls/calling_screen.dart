@@ -42,7 +42,9 @@ class _CallScreenState extends ConsumerState<CallScreen>
       CurvedAnimation(parent: _avatarPulseController, curve: Curves.easeInOut),
     );
 
-    _callEventSub = ConnectionService.callEventsStream.listen((event) async {
+    _callEventSub = ref.read(connectionServiceProvider).callEvents.listen((
+      event,
+    ) async {
       if (event['type'] == 'call_end' || event['type'] == 'call_reject') {
         if (mounted) {
           Navigator.of(context).pop();
@@ -68,13 +70,13 @@ class _CallScreenState extends ConsumerState<CallScreen>
 
   Future<void> _acceptCall(CallStateProvider callProvider) async {
     callProvider.acceptCall();
-    await ConnectionService.sendCallAccept(widget.user.id);
+    await ref.read(connectionServiceProvider).sendCallAccept(widget.user.id);
   }
 
   Future<void> _rejectCall(CallStateProvider callProvider) async {
     await callProvider.recordCallLog();
     callProvider.endCall();
-    await ConnectionService.sendCallReject(widget.user.id);
+    await ref.read(connectionServiceProvider).sendCallReject(widget.user.id);
     await _callService.endCall();
     // if (mounted) Navigator.of(context).pop();
   }
@@ -82,7 +84,9 @@ class _CallScreenState extends ConsumerState<CallScreen>
   Future<void> _endCall(CallStateProvider callProvider) async {
     await callProvider.recordCallLog();
     callProvider.endCall();
-    await ConnectionService.sendCallEnd(widget.user.id, callProvider.callId!);
+    await ref
+        .read(connectionServiceProvider)
+        .sendCallEnd(widget.user.id, callProvider.callId!);
     await _callService.endCall();
   }
 
@@ -534,7 +538,7 @@ class _DraggableOverlayWidgetState
     CallPeer user,
   ) async {
     callProvider.acceptCall();
-    await ConnectionService.sendCallAccept(user.id);
+    await ref.read(connectionServiceProvider).sendCallAccept(user.id);
   }
 
   Future<void> _rejectCall(
@@ -543,14 +547,16 @@ class _DraggableOverlayWidgetState
   ) async {
     await callProvider.recordCallLog();
     callProvider.endCall();
-    await ConnectionService.sendCallReject(user.id);
+    await ref.read(connectionServiceProvider).sendCallReject(user.id);
     await _callService.endCall();
   }
 
   Future<void> _endCall(CallStateProvider callProvider, CallPeer user) async {
     await callProvider.recordCallLog();
     callProvider.endCall();
-    await ConnectionService.sendCallEnd(user.id, callProvider.callId!);
+    await ref
+        .read(connectionServiceProvider)
+        .sendCallEnd(user.id, callProvider.callId!);
     await _callService.endCall();
   }
 

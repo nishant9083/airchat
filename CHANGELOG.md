@@ -50,6 +50,11 @@ use the new protocol v2.
   update and call. Screens only read from the database.
 - Chats load 100 messages at a time and load more as you scroll up.
 - New message ids are UUIDv7.
+- **Navigation uses go_router.** Every page has a route (`/chat/<id>`,
+  `/call/<id>`, `/settings`, ...); see `docs/architecture/navigation.md`.
+- The transport is created once at startup and reached through Riverpod;
+  the static `ConnectionService` facade, the transport singleton and the
+  global navigator key are gone.
 - A file transfer now carries its message id, so sender and receiver store
   the file under the same id.
 

@@ -20,12 +20,16 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
-  StreamSubscription<Map<String, dynamic>>? _deviceStream;
   String? _error;
   late TabController _tabController;
 
   final TextEditingController _searchController = TextEditingController();
   bool _isChatTab = true;
+
+  // Read once: ref can't be used in dispose().
+  late final ConnectionService _connection = ref.read(
+    connectionServiceProvider,
+  );
 
   @override
   void initState() {
@@ -47,33 +51,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await showDisplayNamePrompt(context);
       await _startDiscovery(connProvider);
-      await ConnectionService.startServer();
+      await _connection.startServer();
     });
-    _setupEventListeners(connProvider);
-  }
-
-  void _setupEventListeners(ConnectionStateProvider connProvider) {
-    _deviceStream = ConnectionService.discoveredDevicesStream.listen(
-      (event) {
-        if (event['type'] == 'found') {
-          connProvider.setDiscovered(
-            event['id'] as String,
-            event['name'] as String? ?? 'Unknown',
-          );
-        }
-        if (event['type'] == 'off') {
-          connProvider.clearAll();
-        }
-      },
-      onError: (Object e) {
-        setState(() {
-          _error = e.toString();
-        });
-      },
-    );
-
-    // Incoming messages and files are stored by ChatService (see
-    // data/chat_service.dart), which runs for the whole app lifetime.
   }
 
   @override
@@ -84,7 +63,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       case AppLifecycleState.resumed:
         unawaited(NotificationUtil.cancelAll());
         if (connProvider.appState == AppLifecycleState.hidden) {
-          unawaited(_refreshConnectionState(connProvider));
+          unawaited(_refreshConnectionState());
         }
         connProvider.setAppState(AppLifecycleState.resumed);
         break;
@@ -103,20 +82,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     }
   }
 
-  Future<void> _refreshConnectionState(
-    ConnectionStateProvider connProvider,
-  ) async {
+  /// Restarts discovery after the app was hidden: sockets may have been
+  /// closed by the OS in the meantime.
+  Future<void> _refreshConnectionState() async {
     try {
-      final discoveredUsers = await ConnectionService.getDiscoveredUsers();
-      await ConnectionService.stopDiscovery();
-      await ConnectionService.startDiscovery();
-      connProvider.clearAll();
-      for (final user in discoveredUsers) {
-        connProvider.setDiscovered(
-          user['id'] as String,
-          user['name'] as String,
-        );
-      }
+      await _connection.stopDiscovery();
+      await _connection.startDiscovery();
     } catch (e) {
       log('Error refreshing connection state: $e');
     }
@@ -126,8 +97,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _tabController.dispose();
-    _deviceStream?.cancel();
-    ConnectionService.stopDiscovery();
+    unawaited(_connection.stopDiscovery());
     _searchController.dispose();
     super.dispose();
   }
@@ -138,10 +108,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     });
     try {
       if (connProvider.discovering) {
-        await ConnectionService.stopDiscovery();
+        await _connection.stopDiscovery();
       }
       connProvider.setDiscovering(true);
-      await ConnectionService.startDiscovery();
+      await _connection.startDiscovery();
     } catch (e) {
       setState(() {
         _error = e.toString();
@@ -153,7 +123,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   void _stopDiscovery() {
     final connProvider = ref.read(connectionStateProvider);
     connProvider.setDiscovering(false);
-    ConnectionService.stopDiscovery();
+    _connection.stopDiscovery();
   }
 
   @override

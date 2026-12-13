@@ -1,17 +1,26 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:airchat/app/router.dart';
 import 'package:airchat/data/providers.dart';
 import 'package:airchat/features/calls/call_overlay_service.dart';
 import 'package:airchat/features/calls/call_peer.dart';
 import 'package:airchat/features/calls/call_state_provider.dart';
-import 'package:airchat/features/calls/calling_screen.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// The in-call banner. It sits above the navigator (see `app/app.dart`), so
+/// it navigates through the router instead of a [BuildContext].
 class CallOverlayWidget extends StatelessWidget {
-  final GlobalKey<NavigatorState> navigatorKey;
-  const CallOverlayWidget({super.key, required this.navigatorKey});
+  const CallOverlayWidget({super.key});
+
+  static OverlayState? _rootOverlay(WidgetRef ref) => ref
+      .read(routerProvider)
+      .routerDelegate
+      .navigatorKey
+      .currentState
+      ?.overlay;
 
   String _getStatusText(CallState callState) {
     switch (callState) {
@@ -70,7 +79,7 @@ class CallOverlayWidget extends StatelessWidget {
               id: userId,
               name:
                   ref.watch(peerProvider(userId)).value?.displayName ??
-                  ConnectionService.peerName(userId) ??
+                  ref.read(connectionServiceProvider).peerName(userId) ??
                   'Unknown',
             );
             final Color bgColor = _getBgColor(callState);
@@ -82,13 +91,14 @@ class CallOverlayWidget extends StatelessWidget {
                 onTap: () {
                   callProvider.setCallingScreen(true);
                   if (Platform.isAndroid || Platform.isIOS) {
-                    navigatorKey.currentState?.push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => CallScreen(user: user),
-                      ),
+                    unawaited(
+                      ref.read(routerProvider).push(AppRoutes.callOf(user)),
                     );
                   } else {
-                    DraggableOverlayService().showOverlay(user);
+                    DraggableOverlayService().showOverlay(
+                      user,
+                      overlay: _rootOverlay(ref),
+                    );
                   }
                 },
                 child: Container(
@@ -210,17 +220,20 @@ class CallOverlayWidget extends StatelessWidget {
                           onTap: () async {
                             callProvider.acceptCall();
                             if (Platform.isAndroid || Platform.isIOS) {
-                              if (context.mounted) {
-                                navigatorKey.currentState?.push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => CallScreen(user: user),
-                                  ),
-                                );
-                              }
+                              unawaited(
+                                ref
+                                    .read(routerProvider)
+                                    .push(AppRoutes.callOf(user)),
+                              );
                             } else {
-                              DraggableOverlayService().showOverlay(user);
+                              DraggableOverlayService().showOverlay(
+                                user,
+                                overlay: _rootOverlay(ref),
+                              );
                             }
-                            await ConnectionService.sendCallAccept(user.id);
+                            await ref
+                                .read(connectionServiceProvider)
+                                .sendCallAccept(user.id);
                           },
                         ),
                         const SizedBox(width: 10),
@@ -231,7 +244,9 @@ class CallOverlayWidget extends StatelessWidget {
                           onTap: () async {
                             await callProvider.recordCallLog();
                             callProvider.endCall();
-                            await ConnectionService.sendCallReject(user.id);
+                            await ref
+                                .read(connectionServiceProvider)
+                                .sendCallReject(user.id);
                           },
                         ),
                       ] else if (callState == CallState.calling) ...[
@@ -243,10 +258,9 @@ class CallOverlayWidget extends StatelessWidget {
                             await callProvider.recordCallLog();
 
                             callProvider.endCall();
-                            await ConnectionService.sendCallEnd(
-                              user.id,
-                              callProvider.callId!,
-                            );
+                            await ref
+                                .read(connectionServiceProvider)
+                                .sendCallEnd(user.id, callProvider.callId!);
                           },
                         ),
                       ] else if (callState == CallState.inCall) ...[
@@ -258,10 +272,9 @@ class CallOverlayWidget extends StatelessWidget {
                             await callProvider.recordCallLog();
 
                             callProvider.endCall();
-                            await ConnectionService.sendCallEnd(
-                              user.id,
-                              callProvider.callId!,
-                            );
+                            await ref
+                                .read(connectionServiceProvider)
+                                .sendCallEnd(user.id, callProvider.callId!);
                           },
                         ),
                       ],

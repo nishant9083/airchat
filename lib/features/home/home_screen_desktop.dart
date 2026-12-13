@@ -1,11 +1,11 @@
 import 'dart:io';
 
 import 'package:airchat/app/providers/connection_state_provider.dart';
+import 'package:airchat/app/router.dart';
 import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/providers.dart';
 import 'package:airchat/features/chat/desktop_chat_section.dart';
 import 'package:airchat/features/home/widgets/connect_by_address_dialog.dart';
-import 'package:airchat/features/settings/desktop_settings.dart';
 import 'package:airchat/shared/media/video_viewer.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -44,7 +44,7 @@ class _HomeScreenDesktopState extends ConsumerState<HomeScreenDesktop> {
     ConnectionStateProvider connProvider,
   ) async {
     connProvider.setInChatUserId(peerId);
-    await ConnectionService.connectToDevice(peerId);
+    await ref.read(connectionServiceProvider).connectToDevice(peerId);
   }
 
   @override
@@ -178,12 +178,7 @@ class _HomeScreenDesktopState extends ConsumerState<HomeScreenDesktop> {
                                     ),
                                     tooltip: 'Settings',
                                     onPressed: () {
-                                      Navigator.of(context).push(
-                                        MaterialPageRoute<void>(
-                                          builder: (builder) =>
-                                              DesktopSettingsPage(),
-                                        ),
-                                      );
+                                      context.openSettings();
                                     },
                                   ),
                                 ],

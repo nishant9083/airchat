@@ -20,7 +20,7 @@ Caller                                   Callee
 | Code | Role |
 |---|---|
 | `ConnectionService.sendCallInvite/Accept/Reject/End` | sends signalling messages |
-| `ConnectionService.listenForCallEvents` | turns incoming signalling into `callEventsStream` events and starts/stops audio |
+| `ConnectionService.listenForCallEvents` | turns incoming signalling into `callEvents` and starts/stops audio through `CallAudio` (`LanCallAudio` in the app, a fake in tests) |
 | `CallEventListener` (`features/calls/`) | applies those events to `CallStateProvider` and logs the call |
 | `CallStateProvider` | state machine `idle → calling/ringing → inCall → ended → idle`, ringtones, 60 s unanswered timeout |
 

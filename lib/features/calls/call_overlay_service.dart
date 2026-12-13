@@ -13,14 +13,10 @@ class DraggableOverlayService {
   Offset _position = Offset(900, 400);
   bool _isVisible = false;
 
-  static GlobalKey<NavigatorState>? _navigatorKey;
-
-  static void initialize(GlobalKey<NavigatorState> navigatorKey) {
-    _navigatorKey = navigatorKey;
-  }
-
-  void showOverlay(CallPeer user) {
-    if (_isVisible || _navigatorKey?.currentContext == null) return;
+  /// Shows the floating call window for [user] in [overlay] (the root
+  /// navigator's overlay, so it stays above every page).
+  void showOverlay(CallPeer user, {required OverlayState? overlay}) {
+    if (_isVisible || overlay == null) return;
 
     _overlayEntry = OverlayEntry(
       builder: (context) => DraggableOverlayPositioned(
@@ -36,7 +32,7 @@ class DraggableOverlayService {
     );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _navigatorKey!.currentState!.overlay?.insert(_overlayEntry!);
+      overlay.insert(_overlayEntry!);
       _isVisible = true;
     });
   }

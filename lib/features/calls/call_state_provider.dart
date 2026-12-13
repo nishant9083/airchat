@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:developer';
 
 import 'package:airchat/data/providers.dart';
-import 'package:airchat/transport/calls/lan_call_service.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:just_audio/just_audio.dart';
@@ -12,6 +11,7 @@ enum CallState { idle, calling, ringing, inCall, ended }
 
 final callStateProvider = ChangeNotifierProvider<CallStateProvider>(
   (ref) => CallStateProvider(
+    connection: ref.watch(connectionServiceProvider),
     recordCall: (peerId, {required id, required outgoing, duration}) => ref
         .read(chatServiceProvider)
         .recordCall(
@@ -19,7 +19,7 @@ final callStateProvider = ChangeNotifierProvider<CallStateProvider>(
           id: id,
           outgoing: outgoing,
           duration: duration,
-          peerName: ConnectionService.peerName(peerId),
+          peerName: ref.read(connectionServiceProvider).peerName(peerId),
         ),
   ),
 );
@@ -34,8 +34,12 @@ typedef CallRecorder =
     });
 
 class CallStateProvider extends ChangeNotifier {
-  CallStateProvider({CallRecorder? recordCall})
-    : _recordCall = recordCall ?? _noRecord;
+  CallStateProvider({ConnectionService? connection, CallRecorder? recordCall})
+    : _connection = connection,
+      _recordCall = recordCall ?? _noRecord;
+
+  /// Null in tests that only exercise state changes.
+  final ConnectionService? _connection;
 
   final CallRecorder _recordCall;
 
@@ -169,8 +173,8 @@ class CallStateProvider extends ChangeNotifier {
     // Clean up call state and resources
     await recordCallLog();
     endCall();
-    await ConnectionService.sendCallEnd(currentCallUserId!, callId!);
-    await LanCallService().endCall();
+    await _connection?.sendCallEnd(currentCallUserId!, callId!);
+    await _connection?.endCallAudio();
     notifyListeners();
     // Optionally notify user
     // showSnackbar("Call not answered");

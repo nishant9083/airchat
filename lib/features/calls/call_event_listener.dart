@@ -23,8 +23,8 @@ class _CallEventListenerState extends ConsumerState<CallEventListener> {
   @override
   void initState() {
     super.initState();
-    ConnectionService.listenForCallEvents();
-    _sub = ConnectionService.callEventsStream.listen(_onEvent);
+    ref.read(connectionServiceProvider).listenForCallEvents();
+    _sub = ref.read(connectionServiceProvider).callEvents.listen(_onEvent);
   }
 
   Future<void> _onEvent(Map<String, dynamic> event) async {

@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:airchat/app/navigation.dart';
 import 'package:airchat/app/providers/connection_state_provider.dart';
 import 'package:airchat/core/crypto/device_identity.dart';
 import 'package:airchat/core/logging/log.dart';
@@ -17,9 +16,9 @@ import 'package:airchat/data/providers.dart';
 import 'package:airchat/data/repositories/identity_repository.dart';
 import 'package:airchat/data/repositories/message_repository.dart';
 import 'package:airchat/data/repositories/peer_repository.dart';
-import 'package:airchat/features/calls/call_overlay_service.dart';
 import 'package:airchat/hive_registrar.g.dart';
 import 'package:airchat/transport/connection_service.dart';
+import 'package:airchat/transport/lan/lan_connection_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:just_audio_media_kit/just_audio_media_kit.dart';
@@ -45,24 +44,24 @@ Future<ProviderContainer> bootstrap() async {
   final db = AppDatabase.open();
   await _importLegacyHistory(db);
   await MessageRepository(db).recoverAfterRestart();
-  ConnectionService.configureSecurity(
-    identity: identity,
-    trust: DbPeerTrust(
-      identities: IdentityRepository(db),
-      peers: PeerRepository(db),
-      messages: MessageRepository(db),
-    ),
-  );
+  final connection = ConnectionService(LanConnectionService())
+    ..configureSecurity(
+      identity: identity,
+      trust: DbPeerTrust(
+        identities: IdentityRepository(db),
+        peers: PeerRepository(db),
+        messages: MessageRepository(db),
+      ),
+    );
 
   await NotificationUtil.initialize();
-  DraggableOverlayService.initialize(navigatorKey);
 
   // The hooks read UI state through the container, created just below.
   late final ProviderContainer container;
   final chat = ChatService(
     peers: PeerRepository(db),
     messages: MessageRepository(db),
-    transport: const ConnectionServiceTransport(),
+    transport: ConnectionServiceTransport(connection),
     sentFilesDir: () async => p.join(await getReceivedFilesDir(), 'sent'),
     hooks: ChatHooks(
       isInForeground: () =>
@@ -84,6 +83,7 @@ Future<ProviderContainer> bootstrap() async {
   container = ProviderContainer(
     overrides: [
       appDatabaseProvider.overrideWithValue(db),
+      connectionServiceProvider.overrideWithValue(connection),
       chatServiceProvider.overrideWithValue(chat),
       deviceIdentityProvider.overrideWithValue(identity),
     ],

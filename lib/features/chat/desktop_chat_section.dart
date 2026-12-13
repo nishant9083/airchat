@@ -2,18 +2,16 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:airchat/app/providers/connection_state_provider.dart';
+import 'package:airchat/app/router.dart';
 import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/providers.dart';
 import 'package:airchat/features/calls/call_overlay_service.dart';
 import 'package:airchat/features/calls/call_peer.dart';
 import 'package:airchat/features/calls/call_state_provider.dart';
-import 'package:airchat/features/calls/calling_screen.dart';
 import 'package:airchat/features/chat/media_selection.dart';
 import 'package:airchat/features/chat/widgets/audio_recorder.dart';
 import 'package:airchat/features/chat/widgets/chat_screen_helpers.dart';
 import 'package:airchat/features/chat/widgets/security_code_dialog.dart';
-import 'package:airchat/shared/media/image_viewer.dart';
-import 'package:airchat/shared/media/video_viewer.dart';
 import 'package:airchat/shared/widgets/snackbar_util.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:flutter/services.dart';
@@ -200,20 +198,23 @@ class _DesktopChatSectionState extends ConsumerState<DesktopChatSection> {
                             try {
                               final id = DateTime.now().toIso8601String();
                               callProvider.startOutgoingCall(user.id, id);
-                              await ConnectionService.sendCallInvite(
-                                user.id,
-                                id,
-                              );
+                              await ref
+                                  .read(connectionServiceProvider)
+                                  .sendCallInvite(user.id, id);
                               if (Platform.isAndroid || Platform.isIOS) {
                                 if (context.mounted) {
-                                  Navigator.of(context).push(
-                                    MaterialPageRoute<void>(
-                                      builder: (_) => CallScreen(user: user),
+                                  unawaited(context.openCall(user));
+                                }
+                              } else {
+                                if (context.mounted) {
+                                  DraggableOverlayService().showOverlay(
+                                    user,
+                                    overlay: Overlay.of(
+                                      context,
+                                      rootOverlay: true,
                                     ),
                                   );
                                 }
-                              } else {
-                                DraggableOverlayService().showOverlay(user);
                               }
                             } catch (e) {
                               showSnackbar(e.toString());
@@ -364,13 +365,12 @@ class _DesktopChatSectionState extends ConsumerState<DesktopChatSection> {
                             .map((m) => m.filePath!)
                             .toList();
                         final int cIndex = filePaths.indexOf(msg.filePath!);
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => FullScreenImageViewer(
-                              filePaths: filePaths,
+                        unawaited(
+                          context.openMedia(
+                            MediaViewerArgs(
+                              paths: filePaths,
                               initialIndex: cIndex,
                             ),
-                            barrierDismissible: true,
                           ),
                         );
                       } else if (msg.kind == MessageKind.video) {
@@ -386,14 +386,13 @@ class _DesktopChatSectionState extends ConsumerState<DesktopChatSection> {
                             .map((m) => m.filePath!)
                             .toList();
                         final int vIndex = videoPaths.indexOf(msg.filePath!);
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => VideoViewer(
-                              filePaths: videoPaths,
+                        unawaited(
+                          context.openMedia(
+                            MediaViewerArgs(
+                              paths: videoPaths,
                               initialIndex: vIndex,
-                              // tag: msg.filePath,
+                              video: true,
                             ),
-                            barrierDismissible: true,
                           ),
                         );
                       } else if (msg.kind == MessageKind.file) {

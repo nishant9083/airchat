@@ -30,16 +30,11 @@ part 'file_transfer_v2.dart';
 ///
 /// See `docs/transport/overview.md` for the lifecycle and
 /// `docs/transport/protocol.md` for the wire format.
+///
+/// The app creates one instance at startup and reaches it through
+/// `ConnectionService`; tests create as many as they need.
 class LanConnectionService implements BaseConnectionService {
-  factory LanConnectionService() => _instance;
-  LanConnectionService._internal();
-  static final LanConnectionService _instance =
-      LanConnectionService._internal();
-
-  /// A second, independent instance, so tests can run two devices in one
-  /// process. The app always uses the shared instance.
-  @visibleForTesting
-  factory LanConnectionService.separate() => LanConnectionService._internal();
+  LanConnectionService();
 
   // ---------------------------------------------------------------------------
   // Configuration

@@ -17,8 +17,14 @@ connects network events to storage.
 
 1. `showDisplayNamePrompt` asks for a name if none is stored
    ([onboarding](onboarding.md)).
-2. Discovery starts (`ConnectionService.startDiscovery`).
+2. Discovery starts (`ConnectionService.startDiscovery`, via
+   `connectionServiceProvider`).
 3. The TCP server starts (`ConnectionService.startServer`).
+
+The device list reads the transport's live list of discovered peers through
+`connectionStateProvider`. When the app comes back from the background,
+discovery is restarted. Tapping a chat opens `/chat/<peerId>` on phones
+([navigation](../architecture/navigation.md)).
 
 ## Lists
 

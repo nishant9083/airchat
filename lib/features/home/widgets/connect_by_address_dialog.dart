@@ -38,7 +38,7 @@ class _ConnectByAddressDialogState
   void initState() {
     super.initState();
     unawaited(
-      ConnectionService.localAddresses().then((a) {
+      ref.read(connectionServiceProvider).localAddresses().then((a) {
         if (mounted) setState(() => _ownAddresses = a);
       }),
     );
@@ -58,13 +58,15 @@ class _ConnectByAddressDialogState
       _error = null;
     });
     try {
-      final peerId = await ConnectionService.connectToAddress(
-        _host.text.trim(),
-        int.parse(_port.text.trim()),
-      );
+      final peerId = await ref
+          .read(connectionServiceProvider)
+          .connectToAddress(_host.text.trim(), int.parse(_port.text.trim()));
       await ref
           .read(chatServiceProvider)
-          .ensurePeer(peerId, displayName: ConnectionService.peerName(peerId));
+          .ensurePeer(
+            peerId,
+            displayName: ref.read(connectionServiceProvider).peerName(peerId),
+          );
       if (mounted) Navigator.of(context).pop(peerId);
     } on SocketException {
       _fail(
@@ -95,7 +97,7 @@ class _ConnectByAddressDialogState
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final port = ConnectionService.tcpPort;
+    final port = ref.read(connectionServiceProvider).tcpPort;
     return AlertDialog(
       title: const Text('Connect by address'),
       content: SizedBox(

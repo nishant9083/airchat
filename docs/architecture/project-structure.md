@@ -20,9 +20,9 @@ airchat/
 | File | Purpose |
 |---|---|
 | `main.dart` (in `lib/`) | Entry point: `bootstrap()`, then `runApp` inside the Riverpod container |
-| `app/bootstrap.dart` | Initialises media, settings, database (with the one-time v1 import), notifications, overlay and `ChatService`; returns the `ProviderContainer` |
-| `app/app.dart` | `AirChatRoot`, `AirChatApp` (`MaterialApp`), in-call banner host |
-| `app/navigation.dart` | Root `navigatorKey` and route names |
+| `app/bootstrap.dart` | Initialises media, settings, database (with the one-time v1 import), the transport, notifications and `ChatService`; returns the `ProviderContainer` |
+| `app/app.dart` | `AirChatRoot`, `AirChatApp` (`MaterialApp.router`), in-call banner host |
+| `app/router.dart` | go_router routes, `routerProvider`, `AppRoutes`, typed `context.open…` helpers ([docs](navigation.md)) |
 | `app/providers/connection_state_provider.dart` | `connectionStateProvider`: discovered and connected peers for the UI, open chat, lifecycle state |
 | `app/providers/theme_provider.dart` | `themeModeProvider`: theme mode, persisted in settings |
 | `app/theme/app_theme.dart` | Light and dark `ThemeData` |
@@ -62,7 +62,7 @@ airchat/
 | File | Purpose |
 |---|---|
 | `transport/base_connection_service.dart` | Interface any transport implements |
-| `transport/connection_service.dart` | Static facade used by the UI; call signalling |
+| `transport/connection_service.dart` | `ConnectionService` and `connectionServiceProvider`: what the UI and `ChatService` use (settings, peer lookups, call signalling, `CallAudio`) |
 | `transport/transfer_progress.dart` | `TransferStatus` codes |
 | `transport/peer_trust.dart` | `PeerTrust` interface, and the in-memory version used in tests |
 | `transport/lan/lan_connection_service.dart` | TCP connections, handshake, messages, receipts, file transfer; runs discovery |

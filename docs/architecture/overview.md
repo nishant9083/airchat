@@ -37,10 +37,10 @@ code runs on every platform. There is no native networking code.
 testable without a UI or database (see
 `test/transport/lan/lan_connection_service_test.dart`).
 
-> **Known exceptions (being removed during M2):** `app/providers/connection_state_provider.dart`
-> reads `LanConnectionService` directly, and screens still call the static
-> `ConnectionService` facade for discovery, connecting and call signalling.
-> Transport v2 replaces the facade with providers.
+Screens reach the network only through `connectionServiceProvider` (one
+`ConnectionService`, created in `bootstrap()`), never through statics or
+singletons. Tests build their own `LanConnectionService` and
+`ConnectionService` instances.
 
 ## Startup sequence
 
@@ -59,23 +59,23 @@ the Riverpod `ProviderContainer`, then runs `AirChatRoot` inside an
 4. **Database:** `AppDatabase.open()`. On first start of 1.2 the v1 chat
    history is imported from Hive (see
    [storage](../data/storage.md#importing-v1-history)). Then
-   `recoverAfterRestart()` marks transfers left in progress as failed and
-   puts unsent texts back in the outbox.
-5. **Security:** `ConnectionService.configureSecurity` gives the transport
-   the identity key and a `DbPeerTrust` backed by the database, so it speaks
-   protocol v2.
+   `recoverAfterRestart()` pauses transfers left unfinished and puts unsent
+   texts back in the outbox.
+5. **Transport:** a `ConnectionService` is created around a new
+   `LanConnectionService`. `configureSecurity` gives it the identity key and
+   a `DbPeerTrust` backed by the database, so it speaks protocol v2.
 6. **Notifications:** `NotificationUtil.initialize()`. On Android 13+ this
    asks for notification permission.
-7. **Call overlay:** `DraggableOverlayService.initialize(navigatorKey)`.
-8. **Chat service:** `ChatService` is created with the repositories, the
+7. **Chat service:** `ChatService` is created with the repositories, the
    network transport and hooks that read UI state, then started. From here on
    it stores every incoming message, file, transfer update and receipt, and
    asks the transport to reconnect to peers with queued messages.
-9. The `ProviderContainer` is created with the database, chat service and
-   identity key as overrides.
+8. The `ProviderContainer` is created with the database, connection
+   service, chat service and identity key as overrides.
 
 `AirChatRoot` (`lib/app/app.dart`) wraps the app in `CallEventListener` and
-builds `MaterialApp`. The first screen, `HomeScreen`, asks for a display name
+builds `MaterialApp.router` with the router from `routerProvider` (see
+[navigation](navigation.md)). The first screen, `HomeScreen`, asks for a display name
 if none is set, then starts discovery and the TCP server.
 
 ## State management
@@ -92,9 +92,14 @@ use one API:
 
 | Provider | Class | Holds |
 |---|---|---|
-| `connectionStateProvider` | `ConnectionStateProvider` | discovered peers, the open chat, app lifecycle state; notifies when a peer connects or disconnects |
+| `connectionStateProvider` | `ConnectionStateProvider` | discovered and connected peers (read live from the transport), the open chat, app lifecycle state; notifies when a peer appears, leaves, connects or disconnects |
 | `callStateProvider` | `CallStateProvider` | current call state, direction, timer, ringtone; writes the call log through `ChatService` |
 | `themeModeProvider` | `ThemeProvider` | light / dark / system theme choice |
+
+Services are plain providers overridden at startup: `connectionServiceProvider`
+(`transport/connection_service.dart`), `chatServiceProvider`,
+`appDatabaseProvider`, `deviceIdentityProvider`, and `routerProvider`
+(`app/router.dart`).
 
 Widgets are `ConsumerWidget` / `ConsumerStatefulWidget` and use
 `ref.watch` to rebuild and `ref.read` in callbacks. Tests override providers
@@ -107,7 +112,8 @@ LanConnectionService ──messageEventStream──▶ ChatService ──▶ dat
                      ──fileEventStream─────▶ ChatService ──▶ database
                      ──fileTransferProgress▶ ChatService ──▶ database
                      ──connectedPeerIds────▶ ConnectionStateProvider ──▶ UI
-ConnectionService.callEventsStream ────────▶ CallEventListener ──▶ CallStateProvider
+                     ──discoveredPeers─────▶ ConnectionStateProvider ──▶ UI
+ConnectionService.callEvents ──────────────▶ CallEventListener ──▶ CallStateProvider
 database ──Drift streams──▶ data/providers.dart ──▶ UI
 ```
 

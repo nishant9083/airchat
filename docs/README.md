@@ -16,6 +16,7 @@ to work on it.
 **Architecture**
 - [Overview](architecture/overview.md): layers, startup sequence, rules between layers
 - [Project structure](architecture/project-structure.md): every folder and file
+- [Navigation](architecture/navigation.md): pages, routes and how to open them
 
 **Transport (networking)**
 - [Transport overview](transport/overview.md): connections, keepalive, reconnecting, sending, file transfer

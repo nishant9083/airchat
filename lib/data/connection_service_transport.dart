@@ -1,25 +1,25 @@
 import 'package:airchat/data/chat_service.dart';
 import 'package:airchat/transport/connection_service.dart';
 
-/// [ChatTransport] backed by the app-wide [ConnectionService].
+/// [ChatTransport] backed by the app's [ConnectionService].
 class ConnectionServiceTransport implements ChatTransport {
-  const ConnectionServiceTransport();
+  const ConnectionServiceTransport(this._connection);
+
+  final ConnectionService _connection;
 
   @override
-  Stream<Map<String, dynamic>> get messageEvents =>
-      ConnectionService.messageEventsStream;
+  Stream<Map<String, dynamic>> get messageEvents => _connection.messageEvents;
 
   @override
-  Stream<Map<String, dynamic>> get fileEvents =>
-      ConnectionService.fileEventsStream;
+  Stream<Map<String, dynamic>> get fileEvents => _connection.fileEvents;
 
   @override
   Stream<Map<String, dynamic>> get transferProgress =>
-      ConnectionService.fileTransferProgressStream;
+      _connection.transferProgress;
 
   @override
   Future<void> sendText(String id, String peerId, String text) =>
-      ConnectionService.sendMessage(id, peerId, text, 'message');
+      _connection.sendMessage(id, peerId, text, 'message');
 
   @override
   Future<void> sendFile(
@@ -27,27 +27,26 @@ class ConnectionServiceTransport implements ChatTransport {
     String peerId,
     String filePath,
     String fileName,
-  ) => ConnectionService.sendFile(id, peerId, filePath, fileName);
+  ) => _connection.sendFile(id, peerId, filePath, fileName);
 
   @override
-  Stream<Map<String, dynamic>> get receipts =>
-      ConnectionService.receiptEventsStream;
+  Stream<Map<String, dynamic>> get receipts => _connection.receiptEvents;
 
   @override
-  Stream<String> get peerConnected => ConnectionService.peerConnectedStream;
+  Stream<String> get peerConnected => _connection.peerConnected;
 
   @override
-  bool isConnected(String peerId) => ConnectionService.isConnected(peerId);
+  bool isConnected(String peerId) => _connection.isConnected(peerId);
 
   @override
   bool supportsReceipts(String peerId) =>
-      (ConnectionService.protocolOf(peerId) ?? 0) >= 2;
+      (_connection.protocolOf(peerId) ?? 0) >= 2;
 
   @override
   Future<void> sendReceipt(String peerId, String status, List<String> ids) =>
-      ConnectionService.sendReceipt(peerId, status, ids);
+      _connection.sendReceipt(peerId, status, ids);
 
   @override
   void setWanted(String peerId, {required bool wanted}) =>
-      ConnectionService.setWanted(peerId, wanted: wanted);
+      _connection.setWanted(peerId, wanted: wanted);
 }

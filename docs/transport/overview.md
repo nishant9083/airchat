@@ -27,7 +27,7 @@ The exact bytes on the wire are specified in [protocol.md](protocol.md).
 | `PeerCryptoSession` | `core/crypto/peer_crypto_session.dart` | Keys and AES-GCM for one connection |
 | `DeviceIdentity` | `core/crypto/device_identity.dart` | This install's Ed25519 identity key; signs v2 handshakes |
 | `PeerTrust` | `transport/peer_trust.dart` | Decides whether to accept a peer's identity key (the app plugs in `DbPeerTrust`) |
-| `ConnectionService` | `transport/connection_service.dart` | Static facade the UI calls; also handles call signalling |
+| `ConnectionService` | `transport/connection_service.dart` | The app's transport, from `connectionServiceProvider`: wraps one `LanConnectionService`, reads settings, looks peers up by id, and handles call signalling |
 
 ## Discovery
 
@@ -64,11 +64,11 @@ _close(conn) ── stop keepalive, abort v1 file, pause v2 files (kept for
 ```
 
 Security setup happens once at startup:
-`ConnectionService.configureSecurity(identity:, trust:)` gives the service
+`connection.configureSecurity(identity:, trust:)` gives the service
 the identity key and the trust store. Without an identity (as in most
 transport tests) the service speaks only v1.
 
-A chat opens a connection with `ConnectionService.connectToDevice(userId)`;
+A chat opens a connection with `connection.connectToDevice(userId)`;
 **Connect by address** uses `connectToAddress(host, port)` (see
 [discovery](discovery.md#direct)).
 The other device accepts it on its TCP server (`startServer()`, called once
@@ -212,7 +212,7 @@ See [storage](../data/storage.md#writing-chatservice).
 
 The test files run the real service on loopback, against a fake peer
 (`test/transport/lan/fake_peer.dart`) that speaks the protocol, or against
-a second real instance (`LanConnectionService.separate()`):
+a second real instance (`LanConnectionService()`):
 
 - `lan_connection_service_test.dart` (v1): handshake, sender binding, two
   simultaneous peers, outgoing encryption, files sent in a single burst,
@@ -226,6 +226,9 @@ a second real instance (`LanConnectionService.separate()`):
   start over when the source changed, and still use v1 with a v1 peer. A
   hostile fake peer tries path traversal and reordered, skipped and early
   last chunks, plus a bad offer.
+- `test/transport/connection_service_test.dart`: `ConnectionService` over two
+  real transports: lookups, sends to unknown peers, call signalling with a
+  fake `CallAudio`.
 - `files/`: the chunk cipher (tampering, wrong position, wrong key, the
   worker), the `FILE_CHUNK` format and `PartialStore`.
 

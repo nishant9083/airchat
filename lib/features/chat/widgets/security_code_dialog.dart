@@ -43,7 +43,7 @@ class _SecurityCodeDialog extends ConsumerWidget {
           TextButton(
             onPressed: () async {
               await repo.acceptPending(peerId);
-              await ConnectionService.connectToDevice(peerId);
+              await ref.read(connectionServiceProvider).connectToDevice(peerId);
             },
             child: const Text('Accept new key'),
           ),
