@@ -41,6 +41,9 @@ All notable changes to AirChat. Versions follow `pubspec.yaml`.
   to the call media that uses it.
 - Android builds are now one APK per processor type (55–74 MB instead of
   166 MB) plus an App Bundle for the Play Store.
+- The unused `web/` project is gone, along with its icon and splash
+  settings. Web was never supported (browsers can't open the raw sockets
+  AirChat needs).
 
 ## Unreleased: adaptive UI (M3, in progress)
 

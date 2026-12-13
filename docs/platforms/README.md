@@ -31,5 +31,5 @@ All platforms must allow these on the local network:
 AirChat talks to devices directly with `dart:io` sockets, and browsers
 don't allow that. A web client would need a relay server or WebRTC data
 channels with a signalling server, which conflicts with the app's
-"no internet, no server" design. The `web/` folder is still the generated
-default and is not built in CI.
+"no internet, no server" design, so the project has no `web/` folder and
+no web build.
