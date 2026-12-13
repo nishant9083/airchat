@@ -29,7 +29,21 @@ encrypted.
 What is and isn't protected is described honestly in the
 [threat model](docs/security/threat-model.md).
 
-## Quick start
+## Install
+
+Download from the repository's **Releases** page:
+
+| Platform | File | Notes |
+|---|---|---|
+| Android | `AirChat-<version>-android-arm64-v8a.apk` | Almost every phone. Allow installing from your browser or file manager when asked |
+| Windows | `…-windows-x64.zip` (unzip, run `airchat.exe`) or `.msix` | The MSIX installs only once it's signed; SmartScreen may warn about the zip |
+| Linux | `…-x86_64.AppImage` (`chmod +x`, run) or `.tar.gz` | Needs GTK 3, libmpv, libsecret |
+| macOS | `…-macos.dmg` | Unsigned for now: right-click → Open, or allow it in *Privacy & Security* |
+
+`SHA256SUMS.txt` lists each file's checksum. There's no iOS build to
+download: that needs an Apple developer account.
+
+## Build from source
 
 Requires **Flutter 3.50.3** (stable).
 

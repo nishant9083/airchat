@@ -9,6 +9,7 @@ reads well on desktop.
 |---|---|
 | `features/settings/settings_screen.dart` | The page: profile, appearance, notifications, network, about |
 | `features/settings/widgets/theme_mode_picker.dart` | Light/Dark/System picker and the *Match system colours* switch |
+| `features/whats_new/release_notes.dart`, `whats_new.dart` | Parses a version's CHANGELOG section (also used by `tool/release_notes.dart` for GitHub Releases); the "what's new" dialog and tile |
 | `features/settings/widgets/battery_optimization_tile.dart` | Android: suggests exempting AirChat from battery optimisation |
 
 ## Options
@@ -27,6 +28,7 @@ reads well on desktop.
 | Network | This device | — | This device's addresses and TCP port, for connecting by address from another device |
 | Network | My QR code | — | Shows this device's [QR code](qr.md) for another device to scan |
 | Network | Connect by address | — | Opens the [connect by address](home.md#connect-by-address) dialog |
+| About | What's new | `lastSeenVersion` | This version's section of `CHANGELOG.md` (bundled as an asset). Also shown once, automatically, on the first start after an update; a fresh install records its version and shows nothing |
 | About | About AirChat and licences | — | App name and the licences page, including the bundled Poppins font |
 
 Message notifications are only ever shown while AirChat is in the
@@ -42,6 +44,13 @@ background (see [chat](chat.md#notifications)).
   new switch starts on.
 
 ## Tests
+
+`test/features/whats_new/`: finding a version's section (no prefix
+matches, Windows line endings), turning it into headings, bullets and
+paragraphs, showing it once per update (also from 1.x), nothing for a
+version without notes or when the version can't be read, and that the
+repository's CHANGELOG has notes for the pubspec version or an
+Unreleased section on top.
 
 `test/features/settings/theme_mode_picker_test.dart` checks that choosing a
 mode updates the provider, saves it, and that values stored by v1.0 still

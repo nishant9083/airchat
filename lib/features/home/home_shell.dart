@@ -13,6 +13,7 @@ import 'package:airchat/features/home/widgets/chat_list.dart';
 import 'package:airchat/features/home/widgets/empty_state.dart';
 import 'package:airchat/features/home/widgets/exit_popup.dart';
 import 'package:airchat/features/home/widgets/nearby_list.dart';
+import 'package:airchat/features/whats_new/whats_new.dart';
 import 'package:airchat/l10n/l10n.dart';
 import 'package:airchat/shared/layout/window_size.dart';
 import 'package:airchat/shared/widgets/peer_avatar.dart';
@@ -54,11 +55,15 @@ class HomeShell extends ConsumerStatefulWidget {
     required this.onStartDiscovery,
     required this.onStopDiscovery,
     this.discoveryError,
+    this.showWhatsNew = true,
   });
 
   final VoidCallback onStartDiscovery;
   final VoidCallback onStopDiscovery;
   final String? discoveryError;
+
+  /// Shows "what's new" once after an update.
+  final bool showWhatsNew;
 
   @override
   ConsumerState<HomeShell> createState() => _HomeShellState();
@@ -74,6 +79,16 @@ class _HomeShellState extends ConsumerState<HomeShell> {
 
   /// Whether contact info shows beside the open chat (large windows).
   bool _infoOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.showWhatsNew) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => unawaited(maybeShowWhatsNew(context)),
+      );
+    }
+  }
 
   @override
   void dispose() {

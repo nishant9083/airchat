@@ -50,3 +50,10 @@ app.*.map.json
 
 # Packaged installers (linux/packaging, CI)
 /dist/
+
+# Signing material: never commit (CI takes it from secrets; see build.yml)
+*.jks
+*.keystore
+*.p12
+*.pfx
+key.properties

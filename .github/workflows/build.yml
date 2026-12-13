@@ -1,0 +1,261 @@
+# Checks and builds every platform. Called by ci.yml (every push) and
+# release.yml (version tags). With `sign: true`, each platform is signed
+# when its repository secrets are set (Settings → Secrets and variables →
+# Actions):
+#
+#   Android (required for releases)
+#     ANDROID_KEYSTORE_BASE64    the .jks file, base64-encoded
+#     ANDROID_KEYSTORE_PASSWORD  store password
+#     ANDROID_KEY_ALIAS          key alias (e.g. airchat)
+#     ANDROID_KEY_PASSWORD       key password, if different from the store's
+#   Windows (optional; without it the MSIX gets a test certificate)
+#     WINDOWS_CERT_PFX_BASE64    code-signing certificate (.pfx), base64
+#     WINDOWS_CERT_PASSWORD
+#   macOS (optional; without it the DMG is unsigned)
+#     APPLE_CERT_P12_BASE64      "Developer ID Application" certificate, base64
+#     APPLE_CERT_PASSWORD
+#     APPLE_TEAM_ID
+#     APPLE_ID, APPLE_APP_PASSWORD   for notarisation (app-specific password)
+#
+# Base64 on Windows: [Convert]::ToBase64String([IO.File]::ReadAllBytes("x.jks"))
+# See docs/platforms/ for what each platform's package is.
+name: Build
+
+on:
+  workflow_call:
+    inputs:
+      sign:
+        description: Sign with the secrets that are set (release builds).
+        type: boolean
+        default: false
+
+env:
+  FLUTTER_VERSION: "3.50.3"
+
+jobs:
+  check:
+    name: Analyze & test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Generated code is up to date
+        run: |
+          dart run build_runner build --delete-conflicting-outputs
+          git diff --exit-code -- 'lib/**/*.g.dart' lib/hive_registrar.g.dart
+      - name: Formatting
+        run: dart format --output=none --set-exit-if-changed lib test tool
+      - name: Analyze
+        run: flutter analyze --fatal-infos
+      - name: Test
+        run: flutter test --coverage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage/lcov.info
+
+  android:
+    name: Android
+    needs: check
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Release key
+        if: inputs.sign && env.KEYSTORE_BASE64 != ''
+        env:
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > android/app/release.jks
+          {
+            echo "storeFile=release.jks"
+            echo "storePassword=$STORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=${KEY_PASSWORD:-$STORE_PASSWORD}"
+          } > android/key.properties
+      - name: Refuse to release with a throwaway key
+        if: inputs.sign && env.KEYSTORE_BASE64 == ''
+        run: |
+          echo "::error::ANDROID_KEYSTORE_BASE64 is not set. A release signed with CI's debug key couldn't be updated by the next one."
+          exit 1
+      - run: flutter build apk --release --split-per-abi
+      - run: flutter build appbundle --release
+      - name: Name and check
+        run: |
+          version=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
+          mkdir -p dist
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            cp "build/app/outputs/flutter-apk/app-$abi-release.apk" \
+              "dist/AirChat-$version-android-$abi.apk"
+          done
+          cp build/app/outputs/bundle/release/app-release.aab \
+            "dist/AirChat-$version-android.aab"
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$apksigner" verify --print-certs "dist/AirChat-$version-android-arm64-v8a.apk" \
+            | grep -E "SHA-256|DN" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Remove key material
+        if: always()
+        run: rm -f android/app/release.jks android/key.properties
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: dist/*
+
+  linux:
+    name: Linux
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config \
+            libgtk-3-dev liblzma-dev libstdc++-12-dev libmpv-dev mpv \
+            libayatana-appindicator3-dev libsecret-1-dev imagemagick
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter build linux --release
+      - name: Package (AppImage, tarball)
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          wget -q -O "$HOME/.local/bin/appimagetool" \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x "$HOME/.local/bin/appimagetool"
+          export PATH="$HOME/.local/bin:$PATH"
+          version=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
+          APPIMAGE_EXTRACT_AND_RUN=1 linux/packaging/build-appimage.sh "$version"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*
+
+  windows:
+    name: Windows
+    needs: check
+    runs-on: windows-latest
+    env:
+      CERT_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter build windows --release
+      - name: Package (MSIX, zip)
+        shell: pwsh
+        env:
+          CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+          SIGN: ${{ inputs.sign }}
+        run: |
+          $version = ((Select-String -Path pubspec.yaml -Pattern '^version:').Line -replace 'version:\s*', '') -replace '\+.*', ''
+          if ($env:SIGN -eq 'true' -and $env:CERT_BASE64) {
+            $pfx = Join-Path $env:RUNNER_TEMP 'airchat.pfx'
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT_BASE64))
+            dart run msix:create --certificate-path $pfx --certificate-password $env:CERT_PASSWORD
+            Remove-Item $pfx
+          } else {
+            # Test certificate: Windows installs it only once that is trusted.
+            dart run msix:create
+          }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Move-Item build/windows/x64/runner/Release/AirChat.msix "dist/AirChat-$version-windows-x64.msix"
+          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath "dist/AirChat-$version-windows-x64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*
+
+  ios:
+    name: iOS (compile check, unsigned)
+    needs: check
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter build ios --release --no-codesign
+
+  macos:
+    name: macOS
+    needs: check
+    runs-on: macos-latest
+    env:
+      CERT_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter build macos --release
+      - name: Stage app
+        run: |
+          mkdir -p dmg dist
+          cp -R build/macos/Build/Products/Release/airchat.app dmg/AirChat.app
+          ln -s /Applications dmg/Applications
+      - name: Sign app (Developer ID)
+        if: inputs.sign && env.CERT_BASE64 != ''
+        env:
+          CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          keychain="$RUNNER_TEMP/build.keychain-db"
+          kc_pass=$(uuidgen)
+          echo "$CERT_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$kc_pass" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$kc_pass" "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$kc_pass" "$keychain"
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+          identity=$(security find-identity -v -p codesigning "$keychain" | grep "Developer ID Application" | grep "($TEAM_ID)" | head -1 | sed 's/.*"\(.*\)"/\1/')
+          [ -n "$identity" ] || { echo "::error::No Developer ID Application identity for team $TEAM_ID"; exit 1; }
+          codesign --force --deep --options runtime --timestamp \
+            --entitlements macos/Runner/Release.entitlements \
+            --sign "$identity" dmg/AirChat.app
+          codesign --verify --deep --strict dmg/AirChat.app
+          echo "IDENTITY=$identity" >> "$GITHUB_ENV"
+      - name: Make DMG
+        run: |
+          version=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
+          echo "DMG=dist/AirChat-$version-macos.dmg" >> "$GITHUB_ENV"
+          hdiutil create -volname AirChat -srcfolder dmg -ov -format UDZO \
+            "dist/AirChat-$version-macos.dmg"
+      - name: Notarise
+        if: inputs.sign && env.CERT_BASE64 != ''
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          codesign --force --timestamp --sign "$IDENTITY" "$DMG"
+          xcrun notarytool submit "$DMG" --apple-id "$APPLE_ID" \
+            --password "$APPLE_APP_PASSWORD" --team-id "$TEAM_ID" --wait
+          xcrun stapler staple "$DMG"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/*

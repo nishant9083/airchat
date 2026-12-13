@@ -49,6 +49,10 @@ abstract final class SettingsKeys {
   /// (bool, default true).
   static const String stayReachable = 'stayReachable';
 
+  /// The app version (e.g. `2.0.0`) whose "what's new" was last shown, or
+  /// that was installed fresh. Missing on installs from before 2.0.
+  static const String lastSeenVersion = 'lastSeenVersion';
+
   /// True once v1 chat history has been copied into the database.
   static const String historyImported = 'historyImported';
 

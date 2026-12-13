@@ -16,6 +16,13 @@ All notable changes to AirChat. Versions follow `pubspec.yaml`.
   window (also from the tray) instead of starting a second copy.
 - **Installers:** Windows MSIX and portable zip, Linux AppImage and
   tarball, macOS DMG (unsigned for now), built by CI.
+- **Releases:** pushing a version tag builds every platform and publishes
+  a GitHub Release with this changelog's section as its notes, plus
+  checksums. Platforms are signed when their keys are configured;
+  Android releases always use the project's own key, so updates install
+  over each other.
+- **What's new:** after an update, AirChat shows that version's notes
+  once; *Settings → What's new* shows them any time.
 
 ### Fixed
 - **Desktop:** after a voice call ended without closing its floating

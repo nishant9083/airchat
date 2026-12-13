@@ -22,6 +22,7 @@ import 'package:airchat/data/providers.dart';
 import 'package:airchat/data/repositories/identity_repository.dart';
 import 'package:airchat/data/repositories/message_repository.dart';
 import 'package:airchat/data/repositories/peer_repository.dart';
+import 'package:airchat/features/whats_new/whats_new.dart';
 import 'package:airchat/hive_registrar.g.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:airchat/transport/lan/lan_connection_service.dart';
@@ -153,6 +154,13 @@ Future<void> _initSettings() async {
   final settings = HiveBoxes.settingsBox;
   if (settings.get(SettingsKeys.userId) == null) {
     await settings.put(SettingsKeys.userId, const Uuid().v4());
+    // A fresh install has nothing to catch up on: no "what's new".
+    try {
+      await settings.put(
+        SettingsKeys.lastSeenVersion,
+        await WhatsNew.currentVersion(),
+      );
+    } catch (_) {}
   }
 }
 

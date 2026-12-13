@@ -13,6 +13,7 @@ import 'package:airchat/features/home/widgets/connect_by_address_dialog.dart';
 import 'package:airchat/features/qr/qr_flow.dart';
 import 'package:airchat/features/settings/widgets/battery_optimization_tile.dart';
 import 'package:airchat/features/settings/widgets/theme_mode_picker.dart';
+import 'package:airchat/features/whats_new/whats_new.dart';
 import 'package:airchat/shared/widgets/snackbar_util.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -238,6 +239,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 onTap: () => unawaited(showConnectByAddressDialog(context)),
               ),
               const _Section('About'),
+              const WhatsNewTile(),
               const AboutListTile(
                 icon: Icon(Icons.info_outline),
                 applicationName: 'AirChat',

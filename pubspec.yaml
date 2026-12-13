@@ -60,6 +60,7 @@ dependencies:
   flutter_callkit_incoming: ^3.1.6
   flutter_secure_storage: ^11.2.0
   flutter_foreground_task: ^11.0.3
+  package_info_plus: ^10.2.2
 
 dev_dependencies:
   flutter_test:
@@ -81,6 +82,8 @@ flutter:
   assets:
     - assets/icon/
     - assets/ringtone/
+    # The current version's section is shown as "what's new".
+    - CHANGELOG.md
     # The OFL licence, also shown on the licences page.
     - assets/fonts/poppins/OFL.txt
 

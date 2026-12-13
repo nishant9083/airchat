@@ -224,6 +224,10 @@ Defined in `lib/core/storage/hive_boxes.dart`. Box `settings`
 | `useSystemColors` | bool | Use the platform accent colour (default false) |
 | `messageNotifications` | bool | Notify about new messages while in the background (default true) |
 | `notifications` | bool | Desktop settings toggle |
+| `closeToTray` | bool | Desktop: closing the window hides to the tray (default true) |
+| `systemCallScreen` | bool | Phones: ring with the system call screen (default true) |
+| `stayReachable` | bool | Android: foreground service in the background (default true) |
+| `lastSeenVersion` | String | Version whose "what's new" was shown, or that was installed fresh. Missing on 1.x installs, so updating from 1.x shows the notes |
 | `historyImported` | bool | v1 chat history has been copied into the database |
 | `identitySeed` | String | Only in builds before the keystore, or where no keystore works: base64 of this install's 32-byte Ed25519 seed. Moved to the platform keystore on start; see [encryption](../security/encryption.md#identity-keys). **Secret** |
 
