@@ -2,6 +2,21 @@
 
 All notable changes to AirChat. Versions follow `pubspec.yaml`.
 
+## Unreleased: platforms and release (M5, in progress)
+
+### Added
+- **Android: stays reachable in the background.** A foreground service
+  with an ongoing notification ("Connected to 2 devices") keeps AirChat
+  running so messages and calls arrive while it's in the background. It
+  stops when the app is swiped away. On by default; *Settings → Stay
+  reachable in the background* turns it off.
+- **Android: battery optimisation hint** in Settings while AirChat isn't
+  exempt, opening the system list.
+
+### Changed
+- Android builds are now one APK per processor type (55–74 MB instead of
+  166 MB) plus an App Bundle for the Play Store.
+
 ## Unreleased: adaptive UI (M3, in progress)
 
 ### Added

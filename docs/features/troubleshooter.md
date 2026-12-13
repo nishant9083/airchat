@@ -19,7 +19,8 @@ address** on the other device. The refresh button runs the checks again.
 Same Wi-Fi (not a guest network), no AP/client isolation on the router, no
 VPN, AirChat open on the other device, plus one platform tip: Windows
 firewall and Private network, Local Network access on Apple devices,
-battery saver on Android, firewall ports on Linux (see
+on Android *Stay reachable* plus the battery-optimisation and vendor
+autostart exemptions ([android](../platforms/android.md#staying-reachable-in-the-background)), firewall ports on Linux (see
 [platforms](../platforms/README.md#ports-used)).
 
 ## Without discovery

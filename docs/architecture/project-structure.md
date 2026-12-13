@@ -25,6 +25,7 @@ airchat/
 | `app/app.dart` | `AirChatRoot`, `AirChatApp` (`MaterialApp.router`), in-call banner host |
 | `app/router.dart` | go_router routes, `routerProvider`, `AppRoutes`, typed `context.open…` helpers ([docs](navigation.md)) |
 | `app/shortcuts.dart` | `primaryShortcut` (Ctrl or ⌘), the shortcut list and its dialog ([desktop](../platforms/desktop.md)) |
+| `app/android/keep_alive.dart`, `keep_alive_host.dart` | Android foreground service that keeps AirChat reachable in the background ([android](../platforms/android.md#staying-reachable-in-the-background)) |
 | `app/desktop/desktop_tray.dart` | `DesktopTray`: tray icon, close to tray, quit ([desktop](../platforms/desktop.md)) |
 | `app/providers/connection_state_provider.dart` | `connectionStateProvider`: discovered and connected peers for the UI, open chat, lifecycle state |
 | `app/providers/theme_provider.dart` | `themeModeProvider`: theme mode, persisted in settings |

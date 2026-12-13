@@ -54,11 +54,16 @@ jobs:
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
-      - run: flutter build apk --release
+      # One APK per processor type (about a third of the universal APK's
+      # size each), plus the bundle the Play Store wants.
+      - run: flutter build apk --release --split-per-abi
+      - run: flutter build appbundle --release
       - uses: actions/upload-artifact@v4
         with:
-          name: android-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: android
+          path: |
+            build/app/outputs/flutter-apk/app-*-release.apk
+            build/app/outputs/bundle/release/app-release.aab
 
   build-linux:
     name: Build Linux

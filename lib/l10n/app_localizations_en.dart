@@ -157,7 +157,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get troubleTipAndroid =>
-      'Android: battery saver can pause Wi-Fi scanning; keep AirChat open while connecting.';
+      'Android: turn on Settings → Stay reachable, and exempt AirChat from battery optimisation (on Xiaomi, Huawei and Samsung also allow autostart / no sleeping).';
 
   @override
   String get troubleTipLinux =>

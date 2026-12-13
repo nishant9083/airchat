@@ -44,6 +44,11 @@ abstract final class SettingsKeys {
   /// default true).
   static const String systemCallScreen = 'systemCallScreen';
 
+  /// Android: keep running in the background with an ongoing notification
+  /// (a foreground service), so other devices can still reach this one
+  /// (bool, default true).
+  static const String stayReachable = 'stayReachable';
+
   /// True once v1 chat history has been copied into the database.
   static const String historyImported = 'historyImported';
 

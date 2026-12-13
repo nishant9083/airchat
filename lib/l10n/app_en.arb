@@ -50,7 +50,7 @@
   "troubleTipOpen": "AirChat is open on the other device.",
   "troubleTipWindows": "Windows: the network is set to Private, and AirChat is allowed through the firewall.",
   "troubleTipApple": "iPhone, iPad and Mac: Local Network access is on for AirChat in Settings → Privacy.",
-  "troubleTipAndroid": "Android: battery saver can pause Wi-Fi scanning; keep AirChat open while connecting.",
+  "troubleTipAndroid": "Android: turn on Settings → Stay reachable, and exempt AirChat from battery optimisation (on Xiaomi, Huawei and Samsung also allow autostart / no sleeping).",
   "troubleTipLinux": "Linux: the firewall allows the AirChat ports (UDP 40401, TCP 40402).",
   "troubleDirectTitle": "Connect without discovery",
   "troubleDirectBody": "If the devices can reach each other but don't find each other, connect directly.",

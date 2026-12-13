@@ -25,7 +25,13 @@ and to existing installs.
 | `POST_NOTIFICATIONS` | Message and call notifications (asked in the [welcome flow](../features/onboarding.md) on Android 13+) |
 | `USE_FULL_SCREEN_INTENT` | The [system call screen](../features/calls.md#system-call-screen) over the lock screen. Android 14+ asks the user to allow it in settings (done when the setting is turned on) |
 | `READ_EXTERNAL_STORAGE` (≤ API 32) | Picking files on Android 12 and older |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_REMOTE_MESSAGING` | [Staying reachable](#staying-reachable-in-the-background) in the background |
+| `WAKE_LOCK` | Added by `flutter_foreground_task`: the wake and Wi-Fi locks the service holds |
 | `CAMERA` | Video calls and scanning [QR codes](../features/qr.md), asked the first time either is used. Declared by the app (and by `mobile_scanner`), with the camera feature optional so devices without one can install. The camera for photos goes through the system camera app and needs no permission |
+
+`RECEIVE_BOOT_COMPLETED`, which `flutter_foreground_task` adds, is removed
+in the manifest (with the plugin's boot receiver): the service never starts
+at boot, because the network code needs the app's UI engine.
 
 Removed in 1.1, left over from the Nearby version or unused: Bluetooth
 permissions, location, `CHANGE_WIFI_STATE`, the `READ_MEDIA_*` permissions
@@ -33,6 +39,46 @@ permissions, location, `CHANGE_WIFI_STATE`, the `READ_MEDIA_*` permissions
 (Google Play rejects apps that declare it without a reason).
 `usesCleartextTraffic` and `network_security_config.xml` were also removed;
 they only affect HTTP clients, not raw sockets.
+
+## Staying reachable in the background
+
+Android suspends apps in the background, and then other devices can't
+connect, send messages or call. While the *Stay reachable in the
+background* setting is on (the default), AirChat runs a **foreground
+service** with an ongoing notification:
+
+- Type `remoteMessaging` (Android 14+ requires a type; this one is for
+  passing messages between the user's devices and needs no extra
+  permission).
+- Holds a **Wi-Fi lock** and a partial **wake lock**: LAN sockets go quiet
+  when Wi-Fi sleeps. This costs some battery, which is why it's a setting.
+- The notification says how many devices are connected
+  ("Ready for messages and calls on this network", "Connected to 2 devices").
+  Its channel, *Staying reachable*, is silent and low importance, so users
+  can hide it in the system settings without stopping the service.
+- **Stops when the app is swiped away** (`android:stopWithTask` on the
+  service). The network code runs in the app's main isolate, which ends
+  with the task, so a service left running would promise reachability it
+  can't deliver. Set in the manifest on purpose: the plugin's Dart
+  `stopWithTask` option instead stops the service as soon as no activity
+  is resumed, i.e. every time the app goes to the background.
+
+Code: `lib/app/android/keep_alive.dart` (`KeepAlive`, `KeepAliveController`,
+`AndroidKeepAlive`) and `keep_alive_host.dart`, which runs the controller
+for the app's lifetime. The controller serialises changes and applies only
+the latest state, so quick toggles never start the service twice.
+
+**Battery optimisation.** Some phones still pause apps that run a
+foreground service. Settings shows *Battery optimisation is on* while
+AirChat isn't exempt; tapping it opens the system list (no permission
+needed, unlike asking directly, which Google Play restricts). Xiaomi/MIUI,
+Huawei, Samsung and others also have their own "autostart" or "sleeping
+apps" lists; see the [troubleshooter](../features/home.md).
+
+Checked on a Redmi Note 8 Pro (MIUI, Android 11): the service runs, and
+with the app sent to the home screen for 2 minutes another device on the
+network could still open a connection to it. Not yet checked: hours in the
+background with the screen off (Doze), and Android 14+.
 
 ## Storage
 
@@ -54,6 +100,11 @@ builds from scratch, so it loses nothing.
   `flutter_callkit_incoming`, which reads its parameters by field name).
 - Signing uses `android/key.properties` if it exists; otherwise the debug key,
   so CI and local release builds work.
+- CI builds one APK per processor type (`flutter build apk --split-per-abi`:
+  about 55 MB for `armeabi-v7a`, 64 MB for `arm64-v8a`, 74 MB for
+  `x86_64`, against 166 MB for one universal APK; most of it is WebRTC) and
+  the App Bundle (`flutter build appbundle`) for the Play Store, which
+  splits per device itself. Almost every phone wants `arm64-v8a`.
 
 ## Known issues / planned
 
@@ -62,5 +113,3 @@ builds from scratch, so it loses nothing.
   pickers; `singleTop` still brings the existing activity forward when a
   call is answered from the lock screen. Check on devices.
 
-- No foreground service yet, so the app stops receiving once Android
-  suspends it in the background (M5).

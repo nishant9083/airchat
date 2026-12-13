@@ -59,6 +59,7 @@ dependencies:
   flutter_webrtc: ^1.7.0
   flutter_callkit_incoming: ^3.1.6
   flutter_secure_storage: ^11.2.0
+  flutter_foreground_task: ^11.0.3
 
 dev_dependencies:
   flutter_test:

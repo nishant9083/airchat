@@ -1,3 +1,4 @@
+import 'package:airchat/app/android/keep_alive_host.dart';
 import 'package:airchat/app/providers/theme_provider.dart';
 import 'package:airchat/app/router.dart';
 import 'package:airchat/app/theme/app_theme.dart';
@@ -14,7 +15,7 @@ class AirChatRoot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      const CallEventListener(child: AirChatApp());
+      const KeepAliveHost(child: CallEventListener(child: AirChatApp()));
 }
 
 class AirChatApp extends ConsumerWidget {

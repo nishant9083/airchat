@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:airchat/app/android/keep_alive.dart';
 import 'package:airchat/app/desktop/desktop_tray.dart';
 import 'package:airchat/app/providers/connection_state_provider.dart';
 import 'package:airchat/app/shortcuts.dart';
@@ -10,6 +11,7 @@ import 'package:airchat/core/storage/hive_boxes.dart';
 import 'package:airchat/features/calls/system_call_ui.dart';
 import 'package:airchat/features/home/widgets/connect_by_address_dialog.dart';
 import 'package:airchat/features/qr/qr_flow.dart';
+import 'package:airchat/features/settings/widgets/battery_optimization_tile.dart';
 import 'package:airchat/features/settings/widgets/theme_mode_picker.dart';
 import 'package:airchat/shared/widgets/snackbar_util.dart';
 import 'package:airchat/transport/connection_service.dart';
@@ -158,6 +160,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     },
                   ),
                 ),
+              if (AndroidKeepAlive.supported) ...[
+                ValueListenableBuilder(
+                  valueListenable: _box.listenable(
+                    keys: [SettingsKeys.stayReachable],
+                  ),
+                  builder: (context, box, _) => SwitchListTile(
+                    secondary: const Icon(Icons.wifi_tethering),
+                    title: const Text('Stay reachable in the background'),
+                    subtitle: const Text(
+                      'Keeps AirChat running with an ongoing notification, '
+                      'so messages and calls arrive. Uses some battery.',
+                    ),
+                    value:
+                        box.get(SettingsKeys.stayReachable, defaultValue: true)
+                            as bool,
+                    onChanged: (v) => box.put(SettingsKeys.stayReachable, v),
+                  ),
+                ),
+                const BatteryOptimizationTile(),
+              ],
               if (DesktopTray.supported)
                 ValueListenableBuilder(
                   valueListenable: _box.listenable(
