@@ -50,6 +50,12 @@ class FakeSession implements RtcSession {
   @override
   Future<void> setMuted(bool m) async => muted = m;
 
+  /// Returned by [stats]; tests change it between polls.
+  RtcStats nextStats = const RtcStats(rttMs: 20);
+
+  @override
+  Future<RtcStats> stats() async => nextStats;
+
   @override
   Future<void> close() async {
     closed = true;
@@ -232,4 +238,48 @@ void main() {
     );
     await failing.stop();
   });
+
+  test(
+    'status: connecting, connected with quality, reconnecting, failed',
+    () async {
+      final media = WebRtcCallMedia(
+        send: (_, _) async {},
+        createSession: () async => aliceSession,
+        setSpeakerphone: (_) async {},
+        statsInterval: const Duration(milliseconds: 10),
+      );
+      addTearDown(media.dispose);
+      final seen = <CallMediaStatus>[];
+      final sub = media.status.listen(seen.add);
+      addTearDown(sub.cancel);
+
+      await media.start(start('bob', initiator: true));
+      expect(seen.single, const CallMediaStatus.connecting(encrypted: true));
+
+      aliceSession.states.add(RtcLinkState.connected);
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+      expect(seen.last.link, CallLink.connected);
+      expect(seen.last.quality, CallQuality.good);
+
+      // Heavy loss since the last sample turns it poor.
+      aliceSession.nextStats = const RtcStats(
+        rttMs: 20,
+        packetsLost: 50,
+        packetsReceived: 100,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+      // Reported for the interval with the loss; later intervals without
+      // new loss are good again.
+      expect(seen.map((s) => s.quality), contains(CallQuality.poor));
+
+      aliceSession.states.add(RtcLinkState.disconnected);
+      await Future<void>.delayed(Duration.zero);
+      expect(seen.last.link, CallLink.reconnecting);
+
+      aliceSession.states.add(RtcLinkState.failed);
+      await Future<void>.delayed(Duration.zero);
+      expect(seen.last.link, CallLink.failed);
+      expect(seen.last.error, isNotNull);
+    },
+  );
 }

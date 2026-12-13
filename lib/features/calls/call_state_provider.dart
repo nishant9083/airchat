@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:developer';
 
 import 'package:airchat/data/providers.dart';
+import 'package:airchat/transport/calls/call_media.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:just_audio/just_audio.dart';
@@ -71,7 +72,19 @@ class CallStateProvider extends ChangeNotifier {
   DateTime? callStartTime;
   String? callDirection;
   bool isMuted = false;
+  bool isSpeaker = false;
   bool isCallingScreenOpen = false;
+
+  /// The media of the current call: link, encryption, quality, error.
+  /// Null before the audio starts and after the call.
+  CallMediaStatus? media;
+
+  void setMedia(CallMediaStatus? status) {
+    if (status == media) return;
+    media = status;
+    notifyListeners();
+  }
+
   Timer? _callTimeoutTimer; // Added for call timeout timer
   final AudioPlayer _ringtonePlayer = AudioPlayer();
 
@@ -124,6 +137,8 @@ class CallStateProvider extends ChangeNotifier {
 
   void endCall() {
     isCallingScreenOpen = false;
+    media = null;
+    isSpeaker = false;
     callState = CallState.ended;
     callStartTime = null;
     callDirection = null;
@@ -139,12 +154,23 @@ class CallStateProvider extends ChangeNotifier {
     _stopRingtone();
   }
 
-  void setMuted(bool value) {
+  /// Mutes or unmutes the microphone of the current call.
+  Future<void> setMuted(bool value) async {
     isMuted = value;
     notifyListeners();
+    await _connection?.setCallMuted(value);
+  }
+
+  /// Loudspeaker on or off (earpiece, or a headset when connected).
+  Future<void> setSpeaker(bool value) async {
+    isSpeaker = value;
+    notifyListeners();
+    await _connection?.setCallSpeaker(value);
   }
 
   void reset() {
+    media = null;
+    isSpeaker = false;
     callState = CallState.idle;
     currentCallUserId = null;
     callId = null;

@@ -27,12 +27,9 @@ class ConnectionService {
   ///
   /// [audio] plays calls with protocol v2 devices (WebRTC by default);
   /// [legacyAudio] with AirChat 1.0/1.1 (raw PCM). Tests pass fakes.
-  ConnectionService(
-    this.lan, {
-    CallMedia? audio,
-    CallMedia legacyAudio = const LegacyCallMedia(),
-  }) : _audioOverride = audio,
-       _legacyAudio = legacyAudio;
+  ConnectionService(this.lan, {CallMedia? audio, CallMedia? legacyAudio})
+    : _audioOverride = audio,
+      _legacyAudio = legacyAudio ?? LegacyCallMedia();
 
   final LanConnectionService lan;
   late final CallMedia _audio =
@@ -42,6 +39,19 @@ class ConnectionService {
 
   /// The media of the call in progress, if any.
   CallMedia? _active;
+  StreamSubscription<CallMediaStatus>? _activeStatus;
+  final _callStatus = StreamController<CallMediaStatus?>.broadcast();
+  CallMediaStatus? _currentCallStatus;
+
+  /// The media status of the current call; null when there is none.
+  Stream<CallMediaStatus?> get callStatus => _callStatus.stream;
+  CallMediaStatus? get currentCallStatus => _currentCallStatus;
+
+  void _setCallStatus(CallMediaStatus? status) {
+    if (status == _currentCallStatus) return;
+    _currentCallStatus = status;
+    _callStatus.add(status);
+  }
 
   /// The id of the current call per peer: the invite's id, shared by both
   /// sides and used to match `call_signal`s.
@@ -237,6 +247,9 @@ class ConnectionService {
   Future<void> endCallAudio() async {
     final active = _active;
     _active = null;
+    await _activeStatus?.cancel();
+    _activeStatus = null;
+    _setCallStatus(null);
     await active?.stop();
   }
 
@@ -254,8 +267,11 @@ class ConnectionService {
     final peer = _find(lan.connectedPeers, userId);
     if (peer == null) return;
     await endCallAudio();
-    final media = callsEncryptedWith(userId) ? _audio : _legacyAudio;
+    final encrypted = callsEncryptedWith(userId);
+    final media = encrypted ? _audio : _legacyAudio;
     _active = media;
+    _setCallStatus(CallMediaStatus.connecting(encrypted: encrypted));
+    _activeStatus = media.status.listen(_setCallStatus);
     try {
       await media.start(
         CallMediaStart(
@@ -270,6 +286,15 @@ class ConnectionService {
       // stays connected without audio; the UI can offer to hang up.
       log('Call audio with $userId failed to start: $e');
       _active = null;
+      await _activeStatus?.cancel();
+      _activeStatus = null;
+      _setCallStatus(
+        CallMediaStatus(
+          link: CallLink.failed,
+          encrypted: encrypted,
+          error: _describeMediaError(e),
+        ),
+      );
       _callEvents.add({
         'type': 'call_media_failed',
         'from': userId,
@@ -279,6 +304,14 @@ class ConnectionService {
   }
 
   // ---------------------------------------------------------------------------
+
+  static String _describeMediaError(Object e) {
+    final text = '$e';
+    if (text.contains('permission')) {
+      return 'Microphone access is turned off for AirChat';
+    }
+    return 'Could not start the call audio';
+  }
 
   /// Stops listening for call signals.
   Future<void> dispose() async {

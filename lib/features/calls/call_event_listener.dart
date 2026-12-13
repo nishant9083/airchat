@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:airchat/features/calls/call_state_provider.dart';
+import 'package:airchat/transport/calls/call_media.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -19,12 +20,17 @@ class CallEventListener extends ConsumerStatefulWidget {
 
 class _CallEventListenerState extends ConsumerState<CallEventListener> {
   StreamSubscription<Map<String, dynamic>>? _sub;
+  StreamSubscription<CallMediaStatus?>? _mediaSub;
 
   @override
   void initState() {
     super.initState();
     ref.read(connectionServiceProvider).listenForCallEvents();
     _sub = ref.read(connectionServiceProvider).callEvents.listen(_onEvent);
+    _mediaSub = ref
+        .read(connectionServiceProvider)
+        .callStatus
+        .listen((s) => ref.read(callStateProvider).setMedia(s));
   }
 
   Future<void> _onEvent(Map<String, dynamic> event) async {
@@ -48,6 +54,7 @@ class _CallEventListenerState extends ConsumerState<CallEventListener> {
   @override
   void dispose() {
     _sub?.cancel();
+    _mediaSub?.cancel();
     super.dispose();
   }
 

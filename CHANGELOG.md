@@ -25,6 +25,11 @@ All notable changes to AirChat. Versions follow `pubspec.yaml`.
   Opus with echo cancellation and noise suppression, encrypted with
   DTLS-SRTP and bound to the device identity keys; no internet servers.
   Calls with 1.0/1.1 devices still use the old, unencrypted audio.
+- **New call screen.** Shows whether the call is encrypted, the connection
+  quality, Connecting / Reconnecting, and why there is no audio (for
+  example microphone permission off) instead of failing silently. Mute and
+  speaker stay in sync between the call screen, the floating window and
+  the banner; turning the speaker off prefers a Bluetooth headset.
 - **Welcome flow** on first run (what AirChat is, your name, and
   notifications with an explanation before the system asks), replacing
   the name dialog.

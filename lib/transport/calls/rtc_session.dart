@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:airchat/transport/calls/call_status.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -54,6 +55,9 @@ abstract interface class RtcSession {
   Stream<RtcLinkState> get linkState;
 
   Future<void> setMuted(bool muted);
+
+  /// Current round-trip time and packet counters.
+  Future<RtcStats> stats();
 
   Future<void> close();
 }
@@ -147,6 +151,14 @@ class FlutterRtcSession implements RtcSession {
   @override
   Future<void> addCandidate(RtcCandidate c) =>
       _pc.addCandidate(RTCIceCandidate(c.candidate, c.sdpMid, c.sdpMLineIndex));
+
+  @override
+  Future<RtcStats> stats() async {
+    final reports = await _pc.getStats();
+    return RtcStats.parse([
+      for (final r in reports) {...r.values, 'type': r.type},
+    ]);
+  }
 
   @override
   Future<void> setMuted(bool muted) async {

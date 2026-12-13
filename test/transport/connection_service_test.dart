@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:airchat/core/crypto/device_identity.dart';
@@ -11,13 +12,25 @@ import 'lan/fake_peer.dart';
 
 class FakeAudio implements CallMedia {
   final calls = <String>[];
+  // Lives as long as the test process; nothing to clean up.
+  // ignore: close_sinks
+  final statusOut = StreamController<CallMediaStatus>.broadcast();
+
+  @override
+  Stream<CallMediaStatus> get status => statusOut.stream;
+
+  /// When set, start() fails like a refused microphone.
+  bool failStart = false;
   final signals = <Map<String, dynamic>>[];
 
   @override
-  Future<void> start(CallMediaStart call) async => calls.add(
-    'start ${call.peerIp} ${call.initiator ? 'caller' : 'callee'} '
-    '${call.callId}',
-  );
+  Future<void> start(CallMediaStart call) async {
+    if (failStart) throw StateError('Microphone permission not granted');
+    calls.add(
+      'start ${call.peerIp} ${call.initiator ? 'caller' : 'callee'} '
+      '${call.callId}',
+    );
+  }
 
   @override
   Future<void> onSignal(String peerId, Map<String, dynamic> signal) async =>
@@ -160,6 +173,45 @@ void main() {
     await waitUntil(() => bobAudio.signals.isNotEmpty, 'signal');
     expect(bobAudio.signals.single['kind'], 'offer');
     expect(bobAudio.signals.single['from'], 'alice');
+  });
+
+  test('the call status follows the media and clears at the end', () async {
+    alice.listenForCallEvents();
+    bob.listenForCallEvents();
+    final statuses = <CallMediaStatus?>[];
+    final sub = bob.callStatus.listen(statuses.add);
+    addTearDown(sub.cancel);
+
+    await alice.sendCallInvite('bob', 'c2');
+    await waitUntil(() => bob.currentCallStatus == null, 'idle');
+    await bob.sendCallAccept('alice');
+    expect(statuses.first, const CallMediaStatus.connecting(encrypted: true));
+
+    bobAudio.statusOut.add(
+      const CallMediaStatus(
+        link: CallLink.connected,
+        encrypted: true,
+        quality: CallQuality.good,
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(bob.currentCallStatus?.quality, CallQuality.good);
+
+    await bob.endCallAudio();
+    expect(bob.currentCallStatus, isNull);
+    expect(statuses.last, isNull);
+  });
+
+  test('a media failure becomes a failed status, not an error', () async {
+    alice.listenForCallEvents();
+    bob.listenForCallEvents();
+    bobAudio.failStart = true;
+    await alice.sendCallInvite('bob', 'c3');
+    await waitUntil(() => true, 'noop');
+    await bob.sendCallAccept('alice');
+    final status = bob.currentCallStatus!;
+    expect(status.link, CallLink.failed);
+    expect(status.error, 'Microphone access is turned off for AirChat');
   });
 
   test('a reject reaches the caller', () async {

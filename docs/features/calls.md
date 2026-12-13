@@ -10,7 +10,8 @@ The screens and state around voice calls. The networking side is in
 | `features/calls/call_state_provider.dart` | Call state machine, timer, ringtones, 60 s unanswered timeout |
 | `features/calls/call_event_listener.dart` | Applies signalling events to `callStateProvider` and logs the call when the other side ends or rejects it |
 | `features/calls/call_peer.dart` | `CallPeer`: id and name of the other side, for the call screens |
-| `features/calls/calling_screen.dart` | Full-screen call UI (mute, speaker, end) |
+| `features/calls/calling_screen.dart` | `CallScreen` (full-screen call), `DraggableOverlayWidget` (desktop floating window) and `CallButton`; both share accept, decline, mute, speaker and hang up |
+| `features/calls/widgets/call_media_badges.dart` | `callStatusLabel` (the status line) and `CallMediaBadges` (encryption, connection quality, audio error) |
 | `features/calls/call_overlay_service.dart` | Draggable floating call window used on desktop |
 | `features/calls/widgets/call_overlay_widget.dart` | Banner shown above every screen during a call when the call screen is closed |
 
@@ -22,10 +23,43 @@ idle ──receiveIncomingCall─▶ ringing ──acceptCall──▶ inCall
 calling ──60 s no answer──▶ ended (logged as an outgoing call with no duration; the callee is sent __CALL_END__)
 ```
 
+## What the call screen shows
+
+The status line comes from the call state, then from the media once the
+call is answered (`callStatusLabel`):
+
+| State | Shows |
+|---|---|
+| calling | Calling… |
+| ringing | Incoming call |
+| inCall, media starting | Connecting… |
+| inCall, media connected | the duration (mm:ss, from when the call was answered) |
+| inCall, link lost | Reconnecting… |
+| inCall, audio failed | No audio, plus the reason in a card (e.g. microphone permission off) |
+| ended | Call ended (for 2 s, then the screen closes) |
+
+Under it, `CallMediaBadges` shows:
+
+- **Encryption:** "End-to-end encrypted" for WebRTC calls; "Not encrypted:
+  the other device needs an update" for calls with 1.0/1.1 devices.
+- **Connection:** good, fair or poor while connected, from the measured
+  round-trip time and packet loss (see
+  [transport/calls.md](../transport/calls.md#status-and-quality)).
+
+The floating window on desktop shows the same as icons with tooltips.
+
+The media status comes from `ConnectionService.callStatus` and is copied
+into `CallStateProvider.media` by `CallEventListener`. Mute and speaker are
+`CallStateProvider.setMuted` / `setSpeaker`, which forward to the active
+call; the screens keep no state of their own.
+
 ## Platform differences
 
-- **Mobile:** starting a call opens `CallScreen`.
-- **Desktop:** starting a call shows the draggable overlay instead.
+- **Mobile:** starting a call opens `CallScreen`. The speaker button
+  switches between earpiece and loudspeaker; switching back prefers a
+  Bluetooth headset when one is connected.
+- **Desktop:** starting a call shows the draggable overlay instead. There
+  is no speaker button: audio follows the system output device.
 - In every layout, while a call is active and the call screen is closed, the
   in-call banner (`_CallBannerHost` in `app/app.dart`) is shown at the top.
 
@@ -33,3 +67,11 @@ calling ──60 s no answer──▶ ended (logged as an outgoing call with no 
 
 `CallEventListener` ignores end/reject events that arrive when no call is
 active. v1.0 crashed on a late or duplicate `call_end`.
+
+## Tests
+
+`test/features/calls/call_screen_test.dart`: the status line for every
+state, the encrypted and unencrypted badges, the failed-audio card, mute
+and speaker going through the call state, no speaker button on desktop,
+accept/decline while ringing, and the tap-target, label and contrast
+guidelines.

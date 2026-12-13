@@ -2,9 +2,12 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:airchat/core/logging/log.dart';
+import 'package:airchat/transport/calls/call_status.dart';
 import 'package:airchat/transport/calls/lan_call_service.dart';
 import 'package:airchat/transport/calls/rtc_session.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' show Helper;
+
+export 'package:airchat/transport/calls/call_status.dart';
 
 /// What a call needs to start its media once both sides agreed to talk.
 class CallMediaStart {
@@ -40,16 +43,27 @@ abstract interface class CallMedia {
   Future<void> setSpeaker(bool on);
 
   Future<void> stop();
+
+  /// The current call's media status; see [CallMediaStatus].
+  Stream<CallMediaStatus> get status;
 }
 
 /// Raw, unencrypted PCM over UDP port 5555: what AirChat 1.0/1.1 speak.
 /// Kept only to call devices that haven't updated.
 class LegacyCallMedia implements CallMedia {
-  const LegacyCallMedia();
+  final _status = StreamController<CallMediaStatus>.broadcast();
 
   @override
-  Future<void> start(CallMediaStart call) =>
-      LanCallService().startBidirectionalCall(call.peerIp);
+  Stream<CallMediaStatus> get status => _status.stream;
+
+  @override
+  Future<void> start(CallMediaStart call) async {
+    await LanCallService().startBidirectionalCall(call.peerIp);
+    // Fire and forget UDP: "connected" as soon as it sends.
+    _status.add(
+      const CallMediaStatus(link: CallLink.connected, encrypted: false),
+    );
+  }
 
   @override
   Future<void> onSignal(String peerId, Map<String, dynamic> signal) async {}
@@ -81,8 +95,65 @@ class WebRtcCallMedia implements CallMedia {
     required this.send,
     RtcSessionFactory? createSession,
     Future<void> Function(bool on)? setSpeakerphone,
+    this.statsInterval = const Duration(seconds: 2),
   }) : _createSession = createSession ?? FlutterRtcSession.create,
        _setSpeakerphone = setSpeakerphone ?? _platformSpeaker;
+
+  /// How often call quality is measured while connected.
+  final Duration statsInterval;
+  Timer? _statsTimer;
+  RtcStats? _lastStats;
+  CallMediaStatus? _current;
+  final _status = StreamController<CallMediaStatus>.broadcast();
+
+  @override
+  Stream<CallMediaStatus> get status => _status.stream;
+
+  void _emit(CallMediaStatus s) {
+    if (s == _current) return;
+    _current = s;
+    _status.add(s);
+  }
+
+  void _onLink(RtcLinkState state) {
+    final current =
+        _current ?? const CallMediaStatus.connecting(encrypted: true);
+    switch (state) {
+      case RtcLinkState.connected:
+        _emit(current.copyWith(link: CallLink.connected));
+        _startStats();
+      case RtcLinkState.disconnected:
+        _emit(current.copyWith(link: CallLink.reconnecting));
+      case RtcLinkState.failed:
+        _statsTimer?.cancel();
+        _emit(
+          current.copyWith(
+            link: CallLink.failed,
+            error: 'The connection to the other device was lost',
+          ),
+        );
+      case RtcLinkState.connecting || RtcLinkState.closed:
+        break;
+    }
+  }
+
+  void _startStats() {
+    _statsTimer ??= Timer.periodic(statsInterval, (_) async {
+      final session = _session;
+      if (session == null) return;
+      try {
+        final now = await session.stats();
+        final quality = callQualityOf(now, _lastStats);
+        _lastStats = now;
+        final current = _current;
+        if (current != null && current.link == CallLink.connected) {
+          _emit(current.copyWith(quality: quality));
+        }
+      } catch (e) {
+        log('Reading call stats failed: $e');
+      }
+    });
+  }
 
   final SignalSender send;
   final RtcSessionFactory _createSession;
@@ -105,9 +176,13 @@ class WebRtcCallMedia implements CallMedia {
   /// The media path's state, for the call screen.
   Stream<RtcLinkState> get linkState => _link.stream;
 
+  /// Loudspeaker on, or off to the earpiece, preferring a Bluetooth or
+  /// wired headset when one is connected.
   static Future<void> _platformSpeaker(bool on) async {
     if (Platform.isAndroid || Platform.isIOS) {
-      await Helper.setSpeakerphoneOn(on);
+      await (on
+          ? Helper.setSpeakerphoneOn(true)
+          : Helper.setSpeakerphoneOnButPreferBluetooth());
     }
   }
 
@@ -116,6 +191,7 @@ class WebRtcCallMedia implements CallMedia {
     if (_callId != null) await stop();
     _callId = call.callId;
     _peerId = call.peerId;
+    _emit(const CallMediaStatus.connecting(encrypted: true));
     final ready = _ready = Completer<void>();
     try {
       final session = _session = await _createSession();
@@ -129,7 +205,12 @@ class WebRtcCallMedia implements CallMedia {
             ),
           ),
         )
-        ..add(session.linkState.listen(_link.add));
+        ..add(
+          session.linkState.listen((s) {
+            _link.add(s);
+            _onLink(s);
+          }),
+        );
       if (call.initiator) {
         final sdp = await session.createOffer();
         await _signal({'kind': 'offer', 'sdp': sdp});
@@ -211,10 +292,11 @@ class WebRtcCallMedia implements CallMedia {
   @override
   Future<void> setSpeaker(bool on) => _setSpeakerphone(on);
 
-  /// Ends any call and releases the state stream.
+  /// Ends any call and releases the state streams.
   Future<void> dispose() async {
     await stop();
     await _link.close();
+    await _status.close();
   }
 
   @override
@@ -223,6 +305,10 @@ class WebRtcCallMedia implements CallMedia {
       await s.cancel();
     }
     _subs.clear();
+    _statsTimer?.cancel();
+    _statsTimer = null;
+    _lastStats = null;
+    _current = null;
     final session = _session;
     _session = null;
     _callId = null;

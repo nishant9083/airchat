@@ -1,410 +1,288 @@
-// 📞 Modern Glassmorphic Calling Screen with Animated Avatar & Floating Controls
 import 'dart:async';
 import 'dart:io';
 
+import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/features/calls/call_peer.dart';
 import 'package:airchat/features/calls/call_state_provider.dart';
+import 'package:airchat/features/calls/widgets/call_media_badges.dart';
+import 'package:airchat/transport/calls/call_media.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// Whether this device can switch between earpiece and loudspeaker.
+bool get hasEarpiece => Platform.isAndroid || Platform.isIOS;
+
+/// Accept, reject and hang up, shared by the full screen and the
+/// floating window.
+mixin _CallControls<T extends ConsumerStatefulWidget> on ConsumerState<T> {
+  Timer? _ticker;
+
+  /// Rebuilds every second while connected, for the duration.
+  void _tick(CallStateProvider call) {
+    final connected =
+        call.callState == CallState.inCall &&
+        call.media?.link == CallLink.connected;
+    if (connected && _ticker == null) {
+      _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) setState(() {});
+      });
+    } else if (!connected && _ticker != null) {
+      _ticker!.cancel();
+      _ticker = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _accept(CallStateProvider call, String peerId) async {
+    call.acceptCall();
+    await ref.read(connectionServiceProvider).sendCallAccept(peerId);
+  }
+
+  Future<void> _reject(CallStateProvider call, String peerId) async {
+    final connection = ref.read(connectionServiceProvider);
+    await call.recordCallLog();
+    call.endCall();
+    await connection.sendCallReject(peerId);
+    await connection.endCallAudio();
+  }
+
+  Future<void> _hangUp(CallStateProvider call, String peerId) async {
+    final connection = ref.read(connectionServiceProvider);
+    final id = call.callId;
+    await call.recordCallLog();
+    call.endCall();
+    if (id != null) await connection.sendCallEnd(peerId, id);
+    await connection.endCallAudio();
+  }
+
+  /// The buttons for the current state: accept/decline while ringing,
+  /// mute/speaker/hang up otherwise, nothing once ended.
+  List<Widget> _buttons(
+    CallStateProvider call,
+    String peerId, {
+    required bool speaker,
+    required bool compact,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    switch (call.callState) {
+      case CallState.idle || CallState.ended:
+        return const [];
+      case CallState.ringing:
+        return [
+          CallButton(
+            icon: Icons.call_end,
+            label: 'Decline',
+            background: scheme.error,
+            foreground: scheme.onError,
+            compact: compact,
+            onPressed: () => _reject(call, peerId),
+          ),
+          CallButton(
+            icon: Icons.call,
+            label: 'Accept',
+            background: scheme.primary,
+            foreground: scheme.onPrimary,
+            compact: compact,
+            onPressed: () => _accept(call, peerId),
+          ),
+        ];
+      case CallState.calling || CallState.inCall:
+        return [
+          if (call.callState == CallState.inCall) ...[
+            CallButton(
+              icon: call.isMuted ? Icons.mic_off : Icons.mic,
+              label: call.isMuted ? 'Unmute' : 'Mute',
+              selected: call.isMuted,
+              compact: compact,
+              onPressed: () => call.setMuted(!call.isMuted),
+            ),
+            if (speaker)
+              CallButton(
+                icon: call.isSpeaker ? Icons.volume_up : Icons.phone_in_talk,
+                label: call.isSpeaker ? 'Speaker on' : 'Speaker off',
+                selected: call.isSpeaker,
+                compact: compact,
+                onPressed: () => call.setSpeaker(!call.isSpeaker),
+              ),
+          ],
+          CallButton(
+            icon: Icons.call_end,
+            label: 'Hang up',
+            background: scheme.error,
+            foreground: scheme.onError,
+            compact: compact,
+            onPressed: () => _hangUp(call, peerId),
+          ),
+        ];
+    }
+  }
+}
+
+/// The full-screen call page (phones, and desktop when expanded).
 class CallScreen extends ConsumerStatefulWidget {
+  const CallScreen({super.key, required this.user, this.showSpeaker});
+
   final CallPeer user;
 
-  const CallScreen({super.key, required this.user});
+  /// Shows the loudspeaker button. Defaults to [hasEarpiece].
+  final bool? showSpeaker;
 
   @override
   ConsumerState<CallScreen> createState() => _CallScreenState();
 }
 
 class _CallScreenState extends ConsumerState<CallScreen>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _avatarPulseController;
-  late Animation<double> _avatarPulse;
-  Timer? _uiTimer;
-  bool _wasInCall = false;
-  bool _isMuted = false;
-  bool _isSpeaker = false;
-  StreamSubscription<Map<String, dynamic>>? _callEventSub;
+    with _CallControls<CallScreen> {
+  bool _leaving = false;
 
-  @override
-  void initState() {
-    super.initState();
-
-    _avatarPulseController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 2),
-    )..repeat(reverse: true);
-
-    _avatarPulse = Tween<double>(begin: 1.0, end: 1.12).animate(
-      CurvedAnimation(parent: _avatarPulseController, curve: Curves.easeInOut),
-    );
-
-    _callEventSub = ref.read(connectionServiceProvider).callEvents.listen((
-      event,
-    ) async {
-      if (event['type'] == 'call_end' || event['type'] == 'call_reject') {
-        if (mounted) {
-          Navigator.of(context).pop();
-        }
-      }
+  void _leave() {
+    if (_leaving) return;
+    _leaving = true;
+    Future.microtask(() {
+      if (mounted) Navigator.of(context).maybePop();
     });
-  }
-
-  @override
-  void dispose() {
-    _uiTimer?.cancel();
-    _avatarPulseController.dispose();
-    _callEventSub?.cancel();
-    super.dispose();
-  }
-
-  void _startUiTimer() {
-    _uiTimer?.cancel();
-    _uiTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() {});
-    });
-  }
-
-  Future<void> _acceptCall(CallStateProvider callProvider) async {
-    callProvider.acceptCall();
-    await ref.read(connectionServiceProvider).sendCallAccept(widget.user.id);
-  }
-
-  Future<void> _rejectCall(CallStateProvider callProvider) async {
-    await callProvider.recordCallLog();
-    callProvider.endCall();
-    await ref.read(connectionServiceProvider).sendCallReject(widget.user.id);
-    await ref.read(connectionServiceProvider).endCallAudio();
-    // if (mounted) Navigator.of(context).pop();
-  }
-
-  Future<void> _endCall(CallStateProvider callProvider) async {
-    await callProvider.recordCallLog();
-    callProvider.endCall();
-    await ref
-        .read(connectionServiceProvider)
-        .sendCallEnd(widget.user.id, callProvider.callId!);
-    await ref.read(connectionServiceProvider).endCallAudio();
   }
 
   @override
   Widget build(BuildContext context) {
+    final call = ref.watch(callStateProvider);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final name = widget.user.name;
-    final callProvider = ref.watch(callStateProvider);
-    final callState = callProvider.callState;
-    if (callState == CallState.idle) {
-      Future.microtask(() {
-        if (context.mounted && Navigator.of(context).canPop()) {
-          Navigator.of(context).pop();
-        }
-      });
-      return SizedBox.shrink();
+    if (call.callState == CallState.idle) {
+      _leave();
+      return const Scaffold(body: SizedBox.shrink());
     }
-    final inCall = callState == CallState.inCall;
-    // final isOutgoing = callState == CallState.calling;
-    final isIncoming = callState == CallState.ringing;
-    final callStartTime = callProvider.callStartTime;
-    Duration callDuration = Duration.zero;
-    if (inCall && callStartTime != null) {
-      callDuration = DateTime.now().difference(callStartTime);
-    }
-
-    // Start/stop UI timer on call state change
-    if (inCall && !_wasInCall) {
-      _startUiTimer();
-      _wasInCall = true;
-    } else if (!inCall && _wasInCall) {
-      _uiTimer?.cancel();
-      _wasInCall = false;
-    }
-
-    final Color bgColor = _getBgColor(callState);
-
+    _tick(call);
+    final buttons = _buttons(
+      call,
+      widget.user.id,
+      speaker: widget.showSpeaker ?? hasEarpiece,
+      compact: false,
+    );
     return Scaffold(
-      backgroundColor: bgColor,
+      appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.keyboard_arrow_down),
+          tooltip: 'Minimise',
+          onPressed: () {
+            call.setCallingScreen(false);
+            Navigator.of(context).maybePop();
+          },
+        ),
+      ),
       body: SafeArea(
-        child: Stack(
-          children: [
-            // Glassmorphic background overlay
-            Positioned.fill(
-              child: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      bgColor.withValues(alpha: 0.95),
-                      bgColor.withValues(alpha: 0.85),
-                      Colors.black.withValues(alpha: 0.7),
-                    ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(Spacing.xl),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircleAvatar(
+                  radius: 56,
+                  backgroundColor: scheme.primaryContainer,
+                  child: Text(
+                    name.isNotEmpty ? name[0].toUpperCase() : '?',
+                    style: theme.textTheme.displaySmall?.copyWith(
+                      color: scheme.onPrimaryContainer,
+                    ),
                   ),
                 ),
-              ),
-            ),
-            // Top bar
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                child: Row(
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.arrow_back, color: Colors.white),
-                      onPressed: () {
-                        Navigator.of(context).pop();
-                        callProvider.setCallingScreen(false);
-                      },
-                    ),
-                    const Spacer(),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 7,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.10),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.18),
-                          width: 1,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            _getStatusIcon(callState),
-                            color: Colors.white.withValues(alpha: 0.85),
-                            size: 20,
-                          ),
-                          const SizedBox(width: 7),
-                          Text(
-                            _getStatusText(callState),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w500,
-                              fontSize: 16,
-                              letterSpacing: 0.2,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Spacer(flex: 2),
-                  ],
+                const SizedBox(height: Spacing.xl),
+                Text(
+                  name,
+                  style: theme.textTheme.headlineMedium,
+                  textAlign: TextAlign.center,
                 ),
-              ),
+                const SizedBox(height: Spacing.s),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    callStatusLabel(call),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: Spacing.l),
+                CallMediaBadges(media: call.media),
+                const SizedBox(height: Spacing.xxxl),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: Spacing.xl,
+                  runSpacing: Spacing.l,
+                  children: buttons,
+                ),
+              ],
             ),
-            // Main content
-            Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  // Animated avatar with glass ring
-                  AnimatedBuilder(
-                    animation: _avatarPulse,
-                    builder: (context, child) {
-                      return Container(
-                        width: 140 * _avatarPulse.value,
-                        height: 140 * _avatarPulse.value,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: SweepGradient(
-                            colors: [
-                              Colors.white.withValues(alpha: 0.10),
-                              bgColor.withValues(alpha: 0.35),
-                              Colors.white.withValues(alpha: 0.10),
-                            ],
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: bgColor.withValues(alpha: 0.18),
-                              blurRadius: 24,
-                              spreadRadius: 2,
-                            ),
-                          ],
-                        ),
-                        child: child,
-                      );
-                    },
-                    child: CircleAvatar(
-                      radius: 60,
-                      backgroundColor: Colors.white,
-                      child: Text(
-                        name.isNotEmpty ? name[0].toUpperCase() : "?",
-                        style: TextStyle(
-                          color: bgColor,
-                          fontSize: 44,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-                  Text(
-                    name,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 28,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.1,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    _getStatusText(callState),
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.85),
-                      fontSize: 18,
-                      fontWeight: FontWeight.w400,
-                    ),
-                  ),
-                  if (inCall && callStartTime != null) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      _formatDuration(callDuration),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 1.2,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 44),
-                  // In-call actions (mute/speaker)
-                  if (inCall) ...[
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        _GlassActionButton(
-                          icon: _isMuted ? Icons.mic_off : Icons.mic,
-                          color: Colors.white,
-                          label: _isMuted ? 'Unmute' : 'Mute',
-                          onTap: () {
-                            setState(() {
-                              _isMuted = !_isMuted;
-                              unawaited(
-                                ref
-                                    .read(connectionServiceProvider)
-                                    .setCallMuted(_isMuted),
-                              );
-                            });
-                          },
-                          isActive: _isMuted,
-                        ),
-                        const SizedBox(width: 28),
-                        _GlassActionButton(
-                          icon: _isSpeaker ? Icons.volume_up : Icons.hearing,
-                          color: Colors.white,
-                          label: _isSpeaker ? 'Speaker On' : 'Speaker Off',
-                          onTap: () async {
-                            if (!Platform.isWindows || !Platform.isLinux) {
-                              await ref
-                                  .read(connectionServiceProvider)
-                                  .setCallSpeaker(!_isSpeaker);
-                            }
-                            setState(() {
-                              _isSpeaker = !_isSpeaker;
-                            });
-                          },
-                          isActive: _isSpeaker,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 44),
-                  ],
-                  // Action buttons
-                  if (isIncoming) ...[
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        _GlassActionButton(
-                          icon: Icons.call_end,
-                          color: Colors.red[700]!,
-                          label: 'Reject',
-                          onTap: () async {
-                            await _rejectCall(callProvider);
-                          },
-                        ),
-                        const SizedBox(width: 32),
-                        _GlassActionButton(
-                          icon: Icons.call,
-                          color: Colors.green[600]!,
-                          label: 'Accept',
-                          onTap: () async {
-                            await _acceptCall(callProvider);
-                          },
-                        ),
-                      ],
-                    ),
-                  ] else ...[
-                    _GlassActionButton(
-                      icon: Icons.call_end,
-                      color: Colors.red[700]!,
-                      label: 'End',
-                      onTap: () async {
-                        await _endCall(callProvider);
-                        // if (context.mounted) Navigator.of(context).pop();
-                      },
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _GlassActionButton extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final String label;
-  final VoidCallback onTap;
-  final bool isActive;
-
-  const _GlassActionButton({
+/// A round call button with its label underneath.
+class CallButton extends StatelessWidget {
+  const CallButton({
+    super.key,
     required this.icon,
-    required this.color,
     required this.label,
-    required this.onTap,
-    this.isActive = false,
+    required this.onPressed,
+    this.background,
+    this.foreground,
+    this.selected = false,
+    this.compact = false,
   });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onPressed;
+  final Color? background;
+  final Color? foreground;
+
+  /// Toggled on (muted, speaker on).
+  final bool selected;
+
+  /// Smaller, without the label text (the floating window).
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(32),
-      onTap: onTap,
-      child: Container(
-        width: 56,
-        height: 56,
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: isActive ? 0.28 : 0.16),
-          borderRadius: BorderRadius.circular(32),
-          border: Border.all(color: color.withValues(alpha: 0.45), width: 1.6),
-          boxShadow: [
-            BoxShadow(
-              color: color.withValues(alpha: 0.18),
-              blurRadius: 12,
-              offset: const Offset(0, 3),
-            ),
-          ],
-        ),
-        child: Center(
-          child: Icon(
-            icon,
-            color: Colors.white,
-            size: 32,
-            semanticLabel: label,
-          ),
-        ),
+    final scheme = Theme.of(context).colorScheme;
+    final bg =
+        background ??
+        (selected ? scheme.inverseSurface : scheme.surfaceContainerHighest);
+    final fg =
+        foreground ?? (selected ? scheme.onInverseSurface : scheme.onSurface);
+    final size = compact ? 48.0 : 64.0;
+    final button = SizedBox.square(
+      dimension: size,
+      child: IconButton(
+        onPressed: onPressed,
+        tooltip: compact ? label : null,
+        isSelected: selected,
+        style: IconButton.styleFrom(backgroundColor: bg, foregroundColor: fg),
+        icon: Icon(icon, size: compact ? 22 : 28, semanticLabel: label),
       ),
+    );
+    if (compact) return button;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        button,
+        const SizedBox(height: Spacing.s),
+        ExcludeSemantics(
+          child: Text(label, style: Theme.of(context).textTheme.labelMedium),
+        ),
+      ],
     );
   }
 }
@@ -502,303 +380,117 @@ class _DraggableOverlayPositionedState
   }
 }
 
-// The draggable overlay widget (compact calling screen for desktop, uses provider)
+/// The floating call window on desktop.
 class DraggableOverlayWidget extends ConsumerStatefulWidget {
-  final CallPeer user;
-  final VoidCallback onClose;
   const DraggableOverlayWidget({
     super.key,
     required this.onClose,
     required this.user,
   });
 
+  final CallPeer user;
+  final VoidCallback onClose;
+
   @override
   ConsumerState<DraggableOverlayWidget> createState() =>
       _DraggableOverlayWidgetState();
 }
 
-class _DraggableOverlayWidgetState
-    extends ConsumerState<DraggableOverlayWidget> {
-  bool _isMuted = false;
-  Timer? _uiTimer;
-  bool _wasInCall = false;
-
-  @override
-  void dispose() {
-    _uiTimer?.cancel();
-    super.dispose();
-  }
-
-  void _startUiTimer() {
-    _uiTimer?.cancel();
-    _uiTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() {});
-    });
-  }
-
-  Future<void> _acceptCall(
-    CallStateProvider callProvider,
-    CallPeer user,
-  ) async {
-    callProvider.acceptCall();
-    await ref.read(connectionServiceProvider).sendCallAccept(user.id);
-  }
-
-  Future<void> _rejectCall(
-    CallStateProvider callProvider,
-    CallPeer user,
-  ) async {
-    await callProvider.recordCallLog();
-    callProvider.endCall();
-    await ref.read(connectionServiceProvider).sendCallReject(user.id);
-    await ref.read(connectionServiceProvider).endCallAudio();
-  }
-
-  Future<void> _endCall(CallStateProvider callProvider, CallPeer user) async {
-    await callProvider.recordCallLog();
-    callProvider.endCall();
-    await ref
-        .read(connectionServiceProvider)
-        .sendCallEnd(user.id, callProvider.callId!);
-    await ref.read(connectionServiceProvider).endCallAudio();
-  }
-
+class _DraggableOverlayWidgetState extends ConsumerState<DraggableOverlayWidget>
+    with _CallControls<DraggableOverlayWidget> {
   @override
   Widget build(BuildContext context) {
+    final call = ref.watch(callStateProvider);
+    if (call.currentCallUserId == null) return const SizedBox.shrink();
+    _tick(call);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final user = widget.user;
-    final callProvider = ref.watch(callStateProvider);
-    final callState = callProvider.callState;
-    final inCall = callState == CallState.inCall;
-    final isIncoming = callState == CallState.ringing;
-    final callStartTime = callProvider.callStartTime;
-    final userId = callProvider.currentCallUserId;
-    if (userId == null) return const SizedBox.shrink();
-    Duration callDuration = Duration.zero;
-    if (inCall && callStartTime != null) {
-      callDuration = DateTime.now().difference(callStartTime);
-    }
-    // Start/stop UI timer on call state change
-    if (inCall && !_wasInCall) {
-      _startUiTimer();
-      _wasInCall = true;
-    } else if (!inCall && _wasInCall) {
-      _uiTimer?.cancel();
-      _wasInCall = false;
-    }
-    final Color bgColor = _getBgColor(callState);
     return Material(
-      color: Colors.transparent,
-      child: Container(
-        width: 320,
-        height: 200,
-        decoration: BoxDecoration(
-          color: bgColor.withValues(alpha: 0.92),
-          borderRadius: BorderRadius.circular(18),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.18),
-              blurRadius: 18,
-              spreadRadius: 2,
-            ),
-          ],
-          border: Border.all(
-            color: Colors.white.withValues(alpha: 0.10),
-            width: 1.2,
-          ),
-        ),
-        child: Column(
-          children: [
-            // Top bar with close button and draggable area
-            MouseRegion(
-              cursor: SystemMouseCursors.move,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const SizedBox(width: 8),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8.0, right: 8.0),
-                    child: IconButton(
-                      icon: const Icon(
-                        Icons.close,
-                        color: Colors.white,
-                        size: 22,
+      elevation: 8,
+      color: scheme.surfaceContainerHigh,
+      borderRadius: Radii.largeAll,
+      child: SizedBox(
+        width: _DraggableOverlayPositionedState.overlayWidth,
+        height: _DraggableOverlayPositionedState.overlayHeight,
+        child: Padding(
+          padding: const EdgeInsets.all(Spacing.m),
+          child: Column(
+            children: [
+              MouseRegion(
+                cursor: SystemMouseCursors.move,
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 22,
+                      backgroundColor: scheme.primaryContainer,
+                      child: Text(
+                        user.name.isNotEmpty ? user.name[0].toUpperCase() : '?',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          color: scheme.onPrimaryContainer,
+                        ),
                       ),
+                    ),
+                    const SizedBox(width: Spacing.m),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            user.name,
+                            style: theme.textTheme.titleMedium,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            callStatusLabel(call),
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                    CallMediaBadges(media: call.media, compact: true),
+                    IconButton(
+                      icon: const Icon(Icons.close),
+                      tooltip: 'Hide',
                       onPressed: () {
-                        callProvider.setCallingScreen(false);
+                        call.setCallingScreen(false);
                         widget.onClose();
                       },
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            // Avatar and name
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                const SizedBox(width: 18),
-                CircleAvatar(
-                  radius: 28,
-                  backgroundColor: Colors.white,
+              if (call.media?.link == CallLink.failed &&
+                  call.media?.error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: Spacing.s),
                   child: Text(
-                    user.name.isNotEmpty ? user.name[0].toUpperCase() : "?",
-                    style: TextStyle(
-                      color: bgColor,
-                      fontSize: 28,
-                      fontWeight: FontWeight.bold,
+                    call.media!.error!,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.error,
                     ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        user.name,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        _getStatusText(callState),
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.85),
-                          fontSize: 14,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      if (inCall && callStartTime != null) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          _formatDuration(callDuration),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
+              const Spacer(),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                spacing: Spacing.l,
+                children: _buttons(
+                  call,
+                  user.id,
+                  speaker: false,
+                  compact: true,
                 ),
-                const SizedBox(width: 12),
-              ],
-            ),
-            const Spacer(),
-            // Controls
-            if (isIncoming) ...[
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  _GlassActionButton(
-                    icon: Icons.call_end,
-                    color: Colors.red[700]!,
-                    label: 'Reject',
-                    onTap: () async {
-                      await _rejectCall(callProvider, user);
-                    },
-                  ),
-                  const SizedBox(width: 24),
-                  _GlassActionButton(
-                    icon: Icons.call,
-                    color: Colors.green[600]!,
-                    label: 'Accept',
-                    onTap: () async {
-                      await _acceptCall(callProvider, user);
-                    },
-                  ),
-                ],
-              ),
-            ] else ...[
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (callProvider.callState == CallState.inCall)
-                    _GlassActionButton(
-                      icon: _isMuted ? Icons.mic_off : Icons.mic,
-                      color: Colors.white,
-                      label: _isMuted ? 'Unmute' : 'Mute',
-                      onTap: () {
-                        setState(() {
-                          _isMuted = !_isMuted;
-                          unawaited(
-                            ref
-                                .read(connectionServiceProvider)
-                                .setCallMuted(_isMuted),
-                          );
-                        });
-                      },
-                      isActive: _isMuted,
-                    ),
-                  const SizedBox(width: 18),
-                  _GlassActionButton(
-                    icon: Icons.call_end,
-                    color: Colors.red[700]!,
-                    label: 'End',
-                    onTap: () async {
-                      await _endCall(callProvider, user);
-                    },
-                  ),
-                ],
               ),
             ],
-            const SizedBox(height: 12),
-          ],
+          ),
         ),
       ),
     );
   }
-}
-
-Color _getBgColor(CallState callState) {
-  switch (callState) {
-    case CallState.ringing:
-      return Colors.blue[700]!;
-    case CallState.calling:
-      return Colors.orange[700]!;
-    case CallState.inCall:
-      return Colors.green[700]!;
-    default:
-      return Colors.grey[900]!;
-  }
-}
-
-IconData _getStatusIcon(CallState callState) {
-  switch (callState) {
-    case CallState.ringing:
-      return Icons.phone_in_talk_rounded;
-    case CallState.calling:
-      return Icons.phone_forwarded_rounded;
-    case CallState.inCall:
-      return Icons.call_rounded;
-    case CallState.ended:
-      return Icons.call_end_rounded;
-    default:
-      return Icons.phone;
-  }
-}
-
-String _getStatusText(CallState callState) {
-  switch (callState) {
-    case CallState.ringing:
-      return 'Incoming call...';
-    case CallState.calling:
-      return 'Calling...';
-    case CallState.inCall:
-      return 'In call';
-    case CallState.ended:
-      return 'Call ended';
-    default:
-      return 'Connecting...';
-  }
-}
-
-String _formatDuration(Duration d) {
-  String twoDigits(int n) => n.toString().padLeft(2, '0');
-  return '${twoDigits(d.inMinutes)}:${twoDigits(d.inSeconds % 60)}';
 }

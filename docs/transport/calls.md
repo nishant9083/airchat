@@ -51,6 +51,31 @@ their own fingerprint: the SRTP keys are bound to the verified devices.
 Verify the security code (or scan QR codes) once to rule out an attacker
 present at the very first connection.
 
+## Status and quality
+
+`CallMedia.status` reports a `CallMediaStatus` (`call_status.dart`):
+
+- `link`: connecting, connected, reconnecting (ICE disconnected, often
+  recovers by itself) or failed (with a readable `error`).
+- `encrypted`: true for WebRTC, false for the old audio.
+- `quality`: every 2 s `WebRtcCallMedia` reads the WebRTC stats. Round-trip
+  time comes from the active candidate pair (or the remote-inbound RTP
+  report), loss from the inbound audio packets since the last reading.
+  Poor: RTT over 400 ms or loss over 8 %. Fair: over 150 ms or 2 %.
+  Otherwise good.
+
+`ConnectionService.callStatus` forwards the active call's status, turns a
+failed start into a failed status ("Microphone access is turned off for
+AirChat" or "Could not start the call audio") and goes back to null when
+the call ends.
+
+## Audio routing
+
+`setCallSpeaker(true)` routes to the loudspeaker; `false` goes back to the
+earpiece, or to a Bluetooth headset when one is connected
+(`Helper.setSpeakerphoneOnButPreferBluetooth`). On desktop the system's
+output device is used and the call UI has no speaker button.
+
 ## Network
 
 No STUN or TURN servers are configured: both devices share a network, so
@@ -69,15 +94,20 @@ cancellation or jitter buffer. Kept only until those devices update.
 - `test/transport/calls/webrtc_call_media_test.dart`: offer/answer order,
   candidates before the remote description, an offer before start,
   signals from the wrong peer or call, malformed signals, duplicate offers,
-  bounded early signals, mute and stop, failing start.
+  bounded early signals, mute and stop, failing start, status and quality
+  from the stats.
+- `test/transport/calls/call_status_test.dart`: stats parsing and the
+  quality thresholds.
 - `test/transport/connection_service_test.dart`: invite → accept → end over
   two real transports, call ids and roles, mute/speaker routing,
-  `call_signal`s reach the media and not the chat.
+  `call_signal`s reach the media and not the chat, the status following
+  the media and clearing at the end, a failed start becoming a failed
+  status.
 
 Not covered automatically: real audio between two devices (needs a device
 test).
 
 ## Next (M4)
 
-Video calls on the same signalling, a call-quality indicator, and moving
-the call UI to the new state (`call_media_failed`, link state).
+Video calls on the same signalling, then the system call UI (CallKit on
+iOS, the telecom framework on Android).

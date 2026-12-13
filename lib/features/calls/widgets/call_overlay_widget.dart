@@ -6,6 +6,7 @@ import 'package:airchat/data/providers.dart';
 import 'package:airchat/features/calls/call_overlay_service.dart';
 import 'package:airchat/features/calls/call_peer.dart';
 import 'package:airchat/features/calls/call_state_provider.dart';
+import 'package:airchat/features/calls/widgets/call_media_badges.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -21,21 +22,6 @@ class CallOverlayWidget extends StatelessWidget {
       .navigatorKey
       .currentState
       ?.overlay;
-
-  String _getStatusText(CallState callState) {
-    switch (callState) {
-      case CallState.ringing:
-        return 'Incoming call...';
-      case CallState.calling:
-        return 'Calling...';
-      case CallState.inCall:
-        return 'In call';
-      case CallState.ended:
-        return 'Call ended';
-      default:
-        return '';
-    }
-  }
 
   Color _getBgColor(CallState callState) {
     switch (callState) {
@@ -186,7 +172,7 @@ class CallOverlayWidget extends StatelessWidget {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              _getStatusText(callState),
+                              callStatusLabel(callProvider),
                               style: const TextStyle(
                                 color: Colors.white70,
                                 fontSize: 14,
@@ -194,20 +180,6 @@ class CallOverlayWidget extends StatelessWidget {
                                 decoration: TextDecoration.none,
                               ),
                             ),
-                            if (callState == CallState.inCall)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 2.0),
-                                child: Text(
-                                  callProvider.formattedCallDuration,
-                                  style: const TextStyle(
-                                    color: Colors.white54,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w400,
-                                    letterSpacing: 0.5,
-                                    decoration: TextDecoration.none,
-                                  ),
-                                ),
-                              ),
                           ],
                         ),
                       ),
