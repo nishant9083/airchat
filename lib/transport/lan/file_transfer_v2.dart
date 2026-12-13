@@ -436,29 +436,15 @@ extension _FileTransferV2 on LanConnectionService {
     int frameType,
     Map<String, Object?> message,
   ) async {
-    final enc = await conn.crypto!.encrypt(utf8.encode(jsonEncode(message)));
-    conn.sendFrame(
-      frameType,
-      utf8.encode(
-        jsonEncode({
-          'nonce': enc.nonce,
-          'cipherText': enc.cipherText,
-          'mac': enc.mac,
-        }),
-      ),
-    );
+    final enc = await conn.crypto!.seal(utf8.encode(jsonEncode(message)));
+    conn.sendFrame(frameType, utf8.encode(jsonEncode(enc)));
   }
 
   Future<Map<String, dynamic>> _openSealed(
     _PeerConnection conn,
     Uint8List payload,
   ) async {
-    final enc = LanConnectionService._json(payload);
-    final plain = await conn.crypto!.decrypt(
-      nonce: enc['nonce'] as String,
-      cipherText: List<int>.from(enc['cipherText'] as List),
-      mac: enc['mac'] as String,
-    );
+    final plain = await conn.crypto!.open(LanConnectionService._json(payload));
     return jsonDecode(utf8.decode(plain)) as Map<String, dynamic>;
   }
 }

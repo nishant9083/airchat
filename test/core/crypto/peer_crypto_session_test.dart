@@ -139,4 +139,90 @@ void main() {
     final s = await PeerCryptoSession.create();
     expect(() => s.establish(base64Encode([1, 2, 3])), throwsFormatException);
   });
+
+  group('sealed frames', () {
+    Map<String, dynamic> wire(Map<String, Object?> e) =>
+        jsonDecode(jsonEncode(e)) as Map<String, dynamic>;
+
+    test('v1 keeps the 1.x envelope', () async {
+      final (a, b) = await pair();
+      final e = await a.seal(utf8.encode('hi'));
+      expect(e.keys, unorderedEquals(['nonce', 'cipherText', 'mac']));
+      expect(e['cipherText'], isA<List<int>>());
+      expect(utf8.decode(await b.open(wire(e))), 'hi');
+    });
+
+    test('v2: base64 cipher text and a sequence number, both ways', () async {
+      final (a, b) = await pair(protocolA: 2, protocolB: 2);
+      final e0 = await a.seal(utf8.encode('one'));
+      final e1 = await a.seal(utf8.encode('two'));
+      expect(e0.keys, unorderedEquals(['seq', 'nonce', 'ct', 'mac']));
+      expect((e0['seq'], e1['seq']), (0, 1));
+      expect(e0['ct'], isA<String>());
+      expect(utf8.decode(await b.open(wire(e0))), 'one');
+      expect(utf8.decode(await b.open(wire(e1))), 'two');
+      final back = await b.seal(utf8.encode('back'));
+      expect(back['seq'], 0);
+      expect(utf8.decode(await a.open(wire(back))), 'back');
+    });
+
+    test('v2 is about 2.5x smaller than the v1 byte array', () async {
+      final (a, _) = await pair(protocolA: 2, protocolB: 2);
+      final (c, _) = await pair();
+      final plain = List<int>.generate(1000, (i) => i % 256);
+      final v2 = jsonEncode(await a.seal(plain)).length;
+      final v1 = jsonEncode(await c.seal(plain)).length;
+      expect(v1 / v2, greaterThan(2.5));
+    });
+
+    test('a replayed frame is refused', () async {
+      final (a, b) = await pair(protocolA: 2, protocolB: 2);
+      final e = wire(await a.seal([1]));
+      await b.open(e);
+      expect(() => b.open(e), throwsA(isA<ReplayedFrame>()));
+    });
+
+    test('a frame reflected back to its sender is refused', () async {
+      final (a, _) = await pair(protocolA: 2, protocolB: 2);
+      final e = wire(await a.seal([1]));
+      expect(() => a.open(e), throwsA(isA<SecretBoxAuthenticationError>()));
+    });
+
+    test('a changed sequence number fails authentication', () async {
+      final (a, b) = await pair(protocolA: 2, protocolB: 2);
+      final e = wire(await a.seal([1]))..['seq'] = 7;
+      expect(() => b.open(e), throwsA(isA<SecretBoxAuthenticationError>()));
+      // A failed frame doesn't use up its number: the real one still opens.
+      expect(await b.open(wire({...e, 'seq': 0})), [1]);
+    });
+
+    test('frames a little out of order are accepted once', () async {
+      final (a, b) = await pair(protocolA: 2, protocolB: 2);
+      final e0 = wire(await a.seal([0]));
+      final e1 = wire(await a.seal([1]));
+      expect(await b.open(e1), [1]);
+      expect(await b.open(e0), [0]);
+      expect(() => b.open(e0), throwsA(isA<ReplayedFrame>()));
+    });
+
+    test('a frame without a sequence number is refused', () async {
+      final (a, b) = await pair(protocolA: 2, protocolB: 2);
+      final e = wire(await a.seal([1]))..remove('seq');
+      expect(() => b.open(e), throwsFormatException);
+    });
+  });
+
+  group('ReplayWindow', () {
+    test('accepts new numbers once, refuses those too old to tell', () {
+      final w = ReplayWindow(size: 4);
+      for (final n in [0, 1, 2, 5]) {
+        expect(w.isNew(n), isTrue);
+        w.accept(n);
+      }
+      expect(w.isNew(2), isFalse); // seen
+      expect(w.isNew(4), isTrue); // inside the window, not seen
+      expect(w.isNew(1), isFalse); // at the edge: can't tell
+      expect(w.isNew(9), isTrue);
+    });
+  });
 }

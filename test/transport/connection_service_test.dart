@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:airchat/core/crypto/device_identity.dart';
+import 'package:airchat/features/chat/typing.dart';
 import 'package:airchat/transport/calls/call_media.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:airchat/transport/lan/frame_codec.dart';
@@ -286,6 +287,16 @@ void main() {
     );
     await bob.sendCallInvite('old', 'o2', video: true);
     expect((await outgoing)['video'], isFalse);
+  });
+
+  test('typing reaches a v2 peer, from the real sender', () async {
+    final got = bob.messageEvents.firstWhere((e) => e['type'] == 'typing');
+    await sendTyping(alice, 'bob', true);
+    final e = await got;
+    expect(e['typing'], isTrue);
+    expect(e['from'], 'alice');
+    // Not connected: silently nothing.
+    await sendTyping(alice, 'nobody', true);
   });
 
   test('a reject reaches the caller', () async {

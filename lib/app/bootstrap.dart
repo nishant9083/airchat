@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:airchat/app/desktop/desktop_tray.dart';
@@ -6,9 +5,11 @@ import 'package:airchat/app/providers/connection_state_provider.dart';
 import 'package:airchat/app/providers/theme_provider.dart';
 import 'package:airchat/app/theme/system_colors.dart';
 import 'package:airchat/core/crypto/device_identity.dart';
+import 'package:airchat/core/crypto/identity_store.dart';
 import 'package:airchat/core/logging/log.dart';
 import 'package:airchat/core/notifications/notification_util.dart';
 import 'package:airchat/core/storage/hive_boxes.dart';
+import 'package:airchat/core/storage/secret_store.dart';
 import 'package:airchat/core/storage/storage_paths.dart';
 import 'package:airchat/data/chat_service.dart';
 import 'package:airchat/data/connection_service_transport.dart';
@@ -146,28 +147,13 @@ Future<void> _initSettings() async {
   }
 }
 
-/// Loads this install's identity key, creating it on first start.
-///
-/// The seed is kept in the settings box, inside the app's private folder.
-/// Moving it to the platform keystore is planned (see
-/// docs/security/threat-model.md).
-Future<DeviceIdentity> _loadIdentity() async {
-  final settings = HiveBoxes.settingsBox;
-  final stored = settings.get(SettingsKeys.identitySeed) as String?;
-  if (stored != null) {
-    try {
-      return await DeviceIdentity.fromSeed(base64Decode(stored));
-    } on FormatException catch (e) {
-      log('Stored identity key is invalid, creating a new one: $e');
-    }
-  }
-  final identity = await DeviceIdentity.generate();
-  await settings.put(
-    SettingsKeys.identitySeed,
-    base64Encode(await identity.seed),
-  );
-  return identity;
-}
+/// Loads this install's identity key, creating it on first start. It lives
+/// in the platform keystore; see [IdentityStore] for the move from the
+/// settings file and the fallback.
+Future<DeviceIdentity> _loadIdentity() => IdentityStore(
+  secure: const PlatformSecretStore(),
+  fallback: BoxSecretStore(HiveBoxes.settingsBox),
+).load();
 
 /// Copies v1 chat history from Hive into the database, once. The Hive files
 /// are kept as a backup. If the import fails it is retried on next start.

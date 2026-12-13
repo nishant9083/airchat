@@ -131,17 +131,8 @@ class FakePeer {
       ),
     );
     if (sendReady) {
-      final proof = await peer.crypto.encrypt(utf8.encode('airchat-v2-ready'));
-      peer.send(
-        FrameType.ready,
-        utf8.encode(
-          jsonEncode({
-            'nonce': proof.nonce,
-            'cipherText': proof.cipherText,
-            'mac': proof.mac,
-          }),
-        ),
-      );
+      final proof = await peer.crypto.seal(utf8.encode('airchat-v2-ready'));
+      peer.send(FrameType.ready, utf8.encode(jsonEncode(proof)));
     }
     return peer;
   }
@@ -153,11 +144,8 @@ class FakePeer {
   /// Decrypts a CHAT_MSG frame sent by the service.
   Future<Map<String, dynamic>> decryptChat(Frame frame) async {
     expect(frame.type, FrameType.chatMessage);
-    final enc = jsonDecode(utf8.decode(frame.payload)) as Map<String, dynamic>;
-    final plain = await crypto.decrypt(
-      nonce: enc['nonce'] as String,
-      cipherText: List<int>.from(enc['cipherText'] as List),
-      mac: enc['mac'] as String,
+    final plain = await crypto.open(
+      jsonDecode(utf8.decode(frame.payload)) as Map<String, dynamic>,
     );
     return jsonDecode(utf8.decode(plain)) as Map<String, dynamic>;
   }
@@ -189,43 +177,22 @@ class FakePeer {
   /// Sends [message] as an encrypted envelope in a frame of [type] (the
   /// format of v2 control frames such as FILE_OFFER).
   Future<void> sendSealed(int type, Map<String, dynamic> message) async {
-    final enc = await crypto.encrypt(utf8.encode(jsonEncode(message)));
-    send(
-      type,
-      utf8.encode(
-        jsonEncode({
-          'nonce': enc.nonce,
-          'cipherText': enc.cipherText,
-          'mac': enc.mac,
-        }),
-      ),
-    );
+    final enc = await crypto.seal(utf8.encode(jsonEncode(message)));
+    send(type, utf8.encode(jsonEncode(enc)));
   }
 
   /// Decrypts an envelope frame of [type] sent by the service.
   Future<Map<String, dynamic>> openSealed(Frame frame, int type) async {
     expect(frame.type, type);
-    final enc = jsonDecode(utf8.decode(frame.payload)) as Map<String, dynamic>;
-    final plain = await crypto.decrypt(
-      nonce: enc['nonce'] as String,
-      cipherText: List<int>.from(enc['cipherText'] as List),
-      mac: enc['mac'] as String,
+    final plain = await crypto.open(
+      jsonDecode(utf8.decode(frame.payload)) as Map<String, dynamic>,
     );
     return jsonDecode(utf8.decode(plain)) as Map<String, dynamic>;
   }
 
   Future<Uint8List> chatFrame(Map<String, dynamic> message) async {
-    final enc = await crypto.encrypt(utf8.encode(jsonEncode(message)));
-    return encodeFrame(
-      FrameType.chatMessage,
-      utf8.encode(
-        jsonEncode({
-          'nonce': enc.nonce,
-          'cipherText': enc.cipherText,
-          'mac': enc.mac,
-        }),
-      ),
-    );
+    final enc = await crypto.seal(utf8.encode(jsonEncode(message)));
+    return encodeFrame(FrameType.chatMessage, utf8.encode(jsonEncode(enc)));
   }
 
   /// Encodes a whole file transfer (header, chunks, end) as raw bytes.

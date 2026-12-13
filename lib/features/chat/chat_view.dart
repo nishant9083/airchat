@@ -10,6 +10,7 @@ import 'package:airchat/features/calls/call_peer.dart';
 import 'package:airchat/features/calls/start_call.dart';
 import 'package:airchat/features/chat/open_attachment.dart';
 import 'package:airchat/features/chat/send_files.dart';
+import 'package:airchat/features/chat/typing.dart';
 import 'package:airchat/features/chat/widgets/chat_dialogs.dart';
 import 'package:airchat/features/chat/widgets/composer.dart';
 import 'package:airchat/features/chat/widgets/contact_info.dart';
@@ -498,7 +499,12 @@ class _ChatViewState extends ConsumerState<ChatView> {
     required PeerRow? peer,
   }) {
     final theme = Theme.of(context);
-    final status = presence == Presence.offline && peer != null
+    final typing =
+        presence == Presence.connected &&
+        (ref.watch(typingProvider(_peerId)).value ?? false);
+    final status = typing
+        ? 'typing…'
+        : presence == Presence.offline && peer != null
         ? formatLastSeen(peer.lastSeenAt)
         : presence.label;
     return AppBar(
@@ -526,12 +532,17 @@ class _ChatViewState extends ConsumerState<ChatView> {
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleMedium,
                     ),
-                    Text(
-                      status,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                    Semantics(
+                      liveRegion: typing,
+                      child: Text(
+                        status,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: typing
+                              ? theme.colorScheme.primary
+                              : theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ],

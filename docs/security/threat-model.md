@@ -33,12 +33,12 @@ Keep this page honest: users rely on it to decide what to send.
 | **The first connection is trusted blindly** (trust on first use) | An attacker present the *first* time two devices connect can intercept that and later connections | Compare the security code in the chat menu, or scan each other's QR code in person ([QR codes](../features/qr.md)) |
 | **Older peers are unauthenticated.** 1.0/1.1 devices speak v1 | Connections with them can be intercepted as before | Update both devices |
 | **Discovery is unauthenticated** | Anyone can announce themselves with any name, including another user's name, under a new `userId` | Check the security code for contacts that matter; discovery tied to identity keys planned |
-| **Identity key stored in app files** | Someone who can read the app's storage can copy the identity and impersonate the device | Move the seed to the platform keystore |
+| **Identity key on desktops without a keyring** | The key is in the platform keystore; only where none works (a Linux session without a keyring) it stays in the app's settings file, where someone who can read it can copy the identity | Run a keyring (GNOME Keyring, KWallet) |
 | **Calls with 1.0/1.1 devices are unencrypted** | Anyone on the network can listen to those calls. Calls between v2 devices use WebRTC with DTLS-SRTP, keys bound to the identity keys ([calls](../transport/calls.md#why-it-is-secure)) | Update both devices |
 | File names and sizes travel in clear text **with v1 peers** | Observers learn what is being sent to or from a 1.0/1.1 device | Encrypted for v2 (since 1.2); v1 can't change |
 | Partially received files are kept for up to 7 days | Decrypted parts of unfinished files stay in `.partial/` so transfers can resume | Same exposure as received files; deleted when finished, cancelled, or after 7 days |
-| Data at rest is unencrypted | Anyone with access to the device's storage can read chat history (`airchat.sqlite`) and files | M2: SQLCipher for the database |
-| No replay protection within a connection | A captured message could be re-sent within the same connection. Text duplicates are dropped by message id; call signals are not | Message counters |
+| Data at rest is unencrypted | Anyone with access to the device's storage can read chat history (`airchat.sqlite`) and files. Phones protect app storage with the OS sandbox and device encryption; desktops rely on the user account | Optional SQLCipher database encryption, M5 |
+| Replay **with v1 peers** | A captured frame to or from a 1.0/1.1 device could be re-sent within that connection (text duplicates are dropped by message id). v2 connections refuse replayed and reflected frames ([protocol 4.3b](../transport/protocol.md#43b-sealed-envelope-v2)) | Update both devices |
 | Received files are trusted once saved | A malicious file could exploit the app that opens it | Out of scope; same as any file download |
 
 ## Reporting

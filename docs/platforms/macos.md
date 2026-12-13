@@ -21,6 +21,11 @@ same permissions; Debug/Profile also allows JIT for hot reload.
 In v1.0 the Release entitlements had only the sandbox, so release builds
 couldn't connect at all.
 
+The [identity key](../security/encryption.md#identity-keys) goes in the
+login keychain through the legacy (file-based) keychain API, which needs no
+`keychain-access-groups` entitlement or provisioning profile, so unsigned
+and ad-hoc builds work on any Mac.
+
 ## Info.plist
 
 `NSMicrophoneUsageDescription` and `NSCameraUsageDescription` provide the

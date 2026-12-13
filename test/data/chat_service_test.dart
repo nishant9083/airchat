@@ -210,6 +210,17 @@ void main() {
     },
   );
 
+  test('typing and call signals are not stored or notified', () async {
+    foreground = false;
+    transport.messages
+      ..add({'from': 'bob', 'type': 'typing', 'typing': true})
+      ..add({'from': 'bob', 'type': 'call_signal', 'call': 'c', 'kind': 'ice'});
+    await Future<void>.delayed(Duration.zero);
+    await service.idle;
+    expect(await repo.watchChatList().first, isEmpty);
+    expect(notified, isEmpty);
+  });
+
   test('incoming file then progress, in order, even with no gap', () async {
     transport.files.add({
       'from': 'bob',

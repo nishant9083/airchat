@@ -4,6 +4,7 @@
 airchat/
 ├── lib/                  Dart source (all app logic)
 ├── test/                 Automated tests, mirroring lib/
+├── integration_test/     Tests that run the real app on a device
 ├── docs/                 This documentation
 ├── assets/               Icons and ringtones bundled into the app
 ├── android/ ios/ macos/ windows/ linux/   Platform runner projects
@@ -39,8 +40,10 @@ airchat/
 | `core/crypto/peer_crypto_session.dart` | X25519 + HKDF + AES-GCM encryption for one connection ([docs](../security/encryption.md)) |
 | `core/logging/log.dart` | `log()`: DevTools log, plus console (so `adb logcat` / `flutter logs`) in debug builds |
 | `core/crypto/device_identity.dart` | This install's Ed25519 identity key, and `safetyNumber` ([docs](../security/encryption.md#identity-keys)) |
+| `core/crypto/identity_store.dart` | `IdentityStore`: loads the identity key from the keystore, moves it out of the settings file, falls back when no keystore works |
 | `core/notifications/notification_util.dart` | Local notifications for messages and incoming calls |
 | `core/storage/hive_boxes.dart` | Settings box and keys; opening the v1 history box for the import |
+| `core/storage/secret_store.dart` | `SecretStore`: `PlatformSecretStore` (flutter_secure_storage) and `BoxSecretStore` (Hive fallback) |
 | `core/storage/storage_paths.dart` | Where sent and received files are saved on each platform |
 | `core/utils/file_names.dart` | Sanitising untrusted file names, unique paths, file-type detection |
 
@@ -90,7 +93,7 @@ airchat/
 | Folder | Contents |
 |---|---|
 | `features/home/` | `home_screen.dart` (discovery, lifecycle), `home_shell.dart` (adaptive layout), `troubleshoot_page.dart` ("can't see a device?"), `widgets/` (chat list, nearby list, call log, empty state, exit and connect-by-address dialogs) |
-| `features/chat/` | `chat_view.dart` (the conversation, page or pane), `chat_screen.dart` (as a page), `open_attachment.dart`, `media_selection.dart` (attach and send), `send_files.dart` (drop and paste: confirm and send), `gallery/` (per-chat media gallery), `widgets/` (message bubble, composer, contact info, dialogs, audio recorder, security code dialog) |
+| `features/chat/` | `chat_view.dart` (the conversation, page or pane), `chat_screen.dart` (as a page), `open_attachment.dart`, `media_selection.dart` (attach and send), `send_files.dart` (drop and paste: confirm and send), `typing.dart` (typing indicator), `gallery/` (per-chat media gallery), `widgets/` (message bubble, composer, contact info, dialogs, audio recorder, security code dialog) |
 | `features/calls/` | `calling_screen.dart`, `call_state_provider.dart`, `call_event_listener.dart`, `call_peer.dart` (who a call is with), `call_actions.dart` (accept, reject, hang up, mute), `system_call_ui.dart` and `system_call_bridge.dart` (the phone's call screen), `start_call.dart` (start a call from any screen), `call_overlay_service.dart` (draggable desktop call window), `widgets/call_overlay_widget.dart` (in-call banner), `widgets/call_media_badges.dart` (status line, encryption and quality badges), `widgets/call_video_view.dart` (video renderer) |
 | `features/qr/` | `contact_code.dart` (what a QR code carries), `use_contact_code.dart` (verify and connect), `qr_flow.dart` (show and scan), `scan_page.dart` (camera) |
 | `features/settings/` | `settings_screen.dart` (every platform), `widgets/theme_mode_picker.dart` |
@@ -115,6 +118,18 @@ airchat/
 Tests mirror `lib/`: the test for `lib/x/y.dart` is `test/x/y_test.dart`.
 `test/data/test_db.dart` opens a fresh in-memory database for data-layer
 tests.
+
+## `integration_test/`
+
+`app_smoke_test.dart` starts the real app on a phone or desktop (real
+storage, keystore, network and plugins), gets past the welcome flow if it
+shows, opens every tab and Settings. Run it with a device attached:
+
+```sh
+flutter test integration_test -d <device id>
+```
+
+CI doesn't run it (no device there).
 
 ## Naming
 

@@ -23,7 +23,11 @@ window size (see [home](home.md#layout)).
 ## Header
 
 Avatar with presence dot, name, and status: **Connected**, **On this
-network**, or *Last seen …* when offline. Tapping the name, or the info
+network**, or *Last seen …* when offline. While the other person types it
+shows **typing…** (v2 devices; see
+[protocol 4.7](../transport/protocol.md#47-replies-and-message-actions)).
+The composer sends this device's typing state the same way
+(`features/chat/typing.dart`); editing an old message doesn't count. Tapping the name, or the info
 button, shows [contact info](#contact-info). The call button starts a voice
 call; when the peer isn't connected it says so instead. The menu holds
 **Security code** and **Clear chat**.
@@ -178,6 +182,12 @@ The search button in the header searches this chat's text messages (not
 deleted ones), case-insensitively. Results show newest first with the match
 highlighted; tapping one closes search and scrolls to the message,
 highlighting it briefly.
+
+Search is a substring match (`LIKE`), so it also finds text inside words.
+Measured with 100,000 messages: 16–42 ms on a desktop, so even a slow phone
+stays well under a quarter of a second. A full-text index (FTS5) was
+considered and not added: it would only match whole words or prefixes, and
+the speed isn't needed at chat sizes.
 
 ## Contact info
 

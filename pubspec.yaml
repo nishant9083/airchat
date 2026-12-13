@@ -58,9 +58,12 @@ dependencies:
   intl: ^0.20.2
   flutter_webrtc: ^1.7.0
   flutter_callkit_incoming: ^3.1.6
+  flutter_secure_storage: ^11.2.0
 
 dev_dependencies:
   flutter_test:
+    sdk: flutter
+  integration_test:
     sdk: flutter
   build_runner: ^2.17.1
   flutter_launcher_icons: ^0.14.4

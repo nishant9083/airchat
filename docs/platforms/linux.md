@@ -5,12 +5,15 @@
 ```sh
 sudo apt-get install clang cmake ninja-build pkg-config \
   libgtk-3-dev liblzma-dev libstdc++-12-dev libmpv-dev mpv \
-  libayatana-appindicator3-dev
+  libayatana-appindicator3-dev libsecret-1-dev
 ```
 
 `libmpv` is required at build and run time by `media_kit`, which plays audio
 and video. `libayatana-appindicator3` is for the [tray icon](desktop.md#system-tray);
-GNOME needs the AppIndicator extension to show it.
+GNOME needs the AppIndicator extension to show it. `libsecret` stores the
+[identity key](../security/encryption.md#identity-keys) in the desktop's
+keyring (GNOME Keyring, KWallet); without a running keyring the key stays
+in the settings file.
 
 ## Runtime notes
 

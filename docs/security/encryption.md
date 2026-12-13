@@ -11,6 +11,7 @@ server is involved, and the keys never leave the devices.
 | Key derivation | HKDF-SHA256, salt `"airchat-v2"` + both ephemeral keys | HKDF-SHA256, salt `[0x01]` |
 | Cipher | AES-256-GCM, random 96-bit nonce per message | same |
 | Integrity | GCM tag; tampered data is rejected | same |
+| Replay and reflection | Each frame carries a sequence number bound, with its direction, into the GCM tag; repeats and frames sent back to their sender are refused ([protocol 4.3b](../transport/protocol.md#43b-sealed-envelope-v2)) | **None** |
 | Scope | One key per **connection** (and therefore per peer) | same |
 | Peer authentication | Ed25519 identity key signs the handshake; trust on first use; optional safety-number check | **None** |
 | Covers | chat messages, receipts, call signalling, file contents, file names and sizes | chat messages, call signalling, file contents |
@@ -29,10 +30,16 @@ Each install has one long-term **Ed25519** key pair, its identity. It is
 created on first launch of 1.2 and never changes unless the app's data is
 wiped.
 
-- The 32-byte private seed is stored in the Hive settings box under
-  `identitySeed` (see [storage](../data/storage.md)). Moving it to the
-  platform keystore is planned; until then anyone who can read the app's
-  files can copy the identity.
+- The 32-byte private seed is kept in the **platform keystore**
+  (`IdentityStore`, `lib/core/crypto/identity_store.dart`): Keychain on
+  iOS and macOS (this device only, not in backups), Android Keystore,
+  DPAPI on Windows, the Secret Service (GNOME Keyring, KWallet) on Linux.
+- Builds before 1.2 kept it in the settings file. On first start it is
+  copied to the keystore, read back, and only then deleted from the file,
+  so the device keeps its identity and contacts see no key change.
+- If the keystore fails (for example a Linux desktop without a running
+  keyring) the key stays in the settings file rather than being replaced:
+  a new key would look like a different device to every contact.
 - In a v2 handshake each side signs its ephemeral X25519 key together with
   its `userId` and the other side's `connectionId`. The peer checks the
   signature against the identity key in `CONN_INIT`, so a man-in-the-middle

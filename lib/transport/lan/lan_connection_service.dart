@@ -498,17 +498,8 @@ class LanConnectionService implements BaseConnectionService {
         await conn.crypto!.establish(peerEphemeral, protocol: conn.protocol);
         if (conn.protocol < 2) return _register(conn);
         // v2: we accept the peer; tell it, and wait for it to accept us.
-        final proof = await conn.crypto!.encrypt(utf8.encode(_readyText));
-        conn.sendFrame(
-          FrameType.ready,
-          utf8.encode(
-            jsonEncode({
-              'nonce': proof.nonce,
-              'cipherText': proof.cipherText,
-              'mac': proof.mac,
-            }),
-          ),
-        );
+        final proof = await conn.crypto!.seal(utf8.encode(_readyText));
+        conn.sendFrame(FrameType.ready, utf8.encode(jsonEncode(proof)));
 
       case FrameType.ready:
         // Only after our own KEY_HANDSHAKE processing, once, and v2 only.
@@ -517,12 +508,7 @@ class LanConnectionService implements BaseConnectionService {
             conn.registered) {
           return false;
         }
-        final enc = _json(frame.payload);
-        final plain = await conn.crypto!.decrypt(
-          nonce: enc['nonce'] as String,
-          cipherText: List<int>.from(enc['cipherText'] as List),
-          mac: enc['mac'] as String,
-        );
+        final plain = await conn.crypto!.open(_json(frame.payload));
         if (utf8.decode(plain) != _readyText) return false;
         final registered = _register(conn);
         if (registered) _startKeepAlive(conn);
@@ -536,12 +522,7 @@ class LanConnectionService implements BaseConnectionService {
 
       case FrameType.chatMessage:
         if (!conn.registered) return false; // before the handshake finished
-        final enc = _json(frame.payload);
-        final plain = await conn.crypto!.decrypt(
-          nonce: enc['nonce'] as String,
-          cipherText: List<int>.from(enc['cipherText'] as List),
-          mac: enc['mac'] as String,
-        );
+        final plain = await conn.crypto!.open(_json(frame.payload));
         // `from` is taken from the authenticated connection, not from the
         // payload, so a peer cannot post messages under another id.
         final message = (jsonDecode(utf8.decode(plain)) as Map<String, dynamic>)
@@ -785,17 +766,8 @@ class LanConnectionService implements BaseConnectionService {
     _PeerConnection conn,
     Map<String, dynamic> message,
   ) async {
-    final enc = await conn.crypto!.encrypt(utf8.encode(jsonEncode(message)));
-    conn.sendFrame(
-      FrameType.chatMessage,
-      utf8.encode(
-        jsonEncode({
-          'nonce': enc.nonce,
-          'cipherText': enc.cipherText,
-          'mac': enc.mac,
-        }),
-      ),
-    );
+    final enc = await conn.crypto!.seal(utf8.encode(jsonEncode(message)));
+    conn.sendFrame(FrameType.chatMessage, utf8.encode(jsonEncode(enc)));
   }
 
   /// Sends one file. Transfers to the same peer are queued, because the

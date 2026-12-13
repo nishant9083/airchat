@@ -106,6 +106,16 @@ Sent in `id` order after the peer's queued messages; see
 | `payload` | text | the action as JSON |
 | `created_at` | datetime | |
 
+### Why no `outbox` or `attachments` table
+
+The M2 plan listed both. They turned out unnecessary:
+
+- **Outbox:** a queued message is a `messages` row with delivery `queued`
+  (or a resumable transfer state), and queued actions live in
+  `pending_actions`. A separate table would duplicate those rows.
+- **Attachments:** each file message has exactly one file, so its name,
+  path, size, type and transfer state are columns on `messages`.
+
 ### Schema versions
 
 | Version | Change |
@@ -215,7 +225,7 @@ Defined in `lib/core/storage/hive_boxes.dart`. Box `settings`
 | `messageNotifications` | bool | Notify about new messages while in the background (default true) |
 | `notifications` | bool | Desktop settings toggle |
 | `historyImported` | bool | v1 chat history has been copied into the database |
-| `identitySeed` | String | base64 of this install's 32-byte Ed25519 seed (see [encryption](../security/encryption.md#identity-keys)). **Secret.** Created on first launch of 1.2 |
+| `identitySeed` | String | Only in builds before the keystore, or where no keystore works: base64 of this install's 32-byte Ed25519 seed. Moved to the platform keystore on start; see [encryption](../security/encryption.md#identity-keys). **Secret** |
 
 ## Importing v1 history
 

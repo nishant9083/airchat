@@ -47,6 +47,8 @@ abstract final class SettingsKeys {
   /// True once v1 chat history has been copied into the database.
   static const String historyImported = 'historyImported';
 
-  /// Base64 seed of this install's Ed25519 identity key. Secret.
+  /// Base64 seed of this install's Ed25519 identity key, from builds that
+  /// kept it here. Moved to the platform keystore on start
+  /// (`IdentityStore`); only stays here when no keystore works. Secret.
   static const String identitySeed = 'identitySeed';
 }

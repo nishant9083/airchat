@@ -107,7 +107,8 @@ Payload is an envelope:
 ```
 
 > `cipherText` is a JSON **array of byte values**, not base64. This is the v1
-> format and inflates messages about 3.5×. v2 will fix it.
+> format and inflates messages about 3.5×. Protocol v2 connections use a
+> different envelope: see [4.3b](#43b-sealed-envelope-v2).
 
 Decrypting with AES-256-GCM gives this JSON:
 ```json
@@ -243,6 +244,32 @@ when the peer's `READY` arrives and decrypts to that text, so:
 Rules: `READY` before `KEY_HANDSHAKE`, a second `READY`, or one that
 doesn't decrypt closes the connection. So does a `CHAT_MSG` or
 `FILE_HEADER` before the connection is ready.
+
+### 4.3b Sealed envelope (v2)
+
+On v2 connections every encrypted frame (`READY`, `CHAT_MSG` and the v2
+file control frames) uses this envelope instead of the one in 2.3:
+
+```json
+{"seq": 0, "nonce": "<base64 12 bytes>", "ct": "<base64>", "mac": "<base64 16 bytes>"}
+```
+
+- `ct` is the cipher text in base64 (about 2.7× smaller than the v1 byte
+  array).
+- `seq` counts the frames each side sends on this connection, from 0.
+- The AES-GCM associated data is `"airchat-v2-seal"` ‖ direction (one byte)
+  ‖ `seq` (8 bytes, big-endian). The direction is 1 for the side whose
+  ephemeral key sorts first (4.3) and 2 for the other, so both sides know
+  it without sending it.
+
+A receiver refuses a frame whose `seq` it has already accepted, or that is
+1024 or more below the highest it accepted, and closes the connection.
+Together with the direction this stops someone on the network from
+**replaying** a recorded frame or **reflecting** a frame back to the
+device that sent it; v1 envelopes allow both. Frames may arrive a little
+out of order (a device seals large ones on a background thread), which the
+window allows. A frame without `seq`, or that fails authentication, closes
+the connection.
 
 ### 4.3 Key derivation (v2)
 
@@ -408,6 +435,12 @@ Rules:
   changes or removes it locally; nothing extra is sent.
 - Actions are not acknowledged with receipts.
 
+**Typing.** `{"type": "typing", "typing": true}` while the user types
+(sent at most every 3 s), `false` when they stop, send or clear the text,
+or after 5 s without a key press. v2 peers only, only while connected:
+never stored, queued or acknowledged. Receivers show "typing…" until
+`false`, a message from that peer, or 6 s without a refresh.
+
 ### 4.8 Call signalling (WebRTC)
 
 After `__CALL_ACCEPT__`, v2 devices negotiate WebRTC with encrypted
@@ -452,4 +485,7 @@ from that `userId`, because otherwise an attacker could skip authentication
 by pretending to be an older version. See
 [threat model](../security/threat-model.md).
 
-Planned: a binary message encoding (the JSON byte arrays in 2.3 are large).
+v2 replaced the JSON byte arrays of 2.3 with base64 ([4.3b](#43b-sealed-envelope-v2)).
+A fully binary encoding (CBOR or Protobuf) was considered and not done:
+messages are small, file data already travels as raw binary chunks (4.6),
+and JSON keeps the protocol easy to debug.

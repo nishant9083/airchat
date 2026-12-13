@@ -55,6 +55,28 @@ void main() {
     await peer.close();
   });
 
+  test('a replayed message is dropped and ends the connection', () async {
+    final id = nextId();
+    final peer = await FakePeer.connectV2(
+      service.tcpPort,
+      id,
+      await DeviceIdentity.generate(),
+    );
+    await waitForConnected(service, id);
+    final received = <Map<String, dynamic>>[];
+    final sub = service.messageEventStream.listen(received.add);
+    addTearDown(sub.cancel);
+
+    // Someone on the path records a frame and sends it again.
+    final frame = await peer.chatFrame({'message': 'pay Bob 5'});
+    peer.socket
+      ..add(frame)
+      ..add(frame);
+    await peer.closedByServer();
+    expect(received.map((m) => m['message']), ['pay Bob 5']);
+    expect(service.connectedPeerIds.value, isNot(contains(id)));
+  });
+
   test('v2 is ready only after both sides confirm (READY)', () async {
     final id = nextId();
     final peer = await FakePeer.connectV2(
@@ -91,8 +113,9 @@ void main() {
       FrameType.ready,
       utf8.encode(
         jsonEncode({
+          'seq': 0,
           'nonce': base64Encode(List.filled(12, 0)),
-          'cipherText': [1, 2, 3],
+          'ct': base64Encode([1, 2, 3]),
           'mac': base64Encode(List.filled(16, 0)),
         }),
       ),

@@ -7,9 +7,11 @@ import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/providers.dart';
 import 'package:airchat/features/chat/media_selection.dart';
 import 'package:airchat/features/chat/send_files.dart';
+import 'package:airchat/features/chat/typing.dart';
 import 'package:airchat/features/chat/widgets/audio_recorder.dart';
 import 'package:airchat/features/chat/widgets/message_bubble.dart';
 import 'package:airchat/shared/widgets/snackbar_util.dart';
+import 'package:airchat/transport/connection_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -54,6 +56,10 @@ class Composer extends ConsumerStatefulWidget {
 class _ComposerState extends ConsumerState<Composer> {
   final _controller = TextEditingController();
   final _focus = FocusNode();
+  late final _typing = TypingSender(
+    send: (typing) =>
+        sendTyping(ref.read(connectionServiceProvider), widget.peerId, typing),
+  );
 
   static bool get _isDesktop => isDesktop;
   static bool get _hasCamera => Platform.isAndroid || Platform.isIOS;
@@ -61,7 +67,11 @@ class _ComposerState extends ConsumerState<Composer> {
   @override
   void initState() {
     super.initState();
-    _controller.addListener(() => setState(() {}));
+    _controller.addListener(() {
+      setState(() {});
+      // Editing an old message isn't "typing" a new one.
+      if (widget.editing == null) _typing.onTextChanged(_controller.text);
+    });
   }
 
   @override
@@ -84,6 +94,7 @@ class _ComposerState extends ConsumerState<Composer> {
 
   @override
   void dispose() {
+    _typing.stop();
     _controller.dispose();
     _focus.dispose();
     super.dispose();

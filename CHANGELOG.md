@@ -39,6 +39,14 @@ All notable changes to AirChat. Versions follow `pubspec.yaml`.
   the lock screen) on Android. Can be turned off in Settings.
 - Fixed: hanging up or declining from the in-call banner left the call
   audio running.
+- **Typing indicator**: the chat header shows "typing…" while the other
+  person writes (updated devices).
+- **Identity key in the system keystore** (Keychain, Android Keystore,
+  Windows DPAPI, Linux keyring) instead of the settings file; moved
+  automatically, without changing the device's identity.
+- **Replay protection**: on connections between updated devices, a
+  recorded message can no longer be sent again, or bounced back to its
+  sender. Encrypted messages are also about 2.7× smaller on the wire.
 - **Welcome flow** on first run (what AirChat is, your name, and
   notifications with an explanation before the system asks), replacing
   the name dialog.
