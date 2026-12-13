@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/core/storage/storage_paths.dart';
+import 'package:airchat/shared/widgets/snackbar_util.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:permission_handler/permission_handler.dart';
@@ -26,7 +28,10 @@ class AudioRecorderWidget extends StatefulWidget {
 
 class _AudioRecorderWidgetState extends State<AudioRecorderWidget>
     with TickerProviderStateMixin {
-  final AudioRecorder _audioRecorder = AudioRecorder();
+  /// Created on first use: making one talks to the platform plugin, which
+  /// every open chat would otherwise do just by showing the button.
+  AudioRecorder? _recorder;
+  AudioRecorder get _audioRecorder => _recorder ??= AudioRecorder();
   bool _isRecording = false;
   bool _isPaused = false;
   Duration _recordingDuration = Duration.zero;
@@ -46,7 +51,7 @@ class _AudioRecorderWidgetState extends State<AudioRecorderWidget>
 
   @override
   void dispose() {
-    _audioRecorder.dispose();
+    unawaited(_recorder?.dispose());
     _timer?.cancel();
     _recNotifier.dispose();
     _pauseNotifier.dispose();
@@ -179,11 +184,7 @@ class _AudioRecorderWidgetState extends State<AudioRecorderWidget>
   }
 
   void _showErrorSnackBar(String message) {
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message), backgroundColor: Colors.red),
-      );
-    }
+    if (mounted) SnackbarUtil.show(context, message: message);
   }
 
   String _formatDuration(Duration duration) {
@@ -198,144 +199,92 @@ class _AudioRecorderWidgetState extends State<AudioRecorderWidget>
       context: context,
       isDismissible: false,
       enableDrag: false,
-      backgroundColor: Colors.transparent,
       builder: (context) {
+        final scheme = Theme.of(context).colorScheme;
         return SafeArea(
-          child: Container(
-            margin: const EdgeInsets.all(16),
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-            decoration: BoxDecoration(
-              color: Colors.grey[900],
-              borderRadius: BorderRadius.circular(24),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: .15),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ],
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              Spacing.xl,
+              Spacing.s,
+              Spacing.xl,
+              Spacing.xl,
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.mic, color: Colors.red[400], size: 48),
-                const SizedBox(height: 12),
+                Icon(Icons.mic, color: scheme.error, size: 40),
+                const SizedBox(height: Spacing.m),
                 ValueListenableBuilder<Duration>(
                   valueListenable: _durationNotifier,
-                  builder: (context, value, _) {
-                    return Text(
-                      _formatDuration(value),
-                      style: TextStyle(
-                        color: Colors.red[200],
-                        fontWeight: FontWeight.bold,
-                        fontSize: 28,
-                        letterSpacing: 2,
-                      ),
-                    );
-                  },
+                  builder: (context, value, _) => Text(
+                    _formatDuration(value),
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: Spacing.l),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    ValueListenableBuilder<bool>(
-                      valueListenable: _pauseNotifier,
-                      builder: (context, isPaused, _) {
-                        return IconButton(
-                          tooltip: isPaused ? "Resume" : "Pause",
-                          icon: Icon(
-                            isPaused ? Icons.play_arrow : Icons.pause,
-                            color: Colors.white,
-                            size: 32,
-                          ),
-                          onPressed: isPaused
-                              ? _resumeRecording
-                              : _pauseRecording,
-                        );
-                      },
-                    ),
-                    const SizedBox(width: 24),
-                    IconButton(
-                      tooltip: "Stop & Send",
-                      icon: const Icon(
-                        Icons.send,
-                        color: Colors.greenAccent,
-                        size: 32,
-                      ),
-                      onPressed: () async {
-                        await _stopRecording();
-                        if (context.mounted) {
-                          Navigator.of(context).pop();
-                        }
-                      },
-                    ),
-                    const SizedBox(width: 24),
-                    IconButton(
-                      tooltip: "Cancel",
-                      icon: const Icon(
-                        Icons.delete,
-                        color: Colors.redAccent,
-                        size: 32,
-                      ),
+                    IconButton.outlined(
+                      tooltip: 'Discard',
+                      iconSize: 28,
+                      icon: const Icon(Icons.delete_outline),
                       onPressed: () async {
                         await _cancelRecording();
-                        if (context.mounted) {
-                          Navigator.of(context).pop();
-                        }
+                        if (context.mounted) Navigator.of(context).pop();
+                      },
+                    ),
+                    const SizedBox(width: Spacing.xl),
+                    ValueListenableBuilder<bool>(
+                      valueListenable: _pauseNotifier,
+                      builder: (context, isPaused, _) => IconButton.filledTonal(
+                        tooltip: isPaused ? 'Resume' : 'Pause',
+                        iconSize: 28,
+                        icon: Icon(isPaused ? Icons.mic : Icons.pause),
+                        onPressed: isPaused
+                            ? _resumeRecording
+                            : _pauseRecording,
+                      ),
+                    ),
+                    const SizedBox(width: Spacing.xl),
+                    IconButton.filled(
+                      tooltip: 'Send',
+                      iconSize: 28,
+                      icon: const Icon(Icons.send_rounded),
+                      onPressed: () async {
+                        await _stopRecording();
+                        if (context.mounted) Navigator.of(context).pop();
                       },
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                // Text(
-                //   "Recording... Slide down to dismiss",
-                //   style: TextStyle(
-                //     color: Colors.grey[400],
-                //     fontSize: 13,
-                //   ),
-                // ),
               ],
             ),
           ),
         );
       },
     ).whenComplete(() {
-      // If user dismisses the sheet, cancel recording if still active
-      if (_isRecording) {
-        _cancelRecording();
-      }
+      // If the sheet goes away another way, drop the recording.
+      if (_isRecording) _cancelRecording();
     });
+  }
+
+  Future<void> _record() async {
+    await _startRecording();
+    if (mounted && _isRecording) _showRecordingBottomSheet();
   }
 
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<bool>(
       valueListenable: _recNotifier,
-      builder: (context, isRecording, _) {
-        return ElevatedButton(
-          style: ElevatedButton.styleFrom(
-            shape: const CircleBorder(),
-            padding: const EdgeInsets.all(12),
-          ),
-          onPressed: (Platform.isWindows && widget.enabled && !isRecording)
-              ? () async {
-                  await _startRecording();
-                  if (context.mounted) _showRecordingBottomSheet();
-                }
-              : null,
-          onLongPress: widget.enabled && !isRecording
-              ? () async {
-                  await _startRecording();
-                  if (context.mounted) _showRecordingBottomSheet();
-                }
-              : null,
-          child: Icon(
-            Icons.mic,
-            color: widget.enabled ? Colors.white : Colors.grey,
-            size: 28,
-          ),
-        );
-      },
+      builder: (context, isRecording, _) => IconButton.filledTonal(
+        tooltip: 'Record a voice note',
+        icon: const Icon(Icons.mic_none),
+        onPressed: widget.enabled && !isRecording ? _record : null,
+      ),
     );
   }
 }

@@ -1,237 +1,191 @@
+import 'dart:async';
+
+import 'package:airchat/app/providers/connection_state_provider.dart';
+import 'package:airchat/app/theme/tokens.dart';
+import 'package:airchat/core/logging/log.dart';
 import 'package:airchat/core/storage/hive_boxes.dart';
+import 'package:airchat/features/home/widgets/connect_by_address_dialog.dart';
 import 'package:airchat/features/settings/widgets/theme_mode_picker.dart';
+import 'package:airchat/shared/widgets/snackbar_util.dart';
+import 'package:airchat/transport/connection_service.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
-class SettingsScreen extends StatefulWidget {
+/// Settings, on every platform: profile, appearance, notifications,
+/// network and about. See `docs/features/settings.md`.
+class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
   @override
-  State<SettingsScreen> createState() => _SettingsScreenState();
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
-  final TextEditingController _controller = TextEditingController();
-  late Box<dynamic> box;
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  final _name = TextEditingController();
+  final _box = HiveBoxes.settingsBox;
+  late Future<List<String>> _addresses;
+
+  String get _savedName =>
+      _box.get(SettingsKeys.displayName, defaultValue: 'AirChatUser') as String;
 
   @override
   void initState() {
     super.initState();
-    box = HiveBoxes.settingsBox;
-    _controller.text =
-        box.get(SettingsKeys.displayName, defaultValue: 'AirChatUser')
-            as String;
+    _name.text = _savedName;
+    _name.addListener(() => setState(() {}));
+    _addresses = ref.read(connectionServiceProvider).localAddresses();
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _name.dispose();
     super.dispose();
   }
 
-  void _save() async {
-    await box.put('displayName', _controller.text.trim());
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: const [
-              Icon(Icons.check_circle, color: Colors.green),
-              SizedBox(width: 8),
-              Text('Display name saved!'),
-            ],
-          ),
-          backgroundColor: Colors.green[700],
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    }
+  bool get _nameChanged {
+    final n = _name.text.trim();
+    return n.isNotEmpty && n != _savedName;
   }
 
-  Widget _buildProfileCard(ThemeData theme, ColorScheme colorScheme) {
-    return Container(
-      decoration: BoxDecoration(
-        color: colorScheme.secondaryContainer,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: colorScheme.primary.withValues(alpha: 0.08),
-            blurRadius: 16,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Stack(
-            alignment: Alignment.center,
-            children: [
-              CircleAvatar(
-                radius: 38,
-                backgroundColor: colorScheme.primary.withValues(alpha: 0.18),
-                child: CircleAvatar(
-                  radius: 34,
-                  backgroundColor: colorScheme.primary,
-                  child: Icon(Icons.person, color: Colors.white, size: 38),
-                ),
-              ),
-              // Positioned(
-              //   bottom: 0,
-              //   right: 0,
-              //   child: Material(
-              //     color: colorScheme.secondary,
-              //     shape: const CircleBorder(),
-              //     child: Padding(
-              //       padding: const EdgeInsets.all(4.0),
-              //       child: Icon(Icons.edit, color: Colors.white, size: 18),
-              //     ),
-              //   ),
-              // ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          Text(
-            'Your Profile',
-            style: theme.textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: colorScheme.primary,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Set your display name for AirChat',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: colorScheme.onSurface.withValues(alpha: .6),
-            ),
-          ),
-          const SizedBox(height: 18),
-          TextField(
-            controller: _controller,
-            decoration: InputDecoration(
-              filled: true,
-              fillColor: colorScheme.surface.withValues(alpha: .7),
-              hintText: 'Enter your display name',
-              prefixIcon: Icon(
-                Icons.person_outline,
-                color: theme.brightness == Brightness.dark
-                    ? colorScheme.secondaryContainer
-                    : colorScheme.primary,
-              ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-                borderSide: BorderSide.none,
-              ),
-              contentPadding: const EdgeInsets.symmetric(
-                vertical: 18,
-                horizontal: 16,
-              ),
-            ),
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) => _save(),
-          ),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: _save,
-              icon: const Icon(Icons.save),
-              label: const Text('Save'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: colorScheme.primary,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                elevation: 2,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+  /// Saves the name and, if discovery is running, restarts it so other
+  /// devices see the new name.
+  Future<void> _saveName() async {
+    if (!_nameChanged) return;
+    await _box.put(SettingsKeys.displayName, _name.text.trim());
+    if (!mounted) return;
+    FocusScope.of(context).unfocus();
+    setState(() {});
+    SnackbarUtil.show(context, message: 'Name saved');
+    if (ref.read(connectionStateProvider).discovering) {
+      final connection = ref.read(connectionServiceProvider);
+      try {
+        await connection.stopDiscovery();
+        await connection.startDiscovery();
+      } catch (e) {
+        log('Restarting discovery after rename failed: $e');
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final connection = ref.read(connectionServiceProvider);
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Settings', style: TextStyle()),
-        elevation: 0,
-        // backgroundColor: colorScheme.surface,
-        // foregroundColor: colorScheme.onSurface,
-        centerTitle: true,
-      ),
-      body: Container(
-        color: colorScheme.surfaceContainerHighest.withValues(alpha: .5),
-        child: ListView(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
-          children: [
-            _buildProfileCard(theme, colorScheme),
-            const SizedBox(height: 32),
-            // _buildConnectionPrefsCard(theme, colorScheme),
-            // const SizedBox(height: 32),
-            // Theme toggle section
-            Builder(
-              builder: (context) {
-                return Card(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(24),
+      appBar: AppBar(title: const Text('Settings')),
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: ListView(
+            padding: const EdgeInsets.only(bottom: Spacing.xxl),
+            children: [
+              const _Section('Profile'),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Spacing.l),
+                child: TextField(
+                  controller: _name,
+                  maxLength: 32,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _saveName(),
+                  decoration: InputDecoration(
+                    labelText: 'Your name',
+                    helperText: 'Shown to devices on the network',
+                    prefixIcon: const Icon(Icons.person_outline),
+                    suffixIcon: _nameChanged
+                        ? IconButton(
+                            tooltip: 'Save name',
+                            icon: const Icon(Icons.check),
+                            onPressed: _saveName,
+                          )
+                        : null,
                   ),
-                  elevation: 2,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 20,
-                      horizontal: 18,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(Icons.brightness_6, size: 28),
-                            const SizedBox(width: 10),
-                            Text(
-                              'Theme',
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.bold,
-                                // color: colorScheme.primary,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Choose your preferred theme mode.',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: colorScheme.onSurface.withValues(alpha: .6),
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-                        const ThemeModePicker(),
-                        const SystemColorsSwitch(),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-            const SizedBox(height: 32),
-            // Add more settings sections here if needed
-            Center(
-              child: Text(
-                'AirChat v1.1.0',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurface.withValues(alpha: .5),
-                  fontStyle: FontStyle.italic,
                 ),
               ),
-            ),
-          ],
+              const _Section('Appearance'),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: Spacing.l),
+                child: ThemeModePicker(),
+              ),
+              const SystemColorsSwitch(),
+              const _Section('Notifications'),
+              ValueListenableBuilder(
+                valueListenable: _box.listenable(
+                  keys: [SettingsKeys.messageNotifications],
+                ),
+                builder: (context, box, _) => SwitchListTile(
+                  secondary: const Icon(Icons.notifications_outlined),
+                  title: const Text('Message notifications'),
+                  subtitle: const Text('While AirChat is in the background'),
+                  value:
+                      box.get(
+                            SettingsKeys.messageNotifications,
+                            defaultValue: true,
+                          )
+                          as bool,
+                  onChanged: (v) =>
+                      box.put(SettingsKeys.messageNotifications, v),
+                ),
+              ),
+              const _Section('Network'),
+              FutureBuilder(
+                future: _addresses,
+                builder: (context, snap) {
+                  final list = snap.data ?? const <String>[];
+                  return ListTile(
+                    leading: const Icon(Icons.lan_outlined),
+                    title: const Text('This device'),
+                    subtitle: Text(switch (snap.connectionState) {
+                      ConnectionState.done when list.isEmpty =>
+                        'No network connection',
+                      ConnectionState.done =>
+                        list.map((a) => '$a:${connection.tcpPort}').join('\n'),
+                      _ => 'Looking up addresses…',
+                    }),
+                  );
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.add_link),
+                title: const Text('Connect by address'),
+                subtitle: const Text('For networks that block discovery'),
+                onTap: () => unawaited(showConnectByAddressDialog(context)),
+              ),
+              const _Section('About'),
+              const AboutListTile(
+                icon: Icon(Icons.info_outline),
+                applicationName: 'AirChat',
+                applicationLegalese:
+                    'Private chat, files and calls over your local network.',
+                child: Text('About AirChat and licences'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Section extends StatelessWidget {
+  const _Section(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        Spacing.l,
+        Spacing.xl,
+        Spacing.l,
+        Spacing.s,
+      ),
+      child: Text(
+        title,
+        style: theme.textTheme.titleSmall?.copyWith(
+          color: theme.colorScheme.primary,
         ),
       ),
     );

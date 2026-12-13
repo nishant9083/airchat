@@ -548,6 +548,13 @@ class ChatService {
     if (deleteMedia) await _deleteFiles(removed);
   }
 
+  /// Deletes the conversation and the contact; with [deleteMedia] also the
+  /// files. The peer reappears if it connects again.
+  Future<void> deleteChat(String peerId, {bool deleteMedia = false}) async {
+    await clearConversation(peerId, deleteMedia: deleteMedia);
+    await _peers.delete(peerId);
+  }
+
   static Future<void> _deleteFiles(List<MessageRow> rows) async {
     for (final row in rows) {
       final path = row.filePath;

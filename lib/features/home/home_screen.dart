@@ -1,11 +1,8 @@
 import 'dart:async';
-import 'dart:io';
-
 import 'package:airchat/app/providers/connection_state_provider.dart';
 import 'package:airchat/core/logging/log.dart';
 import 'package:airchat/core/notifications/notification_util.dart';
-import 'package:airchat/features/home/home_screen_desktop.dart';
-import 'package:airchat/features/home/home_screen_mobile.dart';
+import 'package:airchat/features/home/home_shell.dart';
 import 'package:airchat/features/onboarding/display_name_prompt.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,12 +16,8 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+    with WidgetsBindingObserver {
   String? _error;
-  late TabController _tabController;
-
-  final TextEditingController _searchController = TextEditingController();
-  bool _isChatTab = true;
 
   // Read once: ref can't be used in dispose().
   late final ConnectionService _connection = ref.read(
@@ -35,18 +28,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _tabController = TabController(length: 3, vsync: this);
-    _tabController.addListener(() {
-      if (_tabController.index == 0) {
-        setState(() {
-          _isChatTab = true;
-        });
-      } else {
-        setState(() {
-          _isChatTab = false;
-        });
-      }
-    });
     final connProvider = ref.read(connectionStateProvider);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await showDisplayNamePrompt(context);
@@ -96,9 +77,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _tabController.dispose();
     unawaited(_connection.stopDiscovery());
-    _searchController.dispose();
     super.dispose();
   }
 
@@ -121,31 +100,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   }
 
   void _stopDiscovery() {
-    final connProvider = ref.read(connectionStateProvider);
-    connProvider.setDiscovering(false);
-    _connection.stopDiscovery();
+    ref.read(connectionStateProvider).setDiscovering(false);
+    unawaited(_connection.stopDiscovery());
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
-      return HomeScreenDesktop(
-        error: _error,
-        tabController: _tabController,
-        searchController: _searchController,
-        isChatTab: _isChatTab,
-        startDiscovery: _startDiscovery,
-        stopDiscovery: _stopDiscovery,
-      );
-    } else {
-      return HomeScreenMobile(
-        error: _error,
-        tabController: _tabController,
-        searchController: _searchController,
-        isChatTab: _isChatTab,
-        startDiscovery: _startDiscovery,
-        stopDiscovery: _stopDiscovery,
-      );
-    }
-  }
+  Widget build(BuildContext context) => HomeShell(
+    discoveryError: _error,
+    onStartDiscovery: () =>
+        unawaited(_startDiscovery(ref.read(connectionStateProvider))),
+    onStopDiscovery: _stopDiscovery,
+  );
 }

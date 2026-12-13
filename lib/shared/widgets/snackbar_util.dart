@@ -1,39 +1,31 @@
+import 'package:airchat/shared/layout/window_size.dart';
 import 'package:material_ui/material_ui.dart';
 
-class SnackbarUtil {
-  /// Shows a [SnackBar] with the given [message].
-  ///
-  /// [context] is required. Optionally customize [backgroundColor], [duration], and [action].
+/// Short messages at the bottom of the screen, styled by the theme
+/// (`snackBarTheme` in `app/theme/app_theme.dart`).
+abstract final class SnackbarUtil {
+  /// Shows [message], replacing any snack bar already showing. On wide
+  /// windows it is limited to a readable width instead of spanning the
+  /// window.
   static void show(
     BuildContext context, {
     required String message,
     Color? backgroundColor,
-    Duration duration = const Duration(seconds: 2),
+    Duration duration = const Duration(seconds: 3),
     SnackBarAction? action,
   }) {
-    final isDesktop = [
-      TargetPlatform.macOS,
-      TargetPlatform.windows,
-      TargetPlatform.linux,
-    ].contains(Theme.of(context).platform);
-
-    final snackBar = SnackBar(
-      content: Text(
-        message,
-        style: TextStyle(fontSize: isDesktop ? 14 : null, color: Colors.white),
-      ),
-      backgroundColor: backgroundColor ?? Colors.indigo[600],
-      duration: duration,
-      action: action,
-      behavior: SnackBarBehavior.floating,
-      margin: isDesktop
-          ? const EdgeInsets.symmetric(horizontal: 400, vertical: 24)
-          : null,
-      shape: isDesktop
-          ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))
-          : null,
-      elevation: isDesktop ? 8 : null,
-    );
-    ScaffoldMessenger.of(context).showSnackBar(snackBar);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor: backgroundColor,
+          duration: duration,
+          action: action,
+          width: context.windowSize == WindowSize.compact ? null : 480,
+        ),
+      );
   }
 }

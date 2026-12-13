@@ -1,27 +1,38 @@
 # Settings
 
+One settings page on every platform (`/settings`), at most 640 wide so it
+reads well on desktop.
+
 ## Files
 
 | File | Role |
 |---|---|
-| `features/settings/settings_screen.dart` | Mobile settings: display name, theme |
-| `features/settings/desktop_settings.dart` | Desktop settings page: display name, theme, notifications toggle |
-| `features/settings/widgets/theme_mode_picker.dart` | Light/Dark/System picker and the *Match system colours* switch, shared by both screens |
+| `features/settings/settings_screen.dart` | The page: profile, appearance, notifications, network, about |
+| `features/settings/widgets/theme_mode_picker.dart` | Light/Dark/System picker and the *Match system colours* switch |
 
 ## Options
 
-| Option | Stored as | Effect |
-|---|---|---|
-| Display name | `displayName` | Sent in discovery and messages. Other devices see it after discovery restarts |
-| Theme | `themeMode` | Applied immediately through `themeModeProvider` |
-| Match system colours | `useSystemColors` | Builds the colours from the platform accent instead of the brand blue. Shown only where the platform has an accent (Android 12+, Windows, macOS, Linux). See [design system](../architecture/design-system.md) |
-| Notifications (desktop) | `notifications` | Stored only; not yet used to suppress notifications |
+| Section | Option | Stored as | Effect |
+|---|---|---|---|
+| Profile | Your name | `displayName` | Saved with the check button or Enter. If discovery is running it restarts, so other devices see the new name right away |
+| Appearance | Theme | `themeMode` | Applied immediately through `themeModeProvider` |
+| Appearance | Match system colours | `useSystemColors` | Builds the colours from the platform accent instead of the brand blue. Shown only where the platform has an accent (Android 12+, Windows, macOS, Linux). See [design system](../architecture/design-system.md) |
+| Notifications | Message notifications | `messageNotifications` (default on) | When off, no notification is shown for new messages. Incoming call alerts are not affected |
+| Network | This device | — | This device's addresses and TCP port, for connecting by address from another device |
+| Network | Connect by address | — | Opens the [connect by address](home.md#connect-by-address) dialog |
+| About | About AirChat and licences | — | App name and the licences page, including the bundled Poppins font |
 
-## Removed in 1.1
+Message notifications are only ever shown while AirChat is in the
+background (see [chat](chat.md#notifications)).
 
-The "Auto accept / auto connect / auto advertise / auto discover" toggles
-were left over from the Android Nearby version and did nothing on LAN.
-Their stored values are ignored.
+## Removed
+
+- **1.1:** the "Auto accept / auto connect / auto advertise / auto discover"
+  toggles, left over from the Android Nearby version. They did nothing on
+  LAN; their stored values are ignored.
+- **M3:** the separate desktop settings page. Its notifications switch
+  saved a `notifications` value that was never used; it is ignored, and the
+  new switch starts on.
 
 ## Tests
 

@@ -1,10 +1,7 @@
-import 'dart:io';
-
 import 'package:airchat/features/calls/call_peer.dart';
 import 'package:airchat/features/calls/calling_screen.dart';
 import 'package:airchat/features/chat/chat_screen.dart';
 import 'package:airchat/features/home/home_screen.dart';
-import 'package:airchat/features/settings/desktop_settings.dart';
 import 'package:airchat/features/settings/settings_screen.dart';
 import 'package:airchat/shared/media/image_viewer.dart';
 import 'package:airchat/shared/media/video_viewer.dart';
@@ -17,8 +14,8 @@ abstract final class AppRoutes {
   static const home = '/';
   static const settings = '/settings';
 
-  /// `/chat/<peerId>`: one conversation (phones; desktop shows chats in a
-  /// pane of the home screen).
+  /// `/chat/<peerId>`: one conversation as a page (windows too narrow to
+  /// show it beside the chat list).
   static const chat = '/chat/:peerId';
 
   /// `/call/<peerId>?name=<display name>`: the full calling screen.
@@ -48,9 +45,6 @@ class MediaViewerArgs {
   final bool video;
 }
 
-bool get _isDesktop =>
-    Platform.isWindows || Platform.isLinux || Platform.isMacOS;
-
 /// Builds the router. Kept separate from [routerProvider] so tests can
 /// create one with another initial location.
 GoRouter createRouter({String initialLocation = AppRoutes.home}) => GoRouter(
@@ -59,8 +53,7 @@ GoRouter createRouter({String initialLocation = AppRoutes.home}) => GoRouter(
     GoRoute(path: AppRoutes.home, builder: (_, _) => const HomeScreen()),
     GoRoute(
       path: AppRoutes.settings,
-      builder: (_, _) =>
-          _isDesktop ? const DesktopSettingsPage() : const SettingsScreen(),
+      builder: (_, _) => const SettingsScreen(),
     ),
     GoRoute(
       path: AppRoutes.chat,

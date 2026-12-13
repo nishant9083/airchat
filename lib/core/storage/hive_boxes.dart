@@ -31,6 +31,10 @@ abstract final class SettingsKeys {
   /// default false).
   static const String useSystemColors = 'useSystemColors';
 
+  /// Show a notification for new messages while the app is in the
+  /// background (bool, default true).
+  static const String messageNotifications = 'messageNotifications';
+
   /// True once v1 chat history has been copied into the database.
   static const String historyImported = 'historyImported';
 

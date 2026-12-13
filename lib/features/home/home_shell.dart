@@ -1,0 +1,324 @@
+import 'dart:async';
+
+import 'package:airchat/app/providers/connection_state_provider.dart';
+import 'package:airchat/app/router.dart';
+import 'package:airchat/app/theme/tokens.dart';
+import 'package:airchat/core/logging/log.dart';
+import 'package:airchat/data/providers.dart';
+import 'package:airchat/features/chat/chat_view.dart';
+import 'package:airchat/features/chat/widgets/contact_info.dart';
+import 'package:airchat/features/home/widgets/call_log_list.dart';
+import 'package:airchat/features/home/widgets/chat_list.dart';
+import 'package:airchat/features/home/widgets/empty_state.dart';
+import 'package:airchat/features/home/widgets/exit_popup.dart';
+import 'package:airchat/features/home/widgets/nearby_list.dart';
+import 'package:airchat/shared/layout/window_size.dart';
+import 'package:airchat/shared/widgets/peer_avatar.dart';
+import 'package:airchat/transport/connection_service.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// The home screen's sections.
+enum HomeTab {
+  chats('Chats', Icons.chat_bubble_outline, Icons.chat_bubble),
+  nearby('Nearby', Icons.wifi_tethering, Icons.wifi_tethering),
+  calls('Calls', Icons.call_outlined, Icons.call);
+
+  const HomeTab(this.label, this.icon, this.selectedIcon);
+
+  final String label;
+  final IconData icon;
+  final IconData selectedIcon;
+}
+
+/// The home screen's layout, one for every window size:
+///
+/// * compact: one pane, bottom navigation bar; chats open as pages;
+/// * medium: one pane, navigation rail;
+/// * expanded: rail, list and the open chat side by side;
+/// * large: as expanded, with room for contact info beside the chat.
+///
+/// See `docs/features/home.md`.
+class HomeShell extends ConsumerStatefulWidget {
+  const HomeShell({
+    super.key,
+    required this.onStartDiscovery,
+    required this.onStopDiscovery,
+    this.discoveryError,
+  });
+
+  final VoidCallback onStartDiscovery;
+  final VoidCallback onStopDiscovery;
+  final String? discoveryError;
+
+  @override
+  ConsumerState<HomeShell> createState() => _HomeShellState();
+}
+
+class _HomeShellState extends ConsumerState<HomeShell> {
+  HomeTab _tab = HomeTab.chats;
+  final _search = TextEditingController();
+
+  /// The chat shown beside the list on wide windows.
+  String? _openPeerId;
+
+  /// Whether contact info shows beside the open chat (large windows).
+  bool _infoOpen = false;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  /// Opens the chat with [peerId]: beside the list when there is room,
+  /// otherwise as a page. [name] adds the device as a contact first (from
+  /// Nearby). Connects in the background if it is on the network.
+  Future<void> _open(String peerId, {String? name}) async {
+    if (name != null) {
+      await ref.read(chatServiceProvider).ensurePeer(peerId, displayName: name);
+    }
+    if (ref.read(connectionStateProvider).presenceOf(peerId) ==
+        Presence.available) {
+      unawaited(
+        ref
+            .read(connectionServiceProvider)
+            .connectToDevice(peerId)
+            .catchError((Object e) => log('Connect to $peerId failed: $e')),
+      );
+    }
+    if (!mounted) return;
+    if (context.windowSize.showsTwoPanes) {
+      setState(() => _openPeerId = peerId);
+    } else {
+      await context.openChat(peerId);
+    }
+  }
+
+  void _select(HomeTab tab) {
+    if (tab == _tab) return;
+    setState(() {
+      _tab = tab;
+      _search.clear();
+    });
+  }
+
+  Future<void> _onBack() async {
+    if (_tab != HomeTab.chats) {
+      _select(HomeTab.chats);
+      return;
+    }
+    final exit = await showExitDialog(context) ?? false;
+    if (exit) unawaited(SystemNavigator.pop());
+  }
+
+  Widget _list() => switch (_tab) {
+    HomeTab.chats => ChatList(
+      query: _search.text,
+      selectedPeerId: _openPeerId,
+      onOpen: _open,
+      onFindDevices: () => _select(HomeTab.nearby),
+    ),
+    HomeTab.nearby => NearbyList(
+      query: _search.text,
+      error: widget.discoveryError,
+      onStartDiscovery: widget.onStartDiscovery,
+      onStopDiscovery: widget.onStopDiscovery,
+      onOpen: (id, name) => _open(id, name: name),
+    ),
+    HomeTab.calls => CallLogList(query: _search.text, onOpen: _open),
+  };
+
+  Widget _searchField() => Padding(
+    padding: const EdgeInsets.fromLTRB(
+      Spacing.l,
+      Spacing.xs,
+      Spacing.l,
+      Spacing.s,
+    ),
+    child: SearchBar(
+      controller: _search,
+      hintText: 'Search ${_tab.label.toLowerCase()}',
+      leading: const Icon(Icons.search),
+      elevation: const WidgetStatePropertyAll(0),
+      constraints: const BoxConstraints(minHeight: 48),
+      onChanged: (_) => setState(() {}),
+      trailing: [
+        if (_search.text.isNotEmpty)
+          IconButton(
+            tooltip: 'Clear search',
+            icon: const Icon(Icons.close),
+            onPressed: () => setState(_search.clear),
+          ),
+      ],
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final size = context.windowSize;
+    final unread = ref.watch(unreadTotalProvider).value ?? 0;
+
+    Widget icon(HomeTab tab, {required bool selected}) {
+      final i = Icon(selected ? tab.selectedIcon : tab.icon);
+      return tab == HomeTab.chats && unread > 0
+          ? Badge(label: Text(unread > 99 ? '99+' : '$unread'), child: i)
+          : i;
+    }
+
+    final listPane = Column(
+      children: [
+        _searchField(),
+        Expanded(child: _list()),
+      ],
+    );
+
+    final Widget body;
+    if (!size.usesRail) {
+      body = Scaffold(
+        appBar: AppBar(
+          title: const Text('AirChat'),
+          actions: [_settingsButton(context)],
+        ),
+        body: listPane,
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _tab.index,
+          onDestinationSelected: (i) => _select(HomeTab.values[i]),
+          destinations: [
+            for (final tab in HomeTab.values)
+              NavigationDestination(
+                icon: icon(tab, selected: false),
+                selectedIcon: icon(tab, selected: true),
+                label: tab.label,
+              ),
+          ],
+        ),
+      );
+    } else {
+      final openPeer = size.showsTwoPanes ? _openPeerId : null;
+      final showInfo =
+          size == WindowSize.large && _infoOpen && openPeer != null;
+      body = Scaffold(
+        body: SafeArea(
+          child: Row(
+            children: [
+              NavigationRail(
+                selectedIndex: _tab.index,
+                onDestinationSelected: (i) => _select(HomeTab.values[i]),
+                labelType: NavigationRailLabelType.all,
+                groupAlignment: -0.9,
+                trailing: Expanded(
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: Spacing.l),
+                      child: _settingsButton(context),
+                    ),
+                  ),
+                ),
+                destinations: [
+                  for (final tab in HomeTab.values)
+                    NavigationRailDestination(
+                      icon: icon(tab, selected: false),
+                      selectedIcon: icon(tab, selected: true),
+                      label: Text(tab.label),
+                    ),
+                ],
+              ),
+              const VerticalDivider(width: 1),
+              if (!size.showsTwoPanes)
+                Expanded(
+                  child: _ListWithTitle(title: _tab.label, child: listPane),
+                )
+              else ...[
+                SizedBox(
+                  width: 360,
+                  child: _ListWithTitle(title: _tab.label, child: listPane),
+                ),
+                const VerticalDivider(width: 1),
+                Expanded(
+                  child: openPeer == null
+                      ? const EmptyState(
+                          icon: Icons.forum_outlined,
+                          title: 'AirChat',
+                          message:
+                              'Pick a chat, or find devices on this network '
+                              'under Nearby.',
+                        )
+                      : CallbackShortcuts(
+                          bindings: {
+                            const SingleActivator(
+                              LogicalKeyboardKey.escape,
+                            ): () =>
+                                setState(() => _openPeerId = null),
+                          },
+                          child: ChatView(
+                            key: const ValueKey('detail'),
+                            peerId: openPeer,
+                            infoOpen: showInfo,
+                            onToggleInfo: size == WindowSize.large
+                                ? () => setState(() => _infoOpen = !_infoOpen)
+                                : null,
+                          ),
+                        ),
+                ),
+                if (showInfo) ...[
+                  const VerticalDivider(width: 1),
+                  SizedBox(
+                    width: 340,
+                    child: Material(
+                      child: ContactInfo(
+                        peerId: openPeer,
+                        onClose: () => setState(() => _infoOpen = false),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ],
+          ),
+        ),
+      );
+    }
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_onBack());
+      },
+      child: body,
+    );
+  }
+
+  Widget _settingsButton(BuildContext context) => IconButton(
+    tooltip: 'Settings',
+    icon: const Icon(Icons.settings_outlined),
+    onPressed: () => context.openSettings(),
+  );
+}
+
+/// The list pane's title on rail layouts (compact layouts use the app bar).
+class _ListWithTitle extends StatelessWidget {
+  const _ListWithTitle({required this.title, required this.child});
+
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(
+          Spacing.xl,
+          Spacing.l,
+          Spacing.xl,
+          Spacing.s,
+        ),
+        child: Text(title, style: Theme.of(context).textTheme.headlineSmall),
+      ),
+      Expanded(child: child),
+    ],
+  );
+}

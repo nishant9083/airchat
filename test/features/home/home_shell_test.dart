@@ -1,0 +1,172 @@
+import 'dart:io';
+
+import 'package:airchat/app/theme/app_theme.dart';
+import 'package:airchat/core/storage/hive_boxes.dart';
+import 'package:airchat/data/chat_service.dart';
+import 'package:airchat/data/db/app_database.dart';
+import 'package:airchat/data/providers.dart';
+import 'package:airchat/data/repositories/message_repository.dart';
+import 'package:airchat/data/repositories/peer_repository.dart';
+import 'package:airchat/features/chat/chat_view.dart';
+import 'package:airchat/features/home/home_shell.dart';
+import 'package:airchat/transport/connection_service.dart';
+import 'package:airchat/transport/lan/lan_connection_service.dart';
+import 'package:drift/drift.dart' show Value;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_ce/hive.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/chat_service_test.dart' show FakeTransport;
+import '../../data/test_db.dart';
+import '../../transport/connection_service_test.dart' show FakeAudio;
+
+void main() {
+  late Directory dir;
+  late AppDatabase db;
+  late FakeTransport transport;
+  late ConnectionService connection;
+
+  setUp(() async {
+    dir = await Directory.systemTemp.createTemp('airchat_shell_');
+    Hive.init(dir.path);
+    await Hive.openBox<dynamic>(HiveBoxes.settings);
+    db = openTestDatabase();
+    transport = FakeTransport();
+    connection = ConnectionService(LanConnectionService(), audio: FakeAudio());
+  });
+
+  tearDown(() async {
+    await db.close();
+    await Hive.close();
+    await dir.delete(recursive: true);
+  });
+
+  Future<void> addChat(String id, String name, {int unread = 0}) async {
+    final at = DateTime(2026, 12, 13, 9);
+    await PeerRepository(db).recordSeen(id, displayName: name);
+    await db
+        .into(db.messages)
+        .insert(textMessage(id, '$id-0', at: at, body: 'hello from $name'));
+    for (var i = 0; i < unread; i++) {
+      await db
+          .into(db.messages)
+          .insert(
+            textMessage(
+              id,
+              '$id-u$i',
+              at: at.add(Duration(minutes: i + 1)),
+              body: 'unread $i',
+            ).copyWith(isRead: const Value(false)),
+          );
+    }
+  }
+
+  /// Lets database queries run (on the real clock) and rebuilds, a few
+  /// times, so streams that depend on each other all deliver.
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 4; i++) {
+      await tester.runAsync(() => Future<void>.delayed(Durations.short2));
+      await tester.pump();
+    }
+  }
+
+  Future<void> pumpShell(WidgetTester tester, Size size) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final chat = ChatService(
+      peers: PeerRepository(db),
+      messages: MessageRepository(db),
+      transport: transport,
+      sentFilesDir: () async => dir.path,
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          chatServiceProvider.overrideWithValue(chat),
+          connectionServiceProvider.overrideWithValue(connection),
+        ],
+        child: MaterialApp(
+          theme: AirChatTheme.light(),
+          home: HomeShell(onStartDiscovery: () {}, onStopDiscovery: () {}),
+        ),
+      ),
+    );
+    await settle(tester);
+  }
+
+  /// Unmounts the app so database streams close, and lets drift's cleanup
+  /// timers fire inside the fake clock.
+  Future<void> unmount(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  }
+
+  testWidgets('phones get a bottom bar and an empty chat list', (tester) async {
+    await pumpShell(tester, const Size(400, 800));
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(NavigationRail), findsNothing);
+    expect(find.text('No chats yet'), findsOneWidget);
+
+    await tester.tap(find.text('Find devices'));
+    await tester.pump();
+    expect(find.text('No devices found yet'), findsOneWidget);
+    expect(find.text('Connect by address'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('tablets get a rail and one pane', (tester) async {
+    await pumpShell(tester, const Size(700, 900));
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.textContaining('Pick a chat'), findsNothing);
+    expect(find.text('Chats'), findsWidgets);
+    await unmount(tester);
+  });
+
+  testWidgets('wide windows show the list and the open chat side by side', (
+    tester,
+  ) async {
+    await tester.runAsync(() => addChat('bob', 'Bob', unread: 2));
+    await pumpShell(tester, const Size(1000, 800));
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.textContaining('Pick a chat'), findsOneWidget);
+
+    // The tile shows the newest message and the unread count, also on the
+    // Chats destination.
+    expect(find.text('unread 1'), findsOneWidget);
+    expect(find.text('3'), findsNWidgets(2));
+
+    await tester.tap(find.text('Bob'));
+    await settle(tester);
+    expect(find.byType(ChatView), findsOneWidget);
+    expect(find.text('hello from Bob'), findsOneWidget);
+    expect(find.textContaining('Pick a chat'), findsNothing);
+
+    // Opening marks it read.
+    expect(find.text('3'), findsNothing);
+    await unmount(tester);
+  });
+
+  testWidgets('search filters the chat list', (tester) async {
+    await tester.runAsync(() async {
+      await addChat('bob', 'Bob');
+      await addChat('carol', 'Carol');
+    });
+    await pumpShell(tester, const Size(400, 800));
+    expect(find.text('Bob'), findsOneWidget);
+    expect(find.text('Carol'), findsOneWidget);
+
+    await tester.enterText(find.byType(SearchBar), 'car');
+    await tester.pump();
+    expect(find.text('Bob'), findsNothing);
+    expect(find.text('Carol'), findsOneWidget);
+
+    await tester.enterText(find.byType(SearchBar), 'zed');
+    await tester.pump();
+    expect(find.text('No matches'), findsOneWidget);
+    await unmount(tester);
+  });
+}

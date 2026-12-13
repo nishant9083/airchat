@@ -9,17 +9,40 @@ All notable changes to AirChat. Versions follow `pubspec.yaml`.
   with readable contrast checked in tests for light and dark.
 - **Match system colours** (Settings): use your wallpaper colour (Android
   12+) or accent colour (Windows, macOS, Linux).
-- Window size classes, so layouts can adapt to the window instead of the
-  platform.
+- **One adaptive layout on every platform.** Phones get a bottom bar,
+  tablets a navigation rail, and wide windows the chat list and the open
+  chat side by side, with contact info as a third pane on large screens.
+  Chosen by window width, so a narrow desktop window works like a phone.
+- **Nearby** tab listing devices on the network, with the discovery switch
+  and connect by address in one place.
+- **Search** in chats, nearby devices and calls.
+- **Contact info**: presence or last seen, security code status, and
+  everything shared in the chat.
+- **Day separators** in chats, avatars with a presence dot, and an unread
+  badge on Chats.
+- **Message notifications** switch in Settings, now honoured on every
+  platform. Settings also shows this device's addresses.
+- On desktop, **Enter** sends and **Shift+Enter** adds a line; **Esc**
+  closes the open chat.
 
 ### Changed
 - **The Poppins font is bundled** instead of downloaded at runtime, so text
   looks right offline. Its licence is on the licences page.
 - Message bubbles, ticks and the voice-note player take their colours from
   the theme. In dark mode, sent bubbles no longer blend into the background.
+- The chat, the home screen and settings are each one screen instead of
+  separate phone and desktop versions, so features no longer differ by
+  platform.
+- **Delete chat** now offers to delete the chat's media from the device.
+- Voice notes start with a tap on every platform (before: tap on Windows,
+  long-press elsewhere), with pause, discard and send.
+- Clearer wording: "On this network" and "Last seen …" instead of "Not
+  Available".
 
 ### Removed
 - `google_fonts`.
+- The **Status** tab ("coming soon") and the **Forward** and **Mute**
+  buttons that only said "not implemented".
 
 ## Unreleased: core rewrite (M2)
 

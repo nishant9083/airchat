@@ -6,15 +6,27 @@ One conversation: text, images, video, voice notes, files and the call log.
 
 | File | Role |
 |---|---|
-| `features/chat/chat_screen.dart` | Mobile chat screen |
-| `features/chat/desktop_chat_section.dart` | Desktop chat pane (shown beside the list) |
+| `features/chat/chat_view.dart` | The conversation: header, messages, selection, composer. Used as a page and as the home screen's detail pane |
+| `features/chat/chat_screen.dart` | `ChatView` as a page (`/chat/<peerId>`) |
+| `features/chat/open_attachment.dart` | Opens images and videos in the viewer, other files in the system app |
 | `features/chat/media_selection.dart` | Pick image/video/file/camera and hand it to `ChatService.sendAttachment` |
-| `features/chat/widgets/chat_screen_helpers.dart` | Message bubbles per type, progress bars, status labels |
-| `features/chat/widgets/audio_recorder.dart` | Hold-to-record voice notes |
+| `features/chat/widgets/message_bubble.dart` | Bubbles for every message type, the status line, day separators, system notices |
+| `features/chat/widgets/composer.dart` | Text field, attachment sheet, send and record |
+| `features/chat/widgets/contact_info.dart` | Contact details, security code, shared media and files |
+| `features/chat/widgets/chat_dialogs.dart` | Confirmations for deleting messages and clearing or deleting a chat |
+| `features/chat/widgets/audio_recorder.dart` | Voice notes |
 | `features/chat/widgets/security_code_dialog.dart` | Security code (safety number), verify, accept a changed key |
 
-> The mobile and desktop versions duplicate a lot of logic. M3 merges them
-> into one adaptive chat view.
+The same `ChatView` is used everywhere; only where it sits changes with the
+window size (see [home](home.md#layout)).
+
+## Header
+
+Avatar with presence dot, name, and status: **Connected**, **On this
+network**, or *Last seen …* when offline. Tapping the name, or the info
+button, shows [contact info](#contact-info). The call button starts a voice
+call; when the peer isn't connected it says so instead. The menu holds
+**Security code** and **Clear chat**.
 
 ## Loading messages
 
@@ -22,7 +34,20 @@ The screen watches `conversationProvider` (see
 [storage](../data/storage.md#reading-providers)): the newest 100 messages,
 then 100 more each time the user scrolls near the oldest. The list is
 reversed, newest at the bottom, so new messages show up without scrolling
-code. Opening a chat marks its messages read.
+code. Messages from different days are separated by a label (*Today*,
+*Yesterday*, the weekday, or the date). Opening a chat marks its messages
+read; an empty chat says hello and that messages stay on the local network.
+
+## Composer
+
+One row: the attach button inside the field, the text, and on phones a
+camera button while the field is empty. The button on the right records a
+voice note when the field is empty and sends otherwise. The field grows to
+six lines. On desktop **Enter** sends and **Shift+Enter** starts a new
+line; on phones the keyboard's return key adds a line.
+
+The attach button opens a sheet: **Camera** (phones), **Photo**, **Video**,
+**Audio** and **Document**.
 
 ## Sending while offline
 
@@ -61,8 +86,10 @@ arrive.
 
 ## Voice notes
 
-Recorded as WAV into `sent/` and sent from there (no extra copy). Only the
-microphone permission is requested. v1.0 also asked for storage permission,
+Tap the microphone to record; a sheet shows the running time with
+**Discard**, **Pause**/**Resume** and **Send**. Recorded as WAV into `sent/`
+and sent from there (no extra copy). Only the microphone permission is
+requested, the first time you record. v1.0 also asked for storage permission,
 which Android 13+ always denies, so recording failed there.
 
 ## Message status labels
@@ -85,12 +112,36 @@ messages show no status.
 
 Incoming attachments can only be opened once completely received.
 
+## Opening attachments
+
+Tapping a photo or video opens the full-screen viewer, where you can swipe
+through the chat's other photos (or videos) in order. Other files open in
+the system's default app. Attachments open only once completely received.
+
 ## Selection actions
 
-Long-press (mobile) or the hover menu (desktop) selects messages: copy
-(single text), delete (optionally deleting the media file too). **Clear
-chat** deletes every message with the peer and keeps the peer. **Forward** and **Mute notifications** are placeholders
-that show "not implemented".
+Long-press a message to select it; while selecting, taps add or remove
+messages and **Back** or the close button ends selection. **Copy** (when
+only text messages are selected) copies them oldest first, one per line.
+**Delete** asks first, and offers to delete media files from the device
+too. **Clear chat** (menu) deletes every message with the peer and keeps
+the contact. Forwarding and muting single chats are not built yet.
+
+## Contact info
+
+Avatar, name and presence or last seen; the **Security code** row (not
+exchanged yet, not verified, verified, or changed); then the chat's photos
+and videos in a grid and its files in a list, each opening like they do in
+the chat. On large windows it is a third pane beside the chat (the info
+button toggles it); otherwise it slides in from the side.
+
+## Notifications
+
+A notification is shown for an incoming message only while AirChat is in
+the background, and only if **Message notifications** is on in
+[settings](settings.md). The chat on screen is recorded in
+`connectionStateProvider.inChatUserId`; messages arriving there while the
+app is in the foreground are marked read straight away.
 
 ## Security notices and the security code
 
@@ -108,10 +159,11 @@ Chat menu → **Security code** opens `showSecurityCodeDialog`:
 
 Before the first v2 connection there is no key yet, and the dialog says so.
 
-## Connection status
+## Tests
 
-The app bar shows **Connected** when the peer has a ready, encrypted
-connection (`connectionStateProvider`), otherwise
-**Not Available**. The call button is only active when connected; sending
-messages is not (see the outbox above). On desktop the input hint says
-"Type a message (sent when connected)..." while offline.
+- `test/features/chat/message_bubble_test.dart`: the status line for each
+  delivery state (ticks, waiting, failed with retry, paused at N%),
+  bubble taps and long presses, and the chat-list previews.
+- `test/shared/format/time_format_test.dart`: list times, day separators,
+  last seen and sizes.
+- `test/features/home/home_shell_test.dart` opens a chat beside the list.

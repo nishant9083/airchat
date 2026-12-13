@@ -75,11 +75,20 @@ Future<ProviderContainer> bootstrap() async {
           AppLifecycleState.resumed,
       isChatOpen: (peerId) =>
           container.read(connectionStateProvider).inChatUserId == peerId,
-      notifyMessage: (title, body) => NotificationUtil.showNotification(
-        id: _notificationId(),
-        title: title,
-        body: body,
-      ),
+      notifyMessage: (title, body) async {
+        final enabled =
+            HiveBoxes.settingsBox.get(
+                  SettingsKeys.messageNotifications,
+                  defaultValue: true,
+                )
+                as bool;
+        if (!enabled) return;
+        await NotificationUtil.showNotification(
+          id: _notificationId(),
+          title: title,
+          body: body,
+        );
+      },
       notifyIncomingCall: (name) => NotificationUtil.showIncomingCall(
         id: _notificationId(),
         callerName: name,

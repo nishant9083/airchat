@@ -1,17 +1,78 @@
 # Home
 
-The first screen. It lists chats, nearby devices and the call log, and it
-connects network events to storage.
+The first screen: chats, nearby devices and the call log, in one layout that
+adapts to the window. It also starts discovery and the TCP server and
+follows the app lifecycle.
 
 ## Files
 
 | File | Role |
 |---|---|
-| `features/home/home_screen.dart` | Stateful shell: starts discovery and the TCP server, stores incoming messages and files, shows notifications, handles app lifecycle. Chooses the mobile or desktop layout |
-| `features/home/home_screen_mobile.dart` | Phone layout: tabs **Chats**, **Status** (placeholder, "coming soon") and **Calls**, plus a discovery button |
-| `features/home/home_screen_desktop.dart` | Desktop layout: sidebar list with the chat open beside it |
+| `features/home/home_screen.dart` | Starts discovery and the TCP server, handles app lifecycle, and shows `HomeShell` |
+| `features/home/home_shell.dart` | The adaptive layout: navigation, search, the list and (on wide windows) the open chat |
+| `features/home/widgets/chat_list.dart` | **Chats**: conversations with presence, last message, time and unread count |
+| `features/home/widgets/nearby_list.dart` | **Nearby**: devices on the network, the discovery switch, connect by address |
+| `features/home/widgets/call_log_list.dart` | **Calls**: call history with call-back buttons |
+| `features/home/widgets/empty_state.dart` | Icon, title, explanation and action for empty lists |
 | `features/home/widgets/exit_popup.dart` | "Exit App?" confirmation (closing ends all connections) |
 | `features/home/widgets/connect_by_address_dialog.dart` | **Connect by address**: IP and port of another device, and this device's own addresses to read out |
+
+## Layout
+
+The layout depends only on the window's width
+([window size classes](../architecture/design-system.md#layout)), not on the
+platform, so a phone in landscape, a tablet and a narrow desktop window all
+get what fits:
+
+| Width | Navigation | Content |
+|---|---|---|
+| Compact (< 600) | Bottom navigation bar; app bar with settings | The list; a chat opens as its own page (`/chat/<peerId>`) |
+| Medium (600–839) | Navigation rail, settings at the bottom | The list; chats open as pages |
+| Expanded (840–1199) | Rail | List (360 wide) and the open chat side by side |
+| Large (≥ 1200) | Rail | As expanded; the info button shows contact info in a third pane |
+
+On two-pane layouts **Esc** closes the open chat. If the window becomes too
+narrow for two panes, the open chat is hidden and the list shows again.
+
+The **Chats** destination carries a badge with the total unread count
+(`unreadTotalProvider`). A search bar above each list filters it by name;
+switching destination clears it.
+
+On Android, **Back** on the home screen first returns to Chats, then asks
+before closing the app.
+
+## Lists
+
+- **Chats** (`chatListProvider`): each contact with an avatar and presence
+  dot (green connected, accent colour on the network), the last message
+  (with an icon for photos, videos, audio, files and calls, and "You:" for
+  your own), the time and the unread count. Most recently active first.
+  Long-press or right-click a chat for **Delete chat**, which deletes the
+  conversation and the contact, optionally with their media
+  (`ChatService.deleteChat`). The contact reappears if the device connects
+  again.
+- **Nearby**: every device announcing itself on the network, plus connected
+  devices that don't announce (for example connected by address); connected
+  first, then by name. Tapping one adds it as a contact
+  (`ChatService.ensurePeer`) and opens the chat. The **Find devices** switch
+  starts and stops discovery; when off, other devices can still connect to
+  this one. If discovery fails to start, an error card offers **Retry**.
+- **Calls** (`callLogProvider`): outgoing, incoming, missed (in red) and not
+  answered, with duration and time. Tapping opens the chat; the phone button
+  calls back.
+
+Opening a chat with a device that is on the network but not connected
+starts connecting in the background. The chat opens straight away, since
+messages wait in the outbox until the connection is up.
+
+## Connect by address
+
+From **Nearby** (and Settings → Network) a dialog connects to a device by IP
+and port when it doesn't show up by itself. It validates the address,
+connects (`ConnectionService.connectToAddress`), and explains failures in
+plain words (nobody answered, not AirChat, refused). It also lists this
+device's own addresses and port. See
+[discovery](../transport/discovery.md#direct).
 
 ## What happens on start
 
@@ -21,48 +82,22 @@ connects network events to storage.
    `connectionServiceProvider`).
 3. The TCP server starts (`ConnectionService.startServer`).
 
-The device list reads the transport's live list of discovered peers through
-`connectionStateProvider`. When the app comes back from the background,
-discovery is restarted. Tapping a chat opens `/chat/<peerId>` on phones
-([navigation](../architecture/navigation.md)).
-
-## Lists
-
-- **Chats** come from `chatListProvider`: each peer with their latest message
-  and unread count, most recently active first. Discovered devices you have
-  never chatted with are listed above them; tapping one creates the peer
-  (`ChatService.ensurePeer`) and opens the chat.
-- **Calls** come from `callLogProvider`.
-- Deleting a chat deletes the peer and, through the database's cascade, all
-  of their messages.
-
-## Connect by address
-
-The link icon in the header (both layouts) opens a dialog for when a device
-doesn't show up by itself. It validates the IP and port, connects
-(`ConnectionService.connectToAddress`), creates the peer so it appears in
-the chat list, and explains failures in plain words (nobody answered, not
-AirChat, refused). It also lists this device's own addresses and port. See
-[discovery](../transport/discovery.md#direct).
-
-## Incoming events
-
-`_setupEventListeners` subscribes to `discoveredDevicesStream` and updates
-`connectionStateProvider.discovered`. Incoming messages and files are stored
-by `ChatService` for the whole app lifetime (see
-[storage](../data/storage.md#writing-chatservice)), whether or not the home
-screen is showing.
+Incoming messages and files are stored by `ChatService` for the whole app
+lifetime (see [storage](../data/storage.md#writing-chatservice)), whether or
+not the home screen is showing.
 
 ## Lifecycle
 
 - **Resumed:** clears notifications; after being hidden, restarts discovery
-  so the peer list is fresh. Network changes are handled by the transport
+  so the device list is fresh. Network changes are handled by the transport
   itself ([discovery](../transport/discovery.md#network-changes)).
 - Other states are recorded in `connectionStateProvider.appState`, which
   `ChatService` checks to decide whether to notify and whether incoming
   messages count as read.
 
-## Layout choice
+## Tests
 
-Windows, macOS and Linux use the desktop layout; Android and iOS use mobile.
-M3 replaces this with one adaptive layout based on window width.
+`test/features/home/home_shell_test.dart` renders the shell at phone, tablet
+and desktop widths over an in-memory database: the navigation used at each
+size, the empty states, opening a chat beside the list (which clears its
+unread count) and search.

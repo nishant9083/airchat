@@ -84,21 +84,23 @@ airchat/
 
 | Folder | Contents |
 |---|---|
-| `features/home/` | `home_screen.dart` (discovery, lifecycle), `home_screen_mobile.dart`, `home_screen_desktop.dart`, `widgets/exit_popup.dart`, `widgets/connect_by_address_dialog.dart` |
-| `features/chat/` | `chat_screen.dart` (mobile), `desktop_chat_section.dart` (desktop), `media_selection.dart` (attach and send), `widgets/` (bubbles, audio recorder, security code dialog) |
-| `features/calls/` | `calling_screen.dart`, `call_state_provider.dart`, `call_event_listener.dart`, `call_peer.dart` (who a call is with), `call_overlay_service.dart` (draggable desktop call window), `widgets/call_overlay_widget.dart` |
-| `features/settings/` | `settings_screen.dart` (mobile), `desktop_settings.dart`, `widgets/theme_mode_picker.dart` |
+| `features/home/` | `home_screen.dart` (discovery, lifecycle), `home_shell.dart` (adaptive layout), `widgets/` (chat list, nearby list, call log, empty state, exit and connect-by-address dialogs) |
+| `features/chat/` | `chat_view.dart` (the conversation, page or pane), `chat_screen.dart` (as a page), `open_attachment.dart`, `media_selection.dart` (attach and send), `widgets/` (message bubble, composer, contact info, dialogs, audio recorder, security code dialog) |
+| `features/calls/` | `calling_screen.dart`, `call_state_provider.dart`, `call_event_listener.dart`, `call_peer.dart` (who a call is with), `start_call.dart` (start a call from any screen), `call_overlay_service.dart` (draggable desktop call window), `widgets/call_overlay_widget.dart` |
+| `features/settings/` | `settings_screen.dart` (every platform), `widgets/theme_mode_picker.dart` |
 | `features/onboarding/` | `display_name_prompt.dart` |
 
 ### Shared UI: `lib/shared/`
 
 | File | Purpose |
 |---|---|
+| `shared/format/time_format.dart` | Times, dates, last seen and file sizes as shown in the UI |
 | `shared/layout/window_size.dart` | Material 3 window size classes and `context.windowSize` |
 | `shared/media/audio_player.dart` | Voice-note player bubble |
 | `shared/media/image_viewer.dart` | Full-screen zoomable image gallery |
 | `shared/media/video_viewer.dart` | Video thumbnail and full-screen player |
-| `shared/widgets/snackbar_util.dart` | Consistent snackbars |
+| `shared/widgets/peer_avatar.dart` | Avatar with initial and presence dot; the `Presence` enum |
+| `shared/widgets/snackbar_util.dart` | Consistent snackbars (floating, at most 480 wide on large windows) |
 
 ## `test/`
 

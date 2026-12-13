@@ -7,9 +7,9 @@ routes live in `lib/app/router.dart`.
 
 | Path | Page | Notes |
 |---|---|---|
-| `/` | `HomeScreen` | Phone or desktop layout, chosen by platform |
-| `/settings` | `SettingsScreen` on phones, `DesktopSettingsPage` on desktop | |
-| `/chat/<peerId>` | `ChatScreen` | Phones. On desktop the chat opens in a pane of the home screen instead |
+| `/` | `HomeScreen` | One adaptive layout for every window size ([home](../features/home.md#layout)) |
+| `/settings` | `SettingsScreen` | Same page on every platform |
+| `/chat/<peerId>` | `ChatScreen` | Windows narrower than 840. Wider windows show the chat beside the list instead, without a route |
 | `/call/<peerId>?name=<name>` | `CallScreen` | The full calling screen (phones). On desktop calls use the floating window |
 | `/media` | `FullScreenImageViewer` or `VideoViewer` | Needs a `MediaViewerArgs` as `extra`; without one it redirects home |
 
@@ -27,9 +27,9 @@ await context.openSettings();
 unawaited(context.openMedia(MediaViewerArgs(paths: paths, initialIndex: i)));
 ```
 
-`push` completes when the page is popped. The phone home screen relies on
-this to clear "chat open" (used for read receipts and notifications) when
-you leave a chat.
+`push` completes when the page is popped. Which chat is on screen (used
+for read state) is recorded by `ChatView` itself when it appears and
+disappears, so it is right whether the chat is a page or a pane.
 
 Dialogs and bottom sheets still use `showDialog` / `Navigator.pop`, which
 work as before inside go_router.

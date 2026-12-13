@@ -1,3 +1,4 @@
+import 'package:airchat/shared/widgets/peer_avatar.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:airchat/transport/lan/lan_peer.dart';
 import 'package:flutter_riverpod/legacy.dart';
@@ -42,13 +43,24 @@ class ConnectionStateProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setInChatUserId(String? userId) {
-    inChatUserId = userId;
-    notifyListeners();
-  }
+  /// Records which chat is on screen, for notifications. Doesn't notify:
+  /// nothing on screen depends on it, and chats set it while mounting and
+  /// unmounting, when listeners must not rebuild.
+  void setInChatUserId(String? userId) => inChatUserId = userId;
 
   void setDiscovering(bool value) {
     discovering = value;
     notifyListeners();
+  }
+}
+
+extension PresenceOf on ConnectionStateProvider {
+  /// Whether [peerId] is connected, on the network, or offline.
+  Presence presenceOf(String peerId) {
+    if (connectedPeers.any((p) => p.userId == peerId)) {
+      return Presence.connected;
+    }
+    if (discovered.containsKey(peerId)) return Presence.available;
+    return Presence.offline;
   }
 }

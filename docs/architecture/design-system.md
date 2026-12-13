@@ -92,6 +92,10 @@ So a narrow desktop window gets the phone layout and a tablet the wide one.
 
 ## Status
 
-The theme, tokens and breakpoints are in place (M3 step 1). Screens still
-contain hard-coded colours and separate phone/desktop copies; M3 step 2
-rebuilds them on this system, one adaptive layout for every platform.
+- **Step 1:** theme, tokens and breakpoints.
+- **Step 2:** home, chat and settings are one adaptive layout built on
+  them, with no hard-coded colours. Fixed colours remain only where they
+  sit on top of photos and video (play buttons, progress over media).
+- Still to restyle: the calling screen and the desktop call window (with
+  M4's new calls), the media viewers and the first-run name prompt
+  (step 7).
