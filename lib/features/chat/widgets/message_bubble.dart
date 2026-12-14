@@ -354,6 +354,7 @@ class _Content extends StatelessWidget {
           return SizedBox(
             width: 280,
             child: AudioPlayerWidget(
+              peerId: msg.peerId,
               filePath: msg.filePath!,
               isMe: msg.outgoing,
             ),

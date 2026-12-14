@@ -8,8 +8,10 @@ import 'package:airchat/data/providers.dart';
 import 'package:airchat/data/repositories/message_repository.dart';
 import 'package:airchat/data/repositories/peer_repository.dart';
 import 'package:airchat/features/chat/chat_view.dart';
+import 'package:airchat/shared/media/voice_playback.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:airchat/transport/lan/lan_connection_service.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
@@ -124,6 +126,72 @@ void main() {
     expect(sent!.single.replyToId, 'q1');
     // The quote inside the new bubble repeats the original text.
     expect(find.text('Library at 5?'), findsNWidgets(2));
+    await unmount(tester);
+  });
+
+  testWidgets('the first message of a day sits at its side, not centred', (
+    tester,
+  ) async {
+    await pumpChat(tester);
+    // 'Library at 5?' is the oldest message, so it carries the day header.
+    // Theirs: against the left edge. Ours ('helo'): against the right.
+    expect(tester.getTopLeft(find.text('Library at 5?')).dx, lessThan(60));
+    expect(tester.getTopRight(find.text('helo')).dx, greaterThan(440));
+    await unmount(tester);
+  });
+
+  testWidgets('the chat keeps its voice-note player alive', (tester) async {
+    await pumpChat(tester);
+    // No voice note is on screen, yet the player lives: notes that scroll
+    // out of view keep playing because the chat, not the bubble, holds it.
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ChatView)),
+    );
+    expect(container.read(voicePlaybackProvider('bob').exists), isTrue);
+    await unmount(tester);
+  });
+
+  testWidgets('swipe right past the mark replies; a short swipe does not', (
+    tester,
+  ) async {
+    await pumpChat(tester);
+    await tester.drag(find.text('Library at 5?'), const Offset(40, 0));
+    await tester.pump(Durations.medium2);
+    expect(find.text('Replying to Bob'), findsNothing);
+
+    await tester.drag(find.text('Library at 5?'), const Offset(120, 0));
+    await tester.pump(); // the spring-back starts on this frame
+    await tester.pump(Durations.medium2);
+    expect(find.text('Replying to Bob'), findsOneWidget);
+    // It springs back to its place (.first: the reply preview repeats it).
+    expect(
+      tester.getTopLeft(find.text('Library at 5?').first).dx,
+      lessThan(60),
+    );
+
+    // Own messages too.
+    await tester.drag(find.text('helo'), const Offset(120, 0));
+    await tester.pump(Durations.medium2);
+    expect(find.text('Replying to yourself'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('a mouse drag or a swipe while selecting does not reply', (
+    tester,
+  ) async {
+    await pumpChat(tester);
+    await tester.drag(
+      find.text('Library at 5?'),
+      const Offset(120, 0),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump(Durations.medium2);
+    expect(find.text('Replying to Bob'), findsNothing);
+
+    await select(tester, 'helo');
+    await tester.drag(find.text('Library at 5?'), const Offset(120, 0));
+    await tester.pump(Durations.medium2);
+    expect(find.text('Replying to Bob'), findsNothing);
     await unmount(tester);
   });
 

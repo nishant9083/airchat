@@ -16,7 +16,9 @@ import 'package:airchat/features/chat/widgets/composer.dart';
 import 'package:airchat/features/chat/widgets/contact_info.dart';
 import 'package:airchat/features/chat/widgets/message_bubble.dart';
 import 'package:airchat/features/chat/widgets/security_code_dialog.dart';
+import 'package:airchat/features/chat/widgets/swipe_to_reply.dart';
 import 'package:airchat/shared/format/time_format.dart';
+import 'package:airchat/shared/media/voice_playback.dart';
 import 'package:airchat/shared/widgets/peer_avatar.dart';
 import 'package:airchat/shared/widgets/snackbar_util.dart';
 import 'package:desktop_drop/desktop_drop.dart';
@@ -309,6 +311,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
 
   @override
   Widget build(BuildContext context) {
+    // The chat owns voice-note playback, so a note keeps playing when its
+    // bubble scrolls out of view; leaving the chat disposes it and stops it.
+    ref.listen(voicePlaybackProvider(_peerId), (_, _) {});
     final conn = ref.watch(connectionStateProvider);
     final peer = ref.watch(peerProvider(_peerId)).value;
     final name = peer?.displayName ?? conn.discovered[_peerId] ?? 'Unknown';
@@ -371,6 +376,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
                           .read(chatServiceProvider)
                           .cancelTransfer(_peerId, msg.id),
                       onQuoteTap: _jumpTo,
+                      // Not while selecting: then a drag is just a drag.
+                      canReply: (msg) => !_selecting && _isMessage(msg),
+                      onReply: _reply,
                     ),
             ),
             Composer(
@@ -654,6 +662,8 @@ class _MessageList extends StatelessWidget {
     required this.onRetry,
     required this.onCancel,
     required this.onQuoteTap,
+    required this.canReply,
+    required this.onReply,
     this.highlight,
     this.highlightKey,
   });
@@ -667,6 +677,10 @@ class _MessageList extends StatelessWidget {
   final void Function(MessageRow) onRetry;
   final void Function(MessageRow) onCancel;
   final void Function(String id) onQuoteTap;
+
+  /// Whether [msg] can be swiped to reply to it.
+  final bool Function(MessageRow msg) canReply;
+  final void Function(MessageRow msg) onReply;
 
   /// A message to highlight, and the key to give it so it can be found.
   final String? highlight;
@@ -694,6 +708,13 @@ class _MessageList extends StatelessWidget {
                 onCancel: () => onCancel(msg),
                 onQuoteTap: onQuoteTap,
               );
+        if (msg.kind != MessageKind.system) {
+          item = SwipeToReply(
+            enabled: canReply(msg),
+            onReply: () => onReply(msg),
+            child: item,
+          );
+        }
         if (highlighted) item = KeyedSubtree(key: highlightKey, child: item);
         // Reversed list: a widget above the item comes before it in time.
         if (older != null && isSameDay(older.createdAt, msg.createdAt)) {
@@ -701,6 +722,10 @@ class _MessageList extends StatelessWidget {
         }
         return Column(
           key: ValueKey(msg.id),
+          // Stretch, or the bubble shrinks to its own width and the
+          // Column centres it: the first message of every day sat in the
+          // middle instead of at its side.
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             DaySeparator(day: msg.createdAt),
             item,

@@ -137,6 +137,14 @@ ends selection. The app bar then offers:
 | **Forward** | any messages | Pick one or more chats; copies are sent (attachments as new files) through the normal outbox |
 | **Delete** | any | **Delete for me** removes them from this device (optionally with their media). **Delete for everyone**, offered when all are your own sent messages, leaves "This message was deleted" on both devices and deletes the files |
 
+**Swipe to reply.** On touch screens, drag a message towards the right
+(left in right-to-left languages) to reply to it, without selecting it
+first. A reply icon fades in behind the message; past about 64 px the
+phone ticks once, and letting go there starts the reply. A shorter drag
+does nothing, and the message springs back either way. Mouse drags don't
+count, and swiping is off while selecting. Screen readers get **Reply** as
+an action on each message. See `widgets/swipe_to_reply.dart`.
+
 On desktop, **Esc** cancels a reply or edit. **Clear chat** (menu) deletes
 every message with the peer on this device and keeps the contact.
 
@@ -168,8 +176,16 @@ or still waiting to be sent:
 
 Voice notes show a waveform read from the recording itself (16-bit WAV),
 so notes from older versions get one too. Tap or drag it to seek; the time
-shows the length until played. The media player starts only on first play.
-Other audio files fall back to a slider.
+shows the length until played. Other audio files fall back to a slider.
+
+Playback belongs to the chat, not to the bubble
+(`shared/media/voice_playback.dart`): one player per chat, made on first
+play, plays one note at a time; starting another stops the current one.
+The message list drops bubbles that scroll out of view, so a player inside
+the bubble used to stop as soon as you scrolled away; now the note keeps
+playing, and its bubble shows the right position when it comes back. The
+chat screen and its gallery keep the player alive; leaving the chat stops
+it. Notes don't play on into the next one yet.
 
 **Media and files** (chat menu, or *See all* in contact info) opens the
 chat's gallery: photos and videos, files, and voice notes in tabs, grouped
@@ -232,9 +248,14 @@ Before the first v2 connection there is no key yet, and the dialog says so.
   `test/transport/lan/file_transfer_v2_test.dart` (cancel by either side,
   cancel while queued).
 
-- `test/features/chat/chat_view_test.dart`: reply, edit (own text only),
-  react and delete for everyone, delete-for-me only for their messages,
-  search and jump.
+- `test/features/chat/chat_view_test.dart`: reply, swipe to reply (full,
+  short, mouse, while selecting), the first message of a day at its side,
+  edit (own text only), react and delete for everyone, delete-for-me only
+  for their messages, search and jump, the chat keeping its voice-note
+  player alive.
+- `test/shared/media/voice_playback_test.dart`: play/pause, one note at a
+  time, seeking an unloaded note, unreadable files, a note that keeps
+  playing after scrolling out of view, stopping when the chat is left.
 - `test/data/chat_actions_test.dart`: replies, reactions, edits, deletion
   for everyone, the action outbox and v1 peers, forwarding order, search.
 

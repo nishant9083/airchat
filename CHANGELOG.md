@@ -18,8 +18,8 @@ calls). Features marked *updated devices* need this version on both sides.
 - **Delivered and read ticks** (✓ sent, ✓✓ delivered, blue ✓✓ read)
   between updated devices.
 - **Reply, react, edit, forward and delete for everyone.** Long-press a
-  message for the actions. Replies quote the original (tap to jump to
-  it); edited messages say so; deleted ones leave a placeholder on both
+  message for the actions, or swipe it to the right to reply. Replies
+  quote the original (tap to jump to it); edited messages say so; deleted ones leave a placeholder on both
   devices. Changes made while the other device is away are sent when it
   is back.
 - **Typing indicator**: the chat header shows "typing…" while the other
@@ -68,7 +68,8 @@ calls). Features marked *updated devices* need this version on both sides.
 - **Media gallery** per chat: photos and videos, files and voice notes,
   grouped by month.
 - **Voice notes** start with a tap on every platform, with pause, discard
-  and send; waveforms you can tap or drag to seek.
+  and send; waveforms you can tap or drag to seek. One note plays at a
+  time, and it keeps playing while you scroll the chat.
 - A sent file is only marked done once the other device confirms it saved
   it.
 
@@ -186,6 +187,10 @@ calls). Features marked *updated devices* need this version on both sides.
 - On Linux and Android, a device that dropped the connection while
   AirChat was still sending to it raised an unhandled error instead of
   just closing the connection.
+- A voice note stopped when you scrolled past it, and two notes could
+  play over each other.
+- The first message of each day (so always the first message in a chat)
+  showed in the middle of the screen instead of on its side.
 - The Linux app didn't build on Ubuntu 24.04: a deprecation warning from
   the tray icon library was treated as an error.
 

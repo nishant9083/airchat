@@ -110,6 +110,7 @@ airchat/
 | `shared/format/time_format.dart` | Times, dates, last seen and file sizes as shown in the UI |
 | `shared/layout/window_size.dart` | Material 3 window size classes and `context.windowSize` |
 | `shared/media/audio_player.dart` | Voice-note player bubble |
+| `shared/media/voice_playback.dart` | The chat's voice-note player: one note at a time, survives scrolling |
 | `shared/media/waveform.dart` | Voice-note length and waveform read from the WAV |
 | `shared/media/image_viewer.dart` | Full-screen zoomable image gallery |
 | `shared/media/video_viewer.dart` | Video thumbnail and full-screen player |

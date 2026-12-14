@@ -6,6 +6,7 @@ import 'package:airchat/features/chat/widgets/media_tile.dart';
 import 'package:airchat/features/chat/widgets/message_bubble.dart';
 import 'package:airchat/shared/format/time_format.dart';
 import 'package:airchat/shared/media/audio_player.dart';
+import 'package:airchat/shared/media/voice_playback.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -19,6 +20,9 @@ class ChatGalleryPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Shares the chat's voice-note player; listening keeps it alive while
+    // notes scroll out of view here too.
+    ref.listen(voicePlaybackProvider(peerId), (_, _) {});
     final shared =
         ref.watch(sharedMediaProvider(peerId)).value ?? const <MessageRow>[];
     final name = ref.watch(peerProvider(peerId)).value?.displayName;
@@ -235,6 +239,7 @@ class _VoiceTile extends StatelessWidget {
             ),
           ),
           AudioPlayerWidget(
+            peerId: msg.peerId,
             filePath: msg.filePath!,
             isMe: msg.outgoing,
             color: theme.colorScheme.primary,
