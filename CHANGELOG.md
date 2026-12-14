@@ -186,6 +186,8 @@ calls). Features marked *updated devices* need this version on both sides.
 - On Linux and Android, a device that dropped the connection while
   AirChat was still sending to it raised an unhandled error instead of
   just closing the connection.
+- The Linux app didn't build on Ubuntu 24.04: a deprecation warning from
+  the tray icon library was treated as an error.
 
 ### Under the hood
 - Flutter 3.50 and Dart 3.14; all dependencies on current major versions.

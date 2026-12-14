@@ -15,6 +15,11 @@ GNOME needs the AppIndicator extension to show it. `libsecret` stores the
 keyring (GNOME Keyring, KWallet); without a running keyring the key stays
 in the settings file.
 
+The build treats compiler warnings as errors (Flutter's default), except
+deprecation warnings: Ubuntu 24.04's `libayatana-appindicator` marks the
+function `tray_manager` uses as deprecated, which would otherwise stop the
+build. See `APPLY_STANDARD_SETTINGS` in `linux/CMakeLists.txt`.
+
 ## Runtime notes
 
 - Files are saved to `~/airchat`.
