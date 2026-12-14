@@ -964,7 +964,13 @@ class LanConnectionService implements BaseConnectionService {
 class _PeerConnection {
   _PeerConnection(this.socket, {required this.isOutgoing})
     : remoteAddress = socket.remoteAddress.address,
-      remotePort = socket.remotePort;
+      remotePort = socket.remotePort {
+    // Write errors (EPIPE, ECONNRESET when the peer drops us mid-write)
+    // surface only on `done`. The read loop in _run already sees the close
+    // and cleans up; without this the error escapes as an uncaught one.
+    // Windows rarely reports them, Linux and Android do.
+    socket.done.catchError((Object _) {});
+  }
 
   final Socket socket;
   final bool isOutgoing;

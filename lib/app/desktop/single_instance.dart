@@ -77,7 +77,8 @@ class SingleInstance {
       } catch (_) {
         // Not ours or too slow: ignore.
       } finally {
-        await client.close();
+        // A client that already hung up makes close fail; nothing to do.
+        await client.close().catchError((Object _) => client);
       }
     }());
   }

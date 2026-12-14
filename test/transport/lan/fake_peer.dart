@@ -12,7 +12,11 @@ import 'package:flutter_test/flutter_test.dart';
 /// A remote device speaking AirChat protocol v1 (or v2, with
 /// [FakePeer.connectV2]) over a real TCP socket.
 class FakePeer {
-  FakePeer._(this.userId, this.socket, this.frames);
+  FakePeer._(this.userId, this.socket, this.frames) {
+    // The service may refuse and close while we are still writing; on Linux
+    // that is a broken pipe on `done`. Tests check the refusal, not this.
+    socket.done.catchError((Object _) {});
+  }
 
   final String userId;
   final Socket socket;

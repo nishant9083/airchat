@@ -183,6 +183,9 @@ calls). Features marked *updated devices* need this version on both sides.
   missing its camera, microphone, photo library and local network
   descriptions; Windows treated the app as new on every launch for
   notifications.
+- On Linux and Android, a device that dropped the connection while
+  AirChat was still sending to it raised an unhandled error instead of
+  just closing the connection.
 
 ### Under the hood
 - Flutter 3.50 and Dart 3.14; all dependencies on current major versions.
