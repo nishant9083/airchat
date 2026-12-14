@@ -155,8 +155,22 @@ class FakePeer {
   }
 
   /// Completes when the service closes the socket.
+  ///
+  /// A reset or broken pipe also counts as closed: our last handshake frame
+  /// can race the service's close, and Linux then ends the stream with that
+  /// error instead of a clean end. Other errors and the timeout still fail.
   Future<void> closedByServer() async {
-    while (await frames.moveNext().timeout(const Duration(seconds: 5))) {}
+    try {
+      while (await frames.moveNext().timeout(const Duration(seconds: 5))) {}
+    } on SocketException catch (e) {
+      // EPIPE, ECONNRESET on Linux/Android, ECONNRESET on macOS.
+      const closedByPeer = {32, 104, 54};
+      const closedByPeerWindows = {10053, 10054};
+      final code = e.osError?.errorCode;
+      if (!closedByPeer.contains(code) && !closedByPeerWindows.contains(code)) {
+        rethrow;
+      }
+    }
   }
 
   void send(int type, List<int> payload) =>
