@@ -55,7 +55,7 @@ jobs:
       - name: Test
         # The github reporter turns failures into annotations on the run page.
         run: flutter test --coverage --reporter github
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: coverage
           path: coverage/lcov.info
@@ -68,7 +68,7 @@ jobs:
       KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
@@ -113,7 +113,7 @@ jobs:
       - name: Remove key material
         if: always()
         run: rm -f android/app/release.jks android/key.properties
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: android
           path: dist/*
@@ -144,7 +144,7 @@ jobs:
           export PATH="$HOME/.local/bin:$PATH"
           version=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
           APPIMAGE_EXTRACT_AND_RUN=1 linux/packaging/build-appimage.sh "$version"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux
           path: dist/*
@@ -181,7 +181,7 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           Move-Item build/windows/x64/runner/Release/AirChat.msix "dist/AirChat-$version-windows-x64.msix"
           Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath "dist/AirChat-$version-windows-x64.zip"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows
           path: dist/*
@@ -256,7 +256,7 @@ jobs:
           xcrun notarytool submit "$DMG" --apple-id "$APPLE_ID" \
             --password "$APPLE_APP_PASSWORD" --team-id "$TEAM_ID" --wait
           xcrun stapler staple "$DMG"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macos
           path: dist/*
