@@ -5,6 +5,7 @@ import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/providers.dart';
 import 'package:airchat/data/transfer_meter.dart';
+import 'package:airchat/shared/emoji/emoji_text.dart';
 import 'package:airchat/shared/format/time_format.dart';
 import 'package:airchat/shared/media/audio_player.dart';
 import 'package:airchat/shared/media/video_thumbnail.dart';
@@ -16,6 +17,15 @@ import 'package:path/path.dart' as p;
 /// Whether an attachment can be opened: sent by us, or fully received.
 bool isAttachmentReady(MessageRow msg) =>
     msg.outgoing || msg.transferState == TransferState.completed;
+
+/// Whether [msg] is an animated GIF (sent as a photo; it plays in the chat
+/// and the viewer).
+bool isGif(MessageRow msg) {
+  if (msg.kind != MessageKind.image) return false;
+  if (msg.mimeType?.toLowerCase() == 'image/gif') return true;
+  final name = (msg.fileName ?? msg.filePath ?? '').toLowerCase();
+  return name.endsWith('.gif');
+}
 
 bool _transferring(MessageRow msg) =>
     msg.transferState == TransferState.inProgress;
@@ -33,6 +43,7 @@ class MessageBubble extends StatelessWidget {
     this.onRetry,
     this.onQuoteTap,
     this.onCancel,
+    this.onReactionTap,
   });
 
   final MessageRow msg;
@@ -49,6 +60,18 @@ class MessageBubble extends StatelessWidget {
   /// Shown as "Tap to retry" on failed outgoing messages.
   final VoidCallback? onRetry;
 
+  /// A reaction chip under the bubble was tapped.
+  final ValueChanged<String>? onReactionTap;
+
+  /// A text message of only 1–3 emoji is shown large, without a bubble, as
+  /// in other messengers. Not for replies: the quote needs the bubble.
+  static int? bigEmojiCount(MessageRow msg) =>
+      msg.kind == MessageKind.text &&
+          msg.deletedAt == null &&
+          msg.replyToId == null
+      ? emojiOnlyCount(msg.body)
+      : null;
+
   @override
   Widget build(BuildContext context) {
     if (msg.kind == MessageKind.system) return SystemNotice(msg: msg);
@@ -59,6 +82,7 @@ class MessageBubble extends StatelessWidget {
     final fg = me ? chat.onOutgoingBubble : chat.onIncomingBubble;
     const r = Radius.circular(Radii.l);
     const tail = Radius.circular(Spacing.xs);
+    final bigEmoji = bigEmojiCount(msg);
 
     return Material(
       color: selected
@@ -84,44 +108,47 @@ class MessageBubble extends StatelessWidget {
                   constraints: BoxConstraints(
                     maxWidth: (constraints.maxWidth * 0.8).clamp(0, 520),
                   ),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: bg,
-                      borderRadius: BorderRadius.only(
-                        topLeft: r,
-                        topRight: r,
-                        bottomLeft: me ? r : tail,
-                        bottomRight: me ? tail : r,
-                      ),
-                    ),
-                    child: DefaultTextStyle.merge(
-                      style: TextStyle(color: fg),
-                      child: IconTheme.merge(
-                        data: IconThemeData(color: fg),
-                        child: msg.deletedAt != null
-                            ? _Deleted(foreground: fg)
-                            : Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  if (msg.replyToId case final id?)
-                                    ReplyQuote(
-                                      peerId: msg.peerId,
-                                      id: id,
-                                      foreground: fg,
-                                      onTap: onQuoteTap == null
-                                          ? null
-                                          : () => onQuoteTap!(id),
+                  child: bigEmoji != null
+                      ? _BigEmoji(text: msg.body, count: bigEmoji)
+                      : DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: bg,
+                            borderRadius: BorderRadius.only(
+                              topLeft: r,
+                              topRight: r,
+                              bottomLeft: me ? r : tail,
+                              bottomRight: me ? tail : r,
+                            ),
+                          ),
+                          child: DefaultTextStyle.merge(
+                            style: TextStyle(color: fg),
+                            child: IconTheme.merge(
+                              data: IconThemeData(color: fg),
+                              child: msg.deletedAt != null
+                                  ? _Deleted(foreground: fg)
+                                  : Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        if (msg.replyToId case final id?)
+                                          ReplyQuote(
+                                            peerId: msg.peerId,
+                                            id: id,
+                                            foreground: fg,
+                                            onTap: onQuoteTap == null
+                                                ? null
+                                                : () => onQuoteTap!(id),
+                                          ),
+                                        _Content(msg: msg, foreground: fg),
+                                      ],
                                     ),
-                                  _Content(msg: msg, foreground: fg),
-                                ],
-                              ),
-                      ),
-                    ),
-                  ),
+                            ),
+                          ),
+                        ),
                 ),
                 if (msg.myReaction != null || msg.theirReaction != null)
-                  _Reactions(msg: msg),
+                  _Reactions(msg: msg, onTap: onReactionTap),
                 MessageStatusLine(
                   msg: msg,
                   onRetry: onRetry,
@@ -241,7 +268,7 @@ String quoteText(MessageRow? m) => switch (m) {
   null => 'Original message not available',
   MessageRow(deletedAt: _?) => 'This message was deleted',
   MessageRow(kind: MessageKind.text) => m.body,
-  MessageRow(kind: MessageKind.image) => 'Photo',
+  MessageRow(kind: MessageKind.image) => isGif(m) ? 'GIF' : 'Photo',
   MessageRow(kind: MessageKind.video) => 'Video',
   MessageRow(kind: MessageKind.audio) => 'Voice note',
   MessageRow(kind: MessageKind.file) => m.fileName ?? 'File',
@@ -249,19 +276,50 @@ String quoteText(MessageRow? m) => switch (m) {
   MessageRow(kind: MessageKind.system) => m.body,
 };
 
-/// Reactions under a bubble: yours and theirs (one count if the same).
+/// A message of only emoji, drawn large without a bubble: one emoji
+/// biggest, three a little smaller.
+class _BigEmoji extends StatelessWidget {
+  const _BigEmoji({required this.text, required this.count});
+
+  final String text;
+  final int count;
+
+  static double sizeFor(int count) => switch (count) {
+    1 => 52,
+    2 => 44,
+    _ => 36,
+  };
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: Spacing.xxs),
+    child: Text(
+      text.trim(),
+      style: TextStyle(fontSize: sizeFor(count), height: 1.2),
+    ),
+  );
+}
+
+/// Reactions under a bubble: theirs and yours, or one chip counting 2 when
+/// they're the same. Yours is outlined; tapping it takes it back, tapping
+/// theirs reacts the same.
 class _Reactions extends StatelessWidget {
-  const _Reactions({required this.msg});
+  const _Reactions({required this.msg, this.onTap});
 
   final MessageRow msg;
+  final ValueChanged<String>? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final mine = msg.myReaction;
     final theirs = msg.theirReaction;
-    final chips = <String>[
-      if (mine != null && mine == theirs) '$mine 2' else ...[?theirs, ?mine],
+    final chips = <({String emoji, int count, bool mine})>[
+      if (mine != null && mine == theirs)
+        (emoji: mine, count: 2, mine: true)
+      else ...[
+        if (theirs != null) (emoji: theirs, count: 1, mine: false),
+        if (mine != null) (emoji: mine, count: 1, mine: true),
+      ],
     ];
     final label = [
       if (theirs != null) 'They reacted $theirs',
@@ -269,26 +327,91 @@ class _Reactions extends StatelessWidget {
     ].join(', ');
     return Semantics(
       label: label,
-      excludeSemantics: true,
       child: Padding(
         padding: const EdgeInsets.only(top: Spacing.xxs),
         child: Wrap(
           spacing: Spacing.xs,
           children: [
             for (final c in chips)
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: Spacing.s,
-                  vertical: Spacing.xxs,
-                ),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHighest,
-                  borderRadius: Radii.mediumAll,
-                  border: Border.all(color: scheme.surface, width: 1.5),
-                ),
-                child: Text(c, style: Theme.of(context).textTheme.labelMedium),
+              _ReactionChip(
+                // A new emoji pops in; the same one stays put.
+                key: ValueKey('${c.mine}${c.emoji}'),
+                emoji: c.emoji,
+                count: c.count,
+                mine: c.mine,
+                onTap: onTap == null ? null : () => onTap!(c.emoji),
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ReactionChip extends StatelessWidget {
+  const _ReactionChip({
+    super.key,
+    required this.emoji,
+    required this.count,
+    required this.mine,
+    this.onTap,
+  });
+
+  final String emoji;
+  final int count;
+  final bool mine;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: Durations.medium4,
+      curve: Curves.elasticOut,
+      builder: (context, t, child) => Transform.scale(scale: t, child: child),
+      child: Material(
+        color: mine
+            ? scheme.secondaryContainer
+            : scheme.surfaceContainerHighest,
+        shape: StadiumBorder(
+          side: BorderSide(
+            color: mine ? scheme.primary : scheme.surface,
+            width: 1.5,
+          ),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const StadiumBorder(),
+          child: ConstrainedBox(
+            // A comfortable target even for one small emoji.
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 32),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: Spacing.s,
+                vertical: Spacing.xxs,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(emoji, style: const TextStyle(fontSize: 18)),
+                  if (count > 1) ...[
+                    const SizedBox(width: Spacing.xxs),
+                    Text(
+                      '$count',
+                      style: text.labelMedium?.copyWith(
+                        color: mine
+                            ? scheme.onSecondaryContainer
+                            : scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -426,6 +549,7 @@ class _Media extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             child,
+            if (isGif(msg)) const _GifBadge(),
             if (_transferring(msg))
               ColoredBox(
                 color: Colors.black38,
@@ -438,6 +562,36 @@ class _Media extends StatelessWidget {
                 ),
               ),
           ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// "GIF" in the corner of an animated GIF, as other messengers mark them.
+class _GifBadge extends StatelessWidget {
+  const _GifBadge();
+
+  @override
+  Widget build(BuildContext context) => Positioned(
+    left: Spacing.s,
+    bottom: Spacing.s,
+    child: DecoratedBox(
+      decoration: const BoxDecoration(
+        color: Colors.black54,
+        borderRadius: Radii.smallAll,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: Spacing.xs,
+          vertical: Spacing.xxs,
+        ),
+        child: Text(
+          'GIF',
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            color: Colors.white,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
     ),

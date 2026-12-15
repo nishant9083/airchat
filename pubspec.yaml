@@ -62,6 +62,8 @@ dependencies:
   flutter_foreground_task: ^11.0.3
   package_info_plus: ^10.2.2
   crypto: ^3.0.8
+  emoji_picker_flutter: ^5.0.0
+  characters: ^1.4.1
 
 dev_dependencies:
   flutter_test:
@@ -75,6 +77,7 @@ dev_dependencies:
   hive_ce_generator: ^1.12.2
   drift_dev: ^2.36.0
   msix: ^3.18.0
+  shared_preferences: ^2.5.6
 
 flutter:
   uses-material-design: true

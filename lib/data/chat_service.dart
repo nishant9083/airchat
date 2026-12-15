@@ -8,6 +8,7 @@ import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/repositories/message_repository.dart';
 import 'package:airchat/data/repositories/peer_repository.dart';
 import 'package:airchat/data/transfer_meter.dart';
+import 'package:airchat/shared/emoji/emoji_text.dart';
 import 'package:airchat/transport/transfer_progress.dart';
 import 'package:drift/drift.dart';
 import 'package:path/path.dart' as p;
@@ -251,15 +252,19 @@ class ChatService {
   static String? _shortId(Object? id) =>
       id is String && id.isNotEmpty && id.length <= 128 ? id : null;
 
-  /// Longest reaction accepted: one emoji, possibly with modifiers.
-  static const int maxReactionLength = 16;
+  /// Longest reaction accepted, in UTF-16 units: room for the longest
+  /// single emoji (families and couples with skin tones, subdivision flags).
+  static const int maxReactionLength = 32;
+
+  /// Whether [emoji] can be a reaction: exactly one emoji, or `''` (none).
+  static bool isValidReaction(String emoji) =>
+      emoji.isEmpty ||
+      (emoji.length <= maxReactionLength && isSingleEmoji(emoji));
 
   Future<void> _onReaction(String peerId, Map<String, dynamic> event) async {
     final id = _shortId(event['id']);
     final emoji = event['emoji'];
-    if (id == null || emoji is! String || emoji.length > maxReactionLength) {
-      return;
-    }
+    if (id == null || emoji is! String || !isValidReaction(emoji)) return;
     await _messages.setReaction(
       peerId,
       id,
@@ -439,6 +444,9 @@ class ChatService {
 
   /// Sets this user's reaction to a message (null removes it).
   Future<void> react(String peerId, String id, String? emoji) async {
+    if (emoji != null && !isValidReaction(emoji)) {
+      throw ArgumentError.value(emoji, 'emoji', 'not a single emoji');
+    }
     await _messages.setReaction(peerId, id, mine: true, emoji: emoji);
     await _sendAction(peerId, {
       'type': 'reaction',

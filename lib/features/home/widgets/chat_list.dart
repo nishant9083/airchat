@@ -4,6 +4,7 @@ import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/providers.dart';
 import 'package:airchat/data/repositories/message_repository.dart';
 import 'package:airchat/features/chat/widgets/chat_dialogs.dart';
+import 'package:airchat/features/chat/widgets/message_bubble.dart';
 import 'package:airchat/features/home/widgets/empty_state.dart';
 import 'package:airchat/shared/format/time_format.dart';
 import 'package:airchat/shared/widgets/peer_avatar.dart';
@@ -214,7 +215,10 @@ class ChatTile extends ConsumerWidget {
   null => (null, 'No messages yet'),
   MessageRow(deletedAt: _?) => (Icons.block, 'This message was deleted'),
   MessageRow(kind: MessageKind.text) => (null, msg.body),
-  MessageRow(kind: MessageKind.image) => (Icons.image_outlined, 'Photo'),
+  MessageRow(kind: MessageKind.image) =>
+    isGif(msg)
+        ? (Icons.gif_box_outlined, 'GIF')
+        : (Icons.image_outlined, 'Photo'),
   MessageRow(kind: MessageKind.video) => (Icons.videocam_outlined, 'Video'),
   MessageRow(kind: MessageKind.audio) => (Icons.mic_none, 'Audio'),
   MessageRow(kind: MessageKind.file) => (

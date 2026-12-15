@@ -68,38 +68,6 @@ Future<DeleteChoice?> confirmDeleteMessages(
   );
 }
 
-/// The reactions offered in the picker.
-const quickReactions = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
-
-/// Picks a reaction. Completes with the emoji, `''` to remove [current], or
-/// null when dismissed.
-Future<String?> pickReaction(
-  BuildContext context, {
-  String? current,
-}) => showModalBottomSheet<String>(
-  context: context,
-  builder: (context) => SafeArea(
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(Spacing.l, 0, Spacing.l, Spacing.l),
-      child: Wrap(
-        alignment: WrapAlignment.center,
-        spacing: Spacing.s,
-        runSpacing: Spacing.s,
-        children: [
-          for (final e in quickReactions)
-            IconButton(
-              tooltip: e == current ? 'Remove $e' : 'React $e',
-              isSelected: e == current,
-              style: IconButton.styleFrom(minimumSize: const Size.square(56)),
-              onPressed: () => Navigator.pop(context, e == current ? '' : e),
-              icon: Text(e, style: const TextStyle(fontSize: 28)),
-            ),
-        ],
-      ),
-    ),
-  ),
-);
-
 /// Picks chats to forward to. Completes with their ids, or null.
 Future<List<String>?> pickForwardTargets(BuildContext context) =>
     showDialog<List<String>>(

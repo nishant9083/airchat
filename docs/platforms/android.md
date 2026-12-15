@@ -93,6 +93,16 @@ project on one drive (`D:`) and the pub cache on another (`C:`), Kotlin's
 incremental caches fail with "Could not close incremental caches". CI
 builds from scratch, so it loses nothing.
 
+## Plugins that expect built-in Kotlin
+
+The app keeps `android.builtInKotlin=false` (Flutter 3.50's template).
+`emoji_picker_flutter` 5 expects AGP's built-in Kotlin and, in this setup,
+doesn't add the Kotlin plugin itself, so its Kotlin code was never
+compiled and the build failed with "cannot find symbol
+EmojiPickerFlutterPlugin". `android/build.gradle.kts` applies the Kotlin
+plugin to that one project. Drop the block once the app moves to built-in
+Kotlin.
+
 ## Release builds
 
 - R8 minification and resource shrinking are on. Rules are in

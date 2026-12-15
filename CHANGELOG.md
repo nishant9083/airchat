@@ -22,6 +22,15 @@ calls). Features marked *updated devices* need this version on both sides.
   quote the original (tap to jump to it); edited messages say so; deleted ones leave a placeholder on both
   devices. Changes made while the other device is away are sent when it
   is back.
+- **Emoji everywhere.** An emoji panel in the composer with categories,
+  search, recently used and skin tones; it takes the keyboard's place on
+  phones. Messages of only one to three emoji are shown large.
+- **GIFs and stickers from the keyboard** (Android: Gboard, Samsung
+  Keyboard) are sent straight away. GIFs play in chats with a GIF badge.
+- **React with any emoji.** Long-press a message for a bar of quick
+  reactions (your most used ones) right over it, or **+** for the full
+  picker. Tap a reaction under a message to take yours back or to join
+  theirs.
 - **Typing indicator**: the chat header shows "typing…" while the other
   person writes (updated devices).
 - **Search** in chats, nearby devices and calls, and **search in a chat**,

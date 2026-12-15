@@ -412,7 +412,7 @@ made it.
 
 | `type` | Fields | Receiver applies it when |
 |---|---|---|
-| `reaction` | `id`: target message; `emoji`: one emoji, or `""` to remove | the target exists in the conversation (either direction) and `emoji` is at most 16 UTF-16 units |
+| `reaction` | `id`: target message; `emoji`: one emoji, or `""` to remove | the target exists in the conversation (either direction) and `emoji` is exactly one emoji (one grapheme cluster: skin tones, flags, keycaps and ZWJ sequences included) of at most 32 UTF-16 units |
 | `edit` | `id`: target message; `message`: the new text | the target is a **text message the sender wrote** (incoming at the receiver) and not deleted |
 | `delete` | `ids`: up to 500 target messages | for each target the sender wrote; the row stays as a "deleted" placeholder and its file is deleted |
 

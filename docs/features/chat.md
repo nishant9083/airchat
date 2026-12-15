@@ -44,11 +44,47 @@ read; an empty chat says hello and that messages stay on the local network.
 
 ## Composer
 
-One row: the attach button inside the field, the text, and on phones a
-camera button while the field is empty. The button on the right records a
-voice note when the field is empty and sends otherwise. The field grows to
-six lines. On desktop **Enter** sends and **Shift+Enter** starts a new
-line; on phones the keyboard's return key adds a line.
+One row: the emoji button inside the field on the left, the text, then
+attach and, on phones, a camera button while the field is empty. The
+button on the right records a voice note when the field is empty and sends
+otherwise. The field grows to six lines. On desktop **Enter** sends and
+**Shift+Enter** starts a new line; on phones the keyboard's return key adds
+a line.
+
+**Emoji panel.** The emoji button opens the full picker under the field:
+categories, search, recently used and skin tones (long-press an emoji; the
+last tone is remembered). Picked emoji go in at the cursor and the panel's
+backspace deletes. On phones the panel takes the keyboard's place: the
+button turns into a keyboard button, and tapping the field or **Back**
+brings the keyboard back. On desktop it opens beside the keyboard and
+**Esc** closes it. The picker is `emoji_picker_flutter`, themed in
+`shared/emoji/emoji_panel.dart`; recently used emoji are kept in its own
+preferences.
+
+Emoji are drawn with the **system emoji font** (Apple's on iPhone and Mac,
+Google's on Android, Microsoft's on Windows, usually Noto on Linux), so
+they look native everywhere and cost no download. On Android the picker
+hides emoji the phone's font can't draw yet.
+
+**GIFs and stickers from the keyboard.** On Android, the keyboard's GIF
+and sticker buttons (Gboard, Samsung Keyboard) work in the message field:
+the chosen GIF or sticker (GIF, WebP, PNG or JPEG) is sent at once as a
+photo. The keyboard does the online search; AirChat only receives the file,
+so it stays offline. There's no GIF search inside AirChat on purpose: it
+would need internet and send search words to Tenor or Giphy. On iPhone,
+GIF keyboards copy the GIF instead; send it from Photos or Files. On
+desktop, drag, paste or attach GIF files.
+
+GIFs are sent as photos and play in the chat and in the viewer, with a
+**GIF** badge in the corner; previews and quotes say "GIF"
+(`isGif` in `widgets/message_bubble.dart`).
+
+**Big emoji.** A text message of only one to three emoji (spaces between
+them allowed) is shown large without a bubble, smaller the more there
+are. Not for replies, which need the bubble for the quote. Which messages
+qualify is decided by `shared/emoji/emoji_text.dart` (flags, keycaps,
+skin tones and family sequences count as one emoji; plain ©, ™ and digits
+don't).
 
 The attach button opens a sheet: **Camera** (phones), **Photo**, **Video**,
 **Audio** and **Document**.
@@ -181,11 +217,26 @@ ends selection. The app bar then offers:
 | Action | When | What it does |
 |---|---|---|
 | **Reply** | one message | Shows "Replying to …" above the field; the sent text carries a quote of the original. Tapping a quote jumps to the original, loading older messages if needed |
-| **React** | one message | Pick one of 👍 ❤️ 😂 😮 😢 🙏; picking the same again removes it. Each side has one reaction per message, shown under the bubble |
+| **React** | one message | Opens the full emoji picker; any emoji can be a reaction. Picking your current one again removes it |
 | **Edit** | one of your text messages | The text goes back into the field ("Editing message"); saving updates it on both devices and shows *edited* next to the time |
 | **Copy** | only text | Copies the messages oldest first, one per line |
 | **Forward** | any messages | Pick one or more chats; copies are sent (attachments as new files) through the normal outbox |
 | **Delete** | any | **Delete for me** removes them from this device (optionally with their media). **Delete for everyone**, offered when all are your own sent messages, leaves "This message was deleted" on both devices and deletes the files |
+
+**Reactions.** A long press also floats a bar of six quick reactions over
+the message, at its side (below it when there's no room above), with
+**+** for the full picker. The bar starts as 👍 ❤️ 😂 😮 😢 🙏 and then
+shows the emoji you react with most (counts kept in the settings box,
+`reactionCounts`; `features/chat/reaction_usage.dart`). Your current
+reaction is highlighted; tapping it again removes it. Selecting a second
+message hides the bar.
+
+Each side has one reaction per message, shown as chips under the bubble:
+theirs, then yours (outlined), or one chip counting **2** when they're the
+same. Chips pop in when they appear. Tapping your chip takes your reaction
+back; tapping theirs reacts with the same emoji. There's no double-tap to
+react: it would make every single tap on a message wait to be sure it
+isn't a double-tap.
 
 **Swipe to reply.** On touch screens, drag a message towards the right
 (left in right-to-left languages) to reply to it, without selecting it
@@ -306,13 +357,22 @@ Before the first v2 connection there is no key yet, and the dialog says so.
 
 - `test/features/chat/chat_view_test.dart`: reply, swipe to reply (full,
   short, mouse, while selecting), the first message of a day at its side,
-  edit (own text only), react and delete for everyone, delete-for-me only
-  for their messages, search and jump, the chat keeping its voice-note
-  player alive.
+  edit (own text only), the reaction bar (react, usage order, current
+  highlighted, hidden for two messages, **+** opening the picker), chips
+  (taking yours back, joining theirs), big emoji, the composer's emoji
+  panel and Esc, a keyboard GIF sent at once with its badge (and unreadable
+  keyboard content refused), react and delete for everyone, delete-for-me only for
+  their messages, search and jump, the chat keeping its voice-note player
+  alive.
+- `test/shared/emoji/emoji_text_test.dart`: what counts as one emoji
+  (flags, keycaps, skin tones, families) and as an emoji-only message.
+- `test/features/chat/reaction_usage_test.dart`: quick-bar order from use
+  counts, ties, and recording.
 - `test/shared/media/voice_playback_test.dart`: play/pause, one note at a
   time, seeking an unloaded note, unreadable files, a note that keeps
   playing after scrolling out of view, stopping when the chat is left.
-- `test/data/chat_actions_test.dart`: replies, reactions, edits, deletion
+- `test/data/chat_actions_test.dart`: replies, reactions (any single emoji
+  accepted, text and several emoji refused), edits, deletion
   for everyone, the action outbox and v1 peers, forwarding order, search.
 
 - `test/features/chat/message_bubble_test.dart`: the status line for each

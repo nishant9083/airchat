@@ -8,14 +8,19 @@ import 'package:airchat/data/providers.dart';
 import 'package:airchat/data/repositories/message_repository.dart';
 import 'package:airchat/data/repositories/peer_repository.dart';
 import 'package:airchat/features/chat/chat_view.dart';
+import 'package:airchat/features/chat/reaction_usage.dart';
+import 'package:airchat/features/chat/widgets/reaction_bar.dart';
+import 'package:airchat/shared/emoji/emoji_panel.dart';
 import 'package:airchat/shared/media/voice_playback.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:airchat/transport/lan/lan_connection_service.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/chat_service_test.dart' show FakeTransport;
 import '../../data/test_db.dart';
@@ -32,6 +37,8 @@ void main() {
     dir = await Directory.systemTemp.createTemp('airchat_chatview_');
     Hive.init(dir.path);
     await Hive.openBox<dynamic>(HiveBoxes.settings);
+    // The emoji picker keeps its recently used emoji here.
+    SharedPreferences.setMockInitialValues({});
     db = openTestDatabase();
     repo = MessageRepository(db);
     transport = FakeTransport();
@@ -81,6 +88,9 @@ void main() {
         overrides: [
           appDatabaseProvider.overrideWithValue(db),
           chatServiceProvider.overrideWithValue(chat),
+          // Hive writes started in the test's fake time never finish, and
+          // closing the box would wait for them.
+          reactionCountStoreProvider.overrideWithValue(MemoryReactionCounts()),
           connectionServiceProvider.overrideWithValue(
             ConnectionService(LanConnectionService(), audio: FakeAudio()),
           ),
@@ -220,14 +230,156 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('long press shows the reaction bar; chips toggle', (
+    tester,
+  ) async {
+    await pumpChat(tester);
+    await select(tester, 'helo');
+    await tester.pump(Durations.long2); // the bar pops in
+    expect(find.byType(ReactionBar), findsOneWidget);
+
+    await tester.tap(find.byTooltip('React ❤️'));
+    await settle(tester);
+    await tester.pump(Durations.long2);
+    expect(find.byType(ReactionBar), findsNothing);
+    expect(find.text('❤️'), findsOneWidget); // the chip
+    expect(transport.sentActions.last.$2['emoji'], '❤️');
+    // Used once: it leads the bar now.
+    await select(tester, 'helo');
+    await tester.pump(Durations.long2);
+    final bar = tester.widget<ReactionBar>(find.byType(ReactionBar));
+    expect(bar.current, '❤️');
+    expect(find.byTooltip('Remove ❤️'), findsOneWidget);
+    await tester.tap(find.byTooltip('Cancel selection'));
+    await tester.pump(Durations.long2);
+
+    // Tapping your own chip takes it back.
+    await tester.tap(find.text('❤️'));
+    await settle(tester);
+    expect(find.text('❤️'), findsNothing);
+    expect(transport.sentActions.last.$2['emoji'], '');
+
+    // Tapping theirs reacts the same: one chip counting 2.
+    await tester.runAsync(
+      () => repo.setReaction('bob', 'q1', mine: false, emoji: '😂'),
+    );
+    await settle(tester);
+    await tester.pump(Durations.long2); // the new chip pops in
+    await tester.tap(find.text('😂'));
+    await settle(tester);
+    expect(find.text('2'), findsOneWidget);
+    expect(transport.sentActions.last.$2['emoji'], '😂');
+    await unmount(tester);
+  });
+
+  testWidgets('selecting a second message hides the bar', (tester) async {
+    await pumpChat(tester);
+    await select(tester, 'helo');
+    await tester.pump(Durations.long2);
+    expect(find.byType(ReactionBar), findsOneWidget);
+    await tester.tap(find.text('Library at 5?'));
+    await tester.pump();
+    expect(find.byType(ReactionBar), findsNothing);
+    await unmount(tester);
+  });
+
+  testWidgets('"More reactions" opens the full emoji picker', (tester) async {
+    await pumpChat(tester);
+    await select(tester, 'helo');
+    await tester.pump(Durations.long2);
+    await tester.tap(find.byTooltip('More reactions'));
+    await tester.pumpAndSettle();
+    expect(find.byType(EmojiPanel), findsOneWidget);
+    await tester.tapAt(const Offset(250, 50)); // outside the sheet
+    await tester.pumpAndSettle();
+    expect(find.byType(EmojiPanel), findsNothing);
+    await unmount(tester);
+  });
+
+  testWidgets('a message of only emoji is shown large', (tester) async {
+    await pumpChat(tester);
+    await tester.runAsync(
+      () => repo.insert(
+        textMessage(
+          'bob',
+          'e1',
+          at: DateTime(2026, 12, 13, 11),
+          body: '🔥',
+          isRead: true,
+        ),
+      ),
+    );
+    await settle(tester);
+    expect(tester.widget<Text>(find.text('🔥')).style?.fontSize, 52);
+    expect(
+      tester.widget<Text>(find.text('helo')).style?.fontSize,
+      lessThan(20),
+    );
+    await unmount(tester);
+  });
+
+  testWidgets('the emoji button opens the panel; Esc closes it', (
+    tester,
+  ) async {
+    await pumpChat(tester);
+    await tester.tap(find.byTooltip('Emoji'));
+    await tester.pumpAndSettle();
+    expect(find.byType(EmojiPanel), findsOneWidget);
+    await tester.tap(find.byType(TextField));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(EmojiPanel), findsNothing);
+    await unmount(tester);
+  });
+
+  testWidgets('a GIF from the keyboard is sent at once and marked GIF', (
+    tester,
+  ) async {
+    await pumpChat(tester);
+    final field = tester.state<EditableTextState>(find.byType(EditableText));
+    // GIF89a header: enough for the file; the picture itself fails to
+    // decode and shows the placeholder.
+    final gif = Uint8List.fromList('GIF89a'.codeUnits);
+    await tester.runAsync(() async {
+      field.insertContent(
+        KeyboardInsertedContent(
+          mimeType: 'image/gif',
+          uri: 'content://keyboard/1',
+          data: gif,
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await settle(tester);
+    expect(find.text('GIF'), findsOneWidget);
+    final rows = await tester.runAsync(() => db.select(db.messages).get());
+    final gifRow = rows!.singleWhere((m) => m.kind == MessageKind.image);
+    expect(gifRow.fileName, endsWith('.gif'));
+    expect(gifRow.outgoing, isTrue);
+
+    // Something the field doesn't accept is refused with a message.
+    field.insertContent(
+      const KeyboardInsertedContent(mimeType: 'image/gif', uri: 'x'),
+    );
+    await tester.pump();
+    expect(find.text("Couldn't read that from the keyboard"), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await unmount(tester);
+    // The bubble started reading the GIF; let that finish, or the file is
+    // still open when the test folder is deleted (Windows).
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 500)),
+    );
+    imageCache.clear();
+  });
+
   testWidgets('react, then delete for everyone', (tester) async {
     await pumpChat(tester);
     await select(tester, 'helo');
-    await tester.tap(find.byTooltip('React'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('🙏'));
+    await tester.pump(Durations.long2);
+    await tester.tap(find.byTooltip('React 🙏'));
     await settle(tester);
-    await tester.pump(Durations.long2); // the sheet closes
+    await tester.pump(Durations.long2);
     expect(find.text('🙏'), findsOneWidget);
 
     await select(tester, 'helo');
@@ -287,4 +439,14 @@ void main() {
     await unmount(tester);
     handle.dispose();
   });
+}
+
+class MemoryReactionCounts implements ReactionCountStore {
+  Map<String, int> counts = {};
+
+  @override
+  Map<String, int> read() => counts;
+
+  @override
+  void write(Map<String, int> counts) => this.counts = counts;
 }

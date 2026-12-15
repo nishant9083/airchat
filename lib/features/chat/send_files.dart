@@ -135,14 +135,33 @@ Future<void> sendFilesWithConfirm(
 }
 
 /// Writes a pasted image (PNG bytes) to a temporary file to send.
-Future<String> savePastedImage(Uint8List png) async {
+Future<String> savePastedImage(Uint8List png) =>
+    saveImageBytes(png, label: 'Pasted image', extension: 'png');
+
+/// Writes image [bytes] to a temporary file named after [label] and the
+/// current date and time, to send.
+Future<String> saveImageBytes(
+  Uint8List bytes, {
+  required String label,
+  required String extension,
+}) async {
   final dir = await Directory.systemTemp.createTemp('airchat_paste');
   final stamp = DateTime.now();
   String two(int n) => n.toString().padLeft(2, '0');
   final name =
-      'Pasted image ${stamp.year}-${two(stamp.month)}-${two(stamp.day)} '
-      '${two(stamp.hour)}.${two(stamp.minute)}.${two(stamp.second)}.png';
+      '$label ${stamp.year}-${two(stamp.month)}-${two(stamp.day)} '
+      '${two(stamp.hour)}.${two(stamp.minute)}.${two(stamp.second)}.$extension';
   final file = File(p.join(dir.path, name));
-  await file.writeAsBytes(png);
+  await file.writeAsBytes(bytes);
   return file.path;
 }
+
+/// What the keyboard may insert into the message field: GIFs and stickers
+/// (Gboard, Samsung Keyboard), by MIME type, with the file extension each
+/// is saved with.
+const keyboardImageTypes = {
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+};

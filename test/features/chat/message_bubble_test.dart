@@ -129,6 +129,14 @@ void main() {
     expect(previewOf(msg(body: 'yo')), (null, 'yo'));
     expect(previewOf(msg(kind: MessageKind.image)).$2, 'Photo');
     expect(
+      previewOf(msg(kind: MessageKind.image, fileName: 'GIF 2026.gif')).$2,
+      'GIF',
+    );
+    expect(
+      quoteText(msg(kind: MessageKind.image, fileName: 'clip.GIF')),
+      'GIF',
+    );
+    expect(
       previewOf(msg(kind: MessageKind.file, fileName: 'a.pdf')).$2,
       'a.pdf',
     );

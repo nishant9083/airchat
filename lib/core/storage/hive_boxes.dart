@@ -53,6 +53,10 @@ abstract final class SettingsKeys {
   /// that was installed fresh. Missing on installs from before 2.0.
   static const String lastSeenVersion = 'lastSeenVersion';
 
+  /// How often this user reacted with each emoji (Map of emoji to count),
+  /// to order the quick-reaction bar.
+  static const String reactionCounts = 'reactionCounts';
+
   /// True once v1 chat history has been copied into the database.
   static const String historyImported = 'historyImported';
 

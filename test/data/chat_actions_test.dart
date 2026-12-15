@@ -94,6 +94,22 @@ void main() {
       await incoming({'type': 'reaction', 'id': 'm1', 'emoji': 'x' * 40});
       expect((await row('m1')).theirReaction, isNull);
     });
+
+    test('any single emoji is accepted, text is not', () async {
+      await incoming({'message': 'hi', 'timestamp': 'm1'});
+      // Family with skin tones: one emoji, 15 UTF-16 units.
+      const family = '👩🏽\u200d👩🏽\u200d👧🏽';
+      for (final emoji in ['🦄', '👍🏿', '🇮🇳', '1️⃣', family]) {
+        await incoming({'type': 'reaction', 'id': 'm1', 'emoji': emoji});
+        expect((await row('m1')).theirReaction, emoji, reason: emoji);
+      }
+      for (final bad in ['ok', '👍👍', '©', '1', '👍 ']) {
+        await incoming({'type': 'reaction', 'id': 'm1', 'emoji': bad});
+        expect((await row('m1')).theirReaction, family, reason: bad);
+      }
+      await expectLater(service.react('bob', 'm1', 'lol'), throwsArgumentError);
+      expect(transport.sentActions, isEmpty);
+    });
   });
 
   group('edits', () {

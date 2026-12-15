@@ -10,15 +10,21 @@ import 'package:airchat/features/chat/send_files.dart';
 import 'package:airchat/features/chat/typing.dart';
 import 'package:airchat/features/chat/widgets/audio_recorder.dart';
 import 'package:airchat/features/chat/widgets/message_bubble.dart';
+import 'package:airchat/shared/emoji/emoji_panel.dart';
 import 'package:airchat/shared/widgets/snackbar_util.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pasteboard/pasteboard.dart';
+import 'package:path/path.dart' as p;
 
-/// The bar at the bottom of a chat: attachments, the text field, and send
-/// or record.
+/// The bar at the bottom of a chat: emoji, the text field, attachments,
+/// and send or record.
+///
+/// The emoji button opens the emoji panel under the field. On phones it
+/// takes the keyboard's place (tapping the field or Back brings the keyboard
+/// back); on desktop it opens beside the keyboard and Esc closes it.
 ///
 /// Messages can be written and sent offline; they wait in the outbox. On
 /// desktop, Enter sends and Shift+Enter starts a new line, and Esc cancels a
@@ -64,9 +70,19 @@ class _ComposerState extends ConsumerState<Composer> {
   static bool get _isDesktop => isDesktop;
   static bool get _hasCamera => Platform.isAndroid || Platform.isIOS;
 
+  /// The emoji panel is showing.
+  bool _emojiOpen = false;
+
   @override
   void initState() {
     super.initState();
+    // On phones the panel stands in for the keyboard: the keyboard coming
+    // back (the field focused) closes it.
+    _focus.addListener(() {
+      if (_focus.hasFocus && _emojiOpen && !_isDesktop) {
+        setState(() => _emojiOpen = false);
+      }
+    });
     _controller.addListener(() {
       setState(() {});
       // Editing an old message isn't "typing" a new one.
@@ -189,6 +205,46 @@ class _ComposerState extends ConsumerState<Composer> {
     }
   }
 
+  /// A GIF or sticker from the keyboard's GIF button (Android keyboards
+  /// such as Gboard). Sent at once, like other messengers do; the keyboard
+  /// found it online, AirChat only receives the file.
+  Future<void> _insertFromKeyboard(KeyboardInsertedContent content) async {
+    final bytes = content.data;
+    final ext = keyboardImageTypes[content.mimeType.toLowerCase()];
+    if (bytes == null || bytes.isEmpty || ext == null) {
+      _snack("Couldn't read that from the keyboard");
+      return;
+    }
+    try {
+      final path = await saveImageBytes(
+        bytes,
+        label: ext == 'gif' ? 'GIF' : 'Sticker',
+        extension: ext,
+      );
+      widget.onSent?.call();
+      await ref
+          .read(chatServiceProvider)
+          .sendAttachment(
+            widget.peerId,
+            sourcePath: path,
+            name: p.basename(path),
+            kind: MessageKind.image,
+          );
+    } catch (e) {
+      _snack('Could not send: $e');
+    }
+  }
+
+  void _toggleEmoji() {
+    if (_emojiOpen) {
+      setState(() => _emojiOpen = false);
+      _focus.requestFocus();
+      return;
+    }
+    if (!_isDesktop) _focus.unfocus();
+    setState(() => _emojiOpen = true);
+  }
+
   Future<void> _attach() async {
     final picker = await showAttachmentSheet(context, camera: _hasCamera);
     if (picker == null || !mounted) return;
@@ -209,6 +265,10 @@ class _ComposerState extends ConsumerState<Composer> {
       textCapitalization: TextCapitalization.sentences,
       keyboardType: TextInputType.multiline,
       textInputAction: TextInputAction.newline,
+      contentInsertionConfiguration: ContentInsertionConfiguration(
+        allowedMimeTypes: keyboardImageTypes.keys.toList(),
+        onContentInserted: (content) => unawaited(_insertFromKeyboard(content)),
+      ),
       decoration: InputDecoration(
         hintText: 'Message',
         isDense: true,
@@ -222,12 +282,24 @@ class _ComposerState extends ConsumerState<Composer> {
           borderSide: BorderSide.none,
         ),
         prefixIcon: IconButton(
-          tooltip: 'Attach',
-          icon: const Icon(Icons.add_circle_outline),
-          onPressed: _attach,
+          tooltip: _emojiOpen && !_isDesktop ? 'Keyboard' : 'Emoji',
+          isSelected: _emojiOpen,
+          icon: const Icon(Icons.emoji_emotions_outlined),
+          selectedIcon: Icon(
+            _isDesktop ? Icons.emoji_emotions : Icons.keyboard_outlined,
+          ),
+          onPressed: _toggleEmoji,
         ),
-        suffixIcon: _hasCamera && !hasText
-            ? IconButton(
+        suffixIcon: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              tooltip: 'Attach',
+              icon: const Icon(Icons.attach_file),
+              onPressed: _attach,
+            ),
+            if (_hasCamera && !hasText)
+              IconButton(
                 tooltip: 'Camera',
                 icon: const Icon(Icons.photo_camera_outlined),
                 onPressed: () => openCamera(
@@ -235,14 +307,18 @@ class _ComposerState extends ConsumerState<Composer> {
                   widget.peerId,
                   _snack,
                 ),
-              )
-            : null,
+              ),
+          ],
+        ),
       ),
     );
     if (_isDesktop) {
       field = CallbackShortcuts(
         bindings: {
-          if (widget.onCancel != null &&
+          if (_emojiOpen)
+            const SingleActivator(LogicalKeyboardKey.escape): () =>
+                setState(() => _emojiOpen = false)
+          else if (widget.onCancel != null &&
               (widget.replyTo != null || widget.editing != null))
             const SingleActivator(LogicalKeyboardKey.escape): widget.onCancel!,
           const SingleActivator(LogicalKeyboardKey.enter): () =>
@@ -255,57 +331,81 @@ class _ComposerState extends ConsumerState<Composer> {
       );
     }
 
-    return Material(
-      color: scheme.surface,
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            Spacing.s,
-            Spacing.s,
-            Spacing.s,
-            Spacing.s,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (widget.editing != null || widget.replyTo != null)
-                _ContextBar(
-                  peerId: widget.peerId,
-                  replyTo: widget.replyTo,
-                  editing: widget.editing,
-                  onCancel: widget.onCancel,
-                ),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(child: field),
-                  const SizedBox(width: Spacing.s),
-                  AnimatedSwitcher(
-                    duration: Durations.short4,
-                    transitionBuilder: (child, animation) =>
-                        ScaleTransition(scale: animation, child: child),
-                    child: hasText || widget.editing != null
-                        ? IconButton.filled(
-                            key: ValueKey(
-                              widget.editing == null ? 'send' : 'save',
-                            ),
-                            tooltip: widget.editing == null ? 'Send' : 'Save',
-                            onPressed: hasText ? _sendText : null,
-                            icon: Icon(
-                              widget.editing == null
-                                  ? Icons.send_rounded
-                                  : Icons.check,
-                            ),
-                          )
-                        : AudioRecorderWidget(
-                            key: const ValueKey('record'),
-                            onRecordingComplete: _sendVoiceNote,
-                          ),
+    return PopScope(
+      // Back closes the emoji panel before it leaves the chat.
+      canPop: !_emojiOpen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => _emojiOpen = false);
+      },
+      child: Material(
+        color: scheme.surface,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              Spacing.s,
+              Spacing.s,
+              Spacing.s,
+              Spacing.s,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (widget.editing != null || widget.replyTo != null)
+                  _ContextBar(
+                    peerId: widget.peerId,
+                    replyTo: widget.replyTo,
+                    editing: widget.editing,
+                    onCancel: widget.onCancel,
                   ),
-                ],
-              ),
-            ],
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(child: field),
+                    const SizedBox(width: Spacing.s),
+                    AnimatedSwitcher(
+                      duration: Durations.short4,
+                      transitionBuilder: (child, animation) =>
+                          ScaleTransition(scale: animation, child: child),
+                      child: hasText || widget.editing != null
+                          ? IconButton.filled(
+                              key: ValueKey(
+                                widget.editing == null ? 'send' : 'save',
+                              ),
+                              tooltip: widget.editing == null ? 'Send' : 'Save',
+                              onPressed: hasText ? _sendText : null,
+                              icon: Icon(
+                                widget.editing == null
+                                    ? Icons.send_rounded
+                                    : Icons.check,
+                              ),
+                            )
+                          : AudioRecorderWidget(
+                              key: const ValueKey('record'),
+                              onRecordingComplete: _sendVoiceNote,
+                            ),
+                    ),
+                  ],
+                ),
+                AnimatedSize(
+                  duration: Durations.medium1,
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment.topCenter,
+                  child: _emojiOpen
+                      ? Padding(
+                          padding: const EdgeInsets.only(top: Spacing.s),
+                          child: ClipRRect(
+                            borderRadius: Radii.largeAll,
+                            child: EmojiPanel(
+                              controller: _controller,
+                              height: _isDesktop ? 320 : 280,
+                            ),
+                          ),
+                        )
+                      : const SizedBox(width: double.infinity),
+                ),
+              ],
+            ),
           ),
         ),
       ),

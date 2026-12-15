@@ -9,14 +9,17 @@ import 'package:airchat/data/providers.dart';
 import 'package:airchat/features/calls/call_peer.dart';
 import 'package:airchat/features/calls/start_call.dart';
 import 'package:airchat/features/chat/open_attachment.dart';
+import 'package:airchat/features/chat/reaction_usage.dart';
 import 'package:airchat/features/chat/send_files.dart';
 import 'package:airchat/features/chat/typing.dart';
 import 'package:airchat/features/chat/widgets/chat_dialogs.dart';
 import 'package:airchat/features/chat/widgets/composer.dart';
 import 'package:airchat/features/chat/widgets/contact_info.dart';
 import 'package:airchat/features/chat/widgets/message_bubble.dart';
+import 'package:airchat/features/chat/widgets/reaction_bar.dart';
 import 'package:airchat/features/chat/widgets/security_code_dialog.dart';
 import 'package:airchat/features/chat/widgets/swipe_to_reply.dart';
+import 'package:airchat/shared/emoji/emoji_panel.dart';
 import 'package:airchat/shared/format/time_format.dart';
 import 'package:airchat/shared/media/voice_playback.dart';
 import 'package:airchat/shared/widgets/peer_avatar.dart';
@@ -79,6 +82,16 @@ class _ChatViewState extends ConsumerState<ChatView> {
   /// A message briefly highlighted after jumping to it.
   String? _highlight;
   final _highlightKey = GlobalKey();
+
+  /// The long-pressed message the quick-reaction bar floats over, while it
+  /// is the only one selected.
+  String? _reactionTarget;
+  final _reactionLink = LayerLink();
+  final _reactionAnchor = _AnchorSlot();
+  final _listArea = GlobalKey();
+
+  /// Whether the bar fits above its message; otherwise it goes below.
+  bool _barAbove = true;
 
   // Read once: ref can't be used in dispose().
   late final ConnectionStateProvider _conn = ref.read(connectionStateProvider);
@@ -143,8 +156,33 @@ class _ChatViewState extends ConsumerState<ChatView> {
   }
 
   void _toggle(MessageRow msg) => setState(() {
+    _reactionTarget = null;
     if (_selected.remove(msg.id) == null) _selected[msg.id] = msg;
   });
+
+  /// A long press selects the message and, when it is the only one, shows
+  /// the quick-reaction bar over it.
+  void _longPress(MessageRow msg) {
+    _toggle(msg);
+    if (_selected.length != 1 ||
+        !_selected.containsKey(msg.id) ||
+        !_isMessage(msg)) {
+      return;
+    }
+    setState(() => _reactionTarget = msg.id);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _placeBar());
+  }
+
+  /// Puts the bar below the message when there's no room above it.
+  void _placeBar() {
+    final anchor = _reactionAnchor.context?.findRenderObject();
+    final area = _listArea.currentContext?.findRenderObject();
+    if (!mounted || anchor is! RenderBox || area is! RenderBox) return;
+    if (!anchor.attached || !area.attached) return;
+    final top = anchor.localToGlobal(Offset.zero, ancestor: area).dy;
+    final above = top > _ReactionBarPosition.room;
+    if (above != _barAbove) setState(() => _barAbove = above);
+  }
 
   Future<void> _copySelected() async {
     final text = [
@@ -201,14 +239,29 @@ class _ChatViewState extends ConsumerState<ChatView> {
     _editing = m;
   });
 
-  Future<void> _react(MessageRow m) async {
-    final emoji = await pickReaction(context, current: m.myReaction);
+  /// Opens the full emoji picker to react to [m]. Picking its current
+  /// reaction again removes it.
+  Future<void> _pickReaction(MessageRow m) async {
+    final emoji = await pickEmoji(context);
     if (emoji == null || !mounted) return;
+    await _reactWith(m, emoji == m.myReaction ? '' : emoji);
+  }
+
+  /// Sets this user's reaction to [m]; `''` removes it.
+  Future<void> _reactWith(MessageRow m, String emoji) async {
     setState(_selected.clear);
+    if (emoji.isNotEmpty) {
+      ref.read(reactionUsageProvider.notifier).record(emoji);
+    }
     await ref
         .read(chatServiceProvider)
         .react(_peerId, m.id, emoji.isEmpty ? null : emoji);
   }
+
+  /// A reaction chip under a bubble: tapping your own takes it back,
+  /// tapping theirs reacts the same.
+  Future<void> _onReactionChip(MessageRow m, String emoji) =>
+      _reactWith(m, emoji == m.myReaction ? '' : emoji);
 
   Future<void> _forwardSelected() async {
     final ids = [for (final m in _selected.values) m.id];
@@ -360,25 +413,47 @@ class _ChatViewState extends ConsumerState<ChatView> {
                     )
                   : messages.isEmpty
                   ? _EmptyChat(name: name)
-                  : _MessageList(
-                      messages: messages,
-                      controller: _scroll,
-                      selected: _selected,
-                      highlight: _highlight,
-                      highlightKey: _highlightKey,
-                      onTap: (msg) => _selecting
-                          ? _toggle(msg)
-                          : openAttachment(context, msg, messages),
-                      onLongPress: _toggle,
-                      onRetry: (msg) =>
-                          ref.read(chatServiceProvider).retry(_peerId, msg.id),
-                      onCancel: (msg) => ref
-                          .read(chatServiceProvider)
-                          .cancelTransfer(_peerId, msg.id),
-                      onQuoteTap: _jumpTo,
-                      // Not while selecting: then a drag is just a drag.
-                      canReply: (msg) => !_selecting && _isMessage(msg),
-                      onReply: _reply,
+                  : Stack(
+                      key: _listArea,
+                      children: [
+                        _MessageList(
+                          messages: messages,
+                          controller: _scroll,
+                          selected: _selected,
+                          highlight: _highlight,
+                          highlightKey: _highlightKey,
+                          onTap: (msg) => _selecting
+                              ? _toggle(msg)
+                              : openAttachment(context, msg, messages),
+                          onLongPress: _longPress,
+                          onReactionTap: _onReactionChip,
+                          reactionTarget: _barTarget(messages)?.id,
+                          reactionLink: _reactionLink,
+                          reactionAnchor: _reactionAnchor,
+                          onRetry: (msg) => ref
+                              .read(chatServiceProvider)
+                              .retry(_peerId, msg.id),
+                          onCancel: (msg) => ref
+                              .read(chatServiceProvider)
+                              .cancelTransfer(_peerId, msg.id),
+                          onQuoteTap: _jumpTo,
+                          // Not while selecting: then a drag is just a drag.
+                          canReply: (msg) => !_selecting && _isMessage(msg),
+                          onReply: _reply,
+                        ),
+                        if (_barTarget(messages) case final m?)
+                          _ReactionBarPosition(
+                            link: _reactionLink,
+                            outgoing: m.outgoing,
+                            above: _barAbove,
+                            child: ReactionBar(
+                              key: ValueKey(m.id),
+                              current: m.myReaction,
+                              onReact: (emoji) => _reactWith(m, emoji),
+                              onMore: () => _pickReaction(m),
+                            ),
+                          ),
+                      ],
                     ),
             ),
             Composer(
@@ -425,6 +500,19 @@ class _ChatViewState extends ConsumerState<ChatView> {
     );
   }
 
+  /// The message the quick-reaction bar is showing for, fresh from the
+  /// database (so its current reaction is up to date), or null.
+  MessageRow? _barTarget(List<MessageRow> messages) {
+    final id = _reactionTarget;
+    if (id == null || _selected.length != 1 || !_selected.containsKey(id)) {
+      return null;
+    }
+    for (final m in messages) {
+      if (m.id == id) return _isMessage(m) ? m : null;
+    }
+    return null;
+  }
+
   PreferredSizeWidget _selectionBar() {
     final rows = _selected.values.toList();
     final single = rows.length == 1 ? rows.single : null;
@@ -448,7 +536,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
           IconButton(
             tooltip: 'React',
             icon: const Icon(Icons.add_reaction_outlined),
-            onPressed: () => _react(single),
+            onPressed: () => _pickReaction(single),
           ),
         ],
         if (single != null &&
@@ -664,6 +752,10 @@ class _MessageList extends StatelessWidget {
     required this.onQuoteTap,
     required this.canReply,
     required this.onReply,
+    required this.onReactionTap,
+    required this.reactionLink,
+    required this.reactionAnchor,
+    this.reactionTarget,
     this.highlight,
     this.highlightKey,
   });
@@ -681,6 +773,15 @@ class _MessageList extends StatelessWidget {
   /// Whether [msg] can be swiped to reply to it.
   final bool Function(MessageRow msg) canReply;
   final void Function(MessageRow msg) onReply;
+
+  /// A reaction chip under [msg] was tapped.
+  final void Function(MessageRow msg, String emoji) onReactionTap;
+
+  /// The message the quick-reaction bar floats over: its item leads
+  /// [reactionLink] and fills [reactionAnchor].
+  final String? reactionTarget;
+  final LayerLink reactionLink;
+  final _AnchorSlot reactionAnchor;
 
   /// A message to highlight, and the key to give it so it can be found.
   final String? highlight;
@@ -707,7 +808,18 @@ class _MessageList extends StatelessWidget {
                 onRetry: msg.outgoing ? () => onRetry(msg) : null,
                 onCancel: () => onCancel(msg),
                 onQuoteTap: onQuoteTap,
+                onReactionTap: (emoji) => onReactionTap(msg, emoji),
               );
+        // Every item has a target, so the tree keeps its shape (and state)
+        // when the bar moves; only the bar's message has the shared link.
+        final anchored = msg.id == reactionTarget;
+        item = CompositedTransformTarget(
+          link: anchored ? reactionLink : LayerLink(),
+          child: _AnchorProbe(
+            slot: anchored ? reactionAnchor : null,
+            child: item,
+          ),
+        );
         if (msg.kind != MessageKind.system) {
           item = SwipeToReply(
             enabled: canReply(msg),
@@ -838,6 +950,59 @@ class _SearchResults extends StatelessWidget {
         ),
         TextSpan(text: text.substring(at + query.length)),
       ],
+    );
+  }
+}
+
+/// Holds the context of the item the quick-reaction bar floats over, so the
+/// chat can measure where it is.
+class _AnchorSlot {
+  BuildContext? context;
+}
+
+class _AnchorProbe extends StatelessWidget {
+  const _AnchorProbe({required this.slot, required this.child});
+
+  final _AnchorSlot? slot;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    slot?.context = context;
+    return child;
+  }
+}
+
+/// Floats [child] just above (or below) the linked message, at the side the
+/// message is on, and follows it while the list scrolls.
+class _ReactionBarPosition extends StatelessWidget {
+  const _ReactionBarPosition({
+    required this.link,
+    required this.outgoing,
+    required this.above,
+    required this.child,
+  });
+
+  /// Space the bar needs above its message.
+  static const double room = 72;
+
+  final LayerLink link;
+  final bool outgoing;
+  final bool above;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final end = outgoing != rtl;
+    final x = end ? 1.0 : -1.0;
+    return CompositedTransformFollower(
+      link: link,
+      showWhenUnlinked: false,
+      targetAnchor: Alignment(x, above ? -1 : 1),
+      followerAnchor: Alignment(x, above ? 1 : -1),
+      offset: Offset(-x * Spacing.m, above ? 0 : Spacing.xs),
+      child: child,
     );
   }
 }
