@@ -15,7 +15,7 @@ routes live in `lib/app/router.dart`.
 | `/troubleshoot` | `TroubleshootPage` | "Can't see a device?"; `context.openTroubleshooter()` ([troubleshooter](../features/troubleshooter.md)) |
 | `/gallery/<peerId>` | `ChatGalleryPage` | A chat's media, files and voice notes; `context.openGallery(peerId)` |
 | `/scan` | `ScanCodePage` | The camera, scanning a QR code; `context.scanCode()` completes with the `ContactCode` or null. See [QR codes](../features/qr.md) |
-| `/media` | `FullScreenImageViewer` or `VideoViewer` | Needs a `MediaViewerArgs` as `extra`; without one it redirects home |
+| `/media` | `MediaViewer` | Photos and videos together; needs a `MediaViewerArgs` (items, start, chat) as `extra`, without one it redirects home. A see-through page that fades, so the chat shows behind drag-to-close |
 
 Peer ids and names are URL-encoded in paths (`AppRoutes.chatOf`,
 `AppRoutes.callOf`), so any id is safe.

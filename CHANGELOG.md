@@ -67,6 +67,14 @@ calls). Features marked *updated devices* need this version on both sides.
 - **Failed attachments can be retried** with a tap.
 - **Media gallery** per chat: photos and videos, files and voice notes,
   grouped by month.
+- **A new photo and video viewer.** Photos grow out of their bubble and
+  open at once; swipe through photos and videos together; drag down to
+  close; animated double-tap zoom; a bar with who sent it, when, and
+  "3 of 12". Videos play at once with a seek bar and mute, double-tap a
+  side to skip 10 s, hold for 2x, a full-screen button, and stop when
+  you swipe on.
+- **Video thumbnails** are made once and show the video's length; chats
+  with many videos scroll smoothly.
 - **Voice notes** start with a tap on every platform, with pause, discard
   and send; waveforms you can tap or drag to seek. One note plays at a
   time, and it keeps playing while you scroll the chat.
@@ -184,15 +192,6 @@ calls). Features marked *updated devices* need this version on both sides.
   missing its camera, microphone, photo library and local network
   descriptions; Windows treated the app as new on every launch for
   notifications.
-- On Linux and Android, a device that dropped the connection while
-  AirChat was still sending to it raised an unhandled error instead of
-  just closing the connection.
-- A voice note stopped when you scrolled past it, and two notes could
-  play over each other.
-- The first message of each day (so always the first message in a chat)
-  showed in the middle of the screen instead of on its side.
-- The Linux app didn't build on Ubuntu 24.04: a deprecation warning from
-  the tray icon library was treated as an error.
 
 ### Under the hood
 - Flutter 3.50 and Dart 3.14; all dependencies on current major versions.

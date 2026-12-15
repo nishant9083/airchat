@@ -7,7 +7,7 @@
 | Target SDK | Flutter default (36 with Flutter 3.50) |
 | Compile SDK | 37: `flutter_local_notifications`, `permission_handler` and `androidx.core` 1.19 require it. Doesn't change runtime behaviour |
 | Build | Gradle 9.5 with Kotlin DSL, AGP 9.3.1, Kotlin 2.4.20 |
-| Native code | `MainActivity.kt` only; all networking is in Dart |
+| Native code | `MainActivity.kt` only: one channel, `airchat/video_thumbnail`, makes video stills with `MediaMetadataRetriever`; all networking is in Dart |
 
 The application id must never change: it identifies the app to the Play Store
 and to existing installs.

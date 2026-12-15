@@ -112,8 +112,12 @@ airchat/
 | `shared/media/audio_player.dart` | Voice-note player bubble |
 | `shared/media/voice_playback.dart` | The chat's voice-note player: one note at a time, survives scrolling |
 | `shared/media/waveform.dart` | Voice-note length and waveform read from the WAV |
-| `shared/media/image_viewer.dart` | Full-screen zoomable image gallery |
-| `shared/media/video_viewer.dart` | Video thumbnail and full-screen player |
+| `shared/media/viewer/media_viewer.dart` | Full-screen photos and videos: swipe, drag to close, top bar, keys |
+| `shared/media/viewer/zoomable_image.dart` | A photo page: instant low-res then sharp, animated double-tap zoom |
+| `shared/media/viewer/video_page.dart` | A video page: player only while on screen, our own drag-free controls |
+| `shared/media/viewer/media_item.dart` | A viewer item and the Hero tag it shares with its bubble |
+| `shared/media/video_thumbnails.dart` | Video stills and lengths, made once and cached on disk |
+| `shared/media/video_thumbnail.dart` | A video's still with its length badge |
 | `shared/widgets/peer_avatar.dart` | Avatar with initial and presence dot; the `Presence` enum |
 | `shared/widgets/snackbar_util.dart` | Consistent snackbars (floating, at most 480 wide on large windows) |
 

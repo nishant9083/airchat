@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/data/db/app_database.dart';
-import 'package:airchat/shared/media/video_viewer.dart';
+import 'package:airchat/shared/media/video_thumbnail.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// A square thumbnail of a shared photo or video (contact info, gallery).
@@ -25,7 +25,11 @@ class MediaTile extends StatelessWidget {
             fit: StackFit.expand,
             children: [
               if (isVideo)
-                VideoThumbnailWidget(filePath: msg.filePath!)
+                VideoThumbnail(
+                  path: msg.filePath!,
+                  showDuration: false,
+                  decodeWidth: 240,
+                )
               else
                 Image.file(
                   File(msg.filePath!),

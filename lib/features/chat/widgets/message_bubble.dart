@@ -7,7 +7,8 @@ import 'package:airchat/data/providers.dart';
 import 'package:airchat/data/transfer_meter.dart';
 import 'package:airchat/shared/format/time_format.dart';
 import 'package:airchat/shared/media/audio_player.dart';
-import 'package:airchat/shared/media/video_viewer.dart';
+import 'package:airchat/shared/media/video_thumbnail.dart';
+import 'package:airchat/shared/media/viewer/media_item.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -319,12 +320,17 @@ class _Content extends StatelessWidget {
         return _Media(
           msg: msg,
           child: isAttachmentReady(msg) && msg.filePath != null
-              ? Image.file(
-                  File(msg.filePath!),
-                  fit: BoxFit.cover,
-                  cacheWidth: 720,
-                  errorBuilder: (_, _, _) => const _MediaPlaceholder(
-                    icon: Icons.broken_image_outlined,
+              // The viewer's page has the same tag: it grows out of here.
+              ? Hero(
+                  tag: mediaHeroTag(msg.id),
+                  child: Image.file(
+                    File(msg.filePath!),
+                    fit: BoxFit.cover,
+                    // Same size the viewer shows first, so it opens at once.
+                    cacheWidth: 720,
+                    errorBuilder: (_, _, _) => const _MediaPlaceholder(
+                      icon: Icons.broken_image_outlined,
+                    ),
                   ),
                 )
               : const _MediaPlaceholder(icon: Icons.image_outlined),
@@ -336,7 +342,10 @@ class _Content extends StatelessWidget {
             fit: StackFit.expand,
             children: [
               if (isAttachmentReady(msg) && msg.filePath != null)
-                VideoThumbnailWidget(filePath: msg.filePath!)
+                Hero(
+                  tag: mediaHeroTag(msg.id),
+                  child: VideoThumbnail(path: msg.filePath!),
+                )
               else
                 const _MediaPlaceholder(icon: Icons.movie_outlined),
               if (isAttachmentReady(msg))

@@ -118,9 +118,59 @@ Incoming attachments can only be opened once completely received.
 
 ## Opening attachments
 
-Tapping a photo or video opens the full-screen viewer, where you can swipe
-through the chat's other photos (or videos) in order. Other files open in
-the system's default app. Attachments open only once completely received.
+Tapping a photo or video opens the full-screen viewer
+(`shared/media/viewer/`); other files open in the system's default app.
+Attachments open only once completely received.
+
+The viewer shows the chat's photos and videos together, oldest first:
+
+| Gesture or key | What it does |
+|---|---|
+| Swipe sideways, ←/→, Page Up/Down | Previous or next photo or video |
+| Drag down or up | The photo follows the finger and shrinks, the chat shows through; let go past ~110 px (or flick) to close, or it springs back |
+| Tap a photo | Hides or shows the top bar (sender, date and time, "3 of 12", *Open with another app*) |
+| Double-tap a photo | Zooms to 2.5x at that point, animated; again to zoom out. Pinch zooms up to 6x: as soon as a second finger touches, paging is off for that touch, so a pinch that drifts sideways still zooms. While zoomed, swiping and dragging pan the photo instead |
+| Tap a video | Shows or hides its controls and the top bar |
+| Double-tap a video's left or right side | Skips back or forward 10 s |
+| Hold on a video | Plays at 2x while held |
+| Space | Plays or pauses a video |
+| Full screen button (video) | Phones: landscape for a landscape video, system bars hidden. Desktop: the window goes full screen. Undone when you leave the video |
+| Esc, back | Close |
+
+What makes it quick:
+
+- **The photo grows out of its bubble** and flies back on close (a Hero
+  shared by the bubble and the viewer page, `mediaHeroTag`). Only chat
+  bubbles have one: the gallery and contact info open with a fade, since
+  on desktop contact info sits in the chat's own screen and two Heroes
+  with one tag would clash.
+- **Photos show at once.** The bubble decodes its photo 720 px wide; the
+  viewer shows that same copy (straight from the image cache) and swaps in
+  one sized for the screen (2x its pixels, at most 4096) when decoded. The
+  next and previous photos are decoded ahead.
+- **Videos get a player only while on screen.** A video page shows its
+  still, makes one player when it becomes the current page, plays at
+  once, and pauses when you swipe on; the player goes with the page. A
+  video that can't be played says so instead.
+- **Our own video controls**, not media_kit's: theirs claim every
+  horizontal and vertical drag over the whole video, even with their swipe
+  gestures turned off, so you could neither swipe to the next item nor drag
+  to close from a video. Ours take no drags; only the seek slider takes a
+  sideways drag. Play/pause in the middle; time, slider, length and mute
+  at the bottom.
+- **Video thumbnails are still images.** Bubbles and the gallery used to
+  run a live player each; now `VideoThumbnails` makes a still once (one
+  hidden player, one video at a time), saves it with the video's length
+  in the app's cache, and every bubble shows that with a length badge.
+  On Android the still comes from the system's `MediaMetadataRetriever`
+  (a channel in `MainActivity.kt`), a frame a tenth of the way in (at most
+  1 s): a hidden media_kit player never gets its video output there, which
+  waits for a `Video` widget on screen, so opening a file in one waited
+  forever. Desktop and Apple use a hidden media_kit player (software
+  decoding, then a screenshot), each try limited to 15 s so one bad file
+  can't hold up the rest.
+- The route is see-through and fades, so the chat stays visible behind a
+  drag.
 
 ## Message actions
 
@@ -242,6 +292,12 @@ Before the first v2 connection there is no key yet, and the dialog says so.
 
 ## Tests
 
+- `test/shared/media/media_viewer_test.dart`: opening at the right item
+  with sender and counter, swipe and arrow keys, Esc, drag to close or
+  spring back, tap hiding the bars, double-tap zoom locking paging,
+  a pinch that drifts sideways zooming instead of paging, swiping and
+  drag-to-close from a video page, a video next door not loaded. Video playback and thumbnails need the
+  native media library, so they are checked on a device.
 - `test/data/transfer_meter_test.dart`, `test/shared/media/waveform_test.dart`:
   speed/time-left maths and WAV waveform reading.
 - `test/data/chat_service_test.dart` (cancelling transfers),

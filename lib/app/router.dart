@@ -9,8 +9,8 @@ import 'package:airchat/features/onboarding/welcome_page.dart';
 import 'package:airchat/features/qr/contact_code.dart';
 import 'package:airchat/features/qr/scan_page.dart';
 import 'package:airchat/features/settings/settings_screen.dart';
-import 'package:airchat/shared/media/image_viewer.dart';
-import 'package:airchat/shared/media/video_viewer.dart';
+import 'package:airchat/shared/media/viewer/media_item.dart';
+import 'package:airchat/shared/media/viewer/media_viewer.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -58,14 +58,16 @@ abstract final class AppRoutes {
 /// What the media viewer shows.
 class MediaViewerArgs {
   const MediaViewerArgs({
-    required this.paths,
+    required this.items,
     this.initialIndex = 0,
-    this.video = false,
+    this.peerId,
   });
 
-  final List<String> paths;
+  final List<MediaItem> items;
   final int initialIndex;
-  final bool video;
+
+  /// The chat they come from, for the sender's name.
+  final String? peerId;
 }
 
 /// Where to send [location]: to the welcome flow while it is [due], away
@@ -126,17 +128,22 @@ GoRouter createRouter({
       path: AppRoutes.media,
       redirect: (_, state) =>
           state.extra is MediaViewerArgs ? null : AppRoutes.home,
-      builder: (_, state) {
+      pageBuilder: (_, state) {
         final args = state.extra! as MediaViewerArgs;
-        return args.video
-            ? VideoViewer(
-                filePaths: args.paths,
-                initialIndex: args.initialIndex,
-              )
-            : FullScreenImageViewer(
-                filePaths: args.paths,
-                initialIndex: args.initialIndex,
-              );
+        return CustomTransitionPage<void>(
+          key: state.pageKey,
+          // See-through: dragging a photo to close shows the chat behind.
+          opaque: false,
+          transitionDuration: const Duration(milliseconds: 250),
+          reverseTransitionDuration: const Duration(milliseconds: 220),
+          transitionsBuilder: (_, animation, _, child) =>
+              FadeTransition(opacity: animation, child: child),
+          child: MediaViewer(
+            items: args.items,
+            initialIndex: args.initialIndex,
+            peerId: args.peerId,
+          ),
+        );
       },
     ),
   ],
