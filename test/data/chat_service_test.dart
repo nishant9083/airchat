@@ -17,6 +17,7 @@ class FakeTransport implements ChatTransport {
   final progress = StreamController<Map<String, dynamic>>.broadcast();
   final sentTexts = <(String, String, String)>[];
   final sentFiles = <(String, String, String)>[];
+  final sentFileTypes = <String?>[];
   final receiptEvents = StreamController<Map<String, dynamic>>.broadcast();
   final connected = StreamController<String>.broadcast();
   final sentReceipts = <(String, String, List<String>)>[];
@@ -92,9 +93,11 @@ class FakeTransport implements ChatTransport {
     String id,
     String peerId,
     String filePath,
-    String fileName,
-  ) async {
+    String fileName, {
+    String? fileType,
+  }) async {
     if (fail) throw const SocketException('down');
+    sentFileTypes.add(fileType);
     if (interrupt) {
       online.remove(peerId);
       throw const TransferInterrupted('connection closed');
@@ -463,6 +466,49 @@ void main() {
     expect(row.mimeType, 'image/jpg');
     expect(row.fileSize, 2);
     expect(row.transferState, TransferState.inProgress);
+  });
+
+  test('a sticker is sent as a sticker; photos keep the default', () async {
+    final sticker = File(p.join(tmp.path, 'Sticker.webp'))
+      ..writeAsBytesSync([1]);
+    final photo = File(p.join(tmp.path, 'p.png'))..writeAsBytesSync([1]);
+    await service.sendAttachment(
+      'bob',
+      sourcePath: sticker.path,
+      name: 'Sticker.webp',
+      kind: MessageKind.sticker,
+    );
+    await service.sendAttachment(
+      'bob',
+      sourcePath: photo.path,
+      name: 'p.png',
+      kind: MessageKind.image,
+    );
+    expect(transport.sentFileTypes, ['sticker', null]);
+  });
+
+  test('incoming files: stickers kept, other kinds become files', () async {
+    for (final (id, type) in [
+      ('s1', 'sticker'),
+      ('s2', 'system'),
+      ('s3', 'call'),
+      ('s4', 'text'),
+      ('s5', 'nonsense'),
+    ]) {
+      transport.files.add({
+        'from': 'bob',
+        'fileName': '$id.webp',
+        'filePath': '/r/$id.webp',
+        'fileType': type,
+        'timestamp': id,
+      });
+    }
+    await Future<void>.delayed(Duration.zero);
+    await service.idle;
+    expect((await repo.find('bob', 's1'))!.kind, MessageKind.sticker);
+    for (final id in ['s2', 's3', 's4', 's5']) {
+      expect((await repo.find('bob', id))!.kind, MessageKind.file, reason: id);
+    }
   });
 
   test('deleteMessages can remove media files', () async {

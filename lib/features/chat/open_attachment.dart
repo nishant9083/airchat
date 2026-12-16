@@ -47,6 +47,8 @@ Future<void> openAttachment(
     case MessageKind.audio:
     case MessageKind.call:
     case MessageKind.system:
+    // Stickers are seen in the chat; there's nothing more to open.
+    case MessageKind.sticker:
       break;
   }
 }

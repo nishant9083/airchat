@@ -168,8 +168,15 @@ class ConnectionService {
     String id,
     String userId,
     String filePath,
-    String fileName,
-  ) async => lan.sendFile(id, _connected(userId), filePath, fileName: fileName);
+    String fileName, {
+    String? fileType,
+  }) async => lan.sendFile(
+    id,
+    _connected(userId),
+    filePath,
+    fileName: fileName,
+    fileType: fileType,
+  );
 
   /// Stops a file transfer in either direction (see
   /// [LanConnectionService.cancelFile]).

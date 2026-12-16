@@ -373,6 +373,56 @@ void main() {
     imageCache.clear();
   });
 
+  testWidgets('a keyboard sticker is sent as a sticker, without a bubble', (
+    tester,
+  ) async {
+    await pumpChat(tester);
+    final field = tester.state<EditableTextState>(find.byType(EditableText));
+    await tester.runAsync(() async {
+      field.insertContent(
+        KeyboardInsertedContent(
+          mimeType: 'image/webp',
+          uri: 'content://keyboard/2',
+          data: Uint8List.fromList([1, 2, 3]),
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await settle(tester);
+    final rows = await tester.runAsync(() => db.select(db.messages).get());
+    final row = rows!.singleWhere((m) => m.kind == MessageKind.sticker);
+    expect(row.fileName, endsWith('.webp'));
+    final label = find.byWidgetPredicate(
+      (w) => w is Semantics && w.properties.label == 'Sticker',
+    );
+    expect(label, findsOneWidget);
+    // No bubble colour behind it.
+    expect(
+      find.ancestor(
+        of: label,
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is DecoratedBox &&
+              w.decoration is BoxDecoration &&
+              (w.decoration as BoxDecoration).borderRadius is BorderRadius &&
+              (w.decoration as BoxDecoration).color != null &&
+              (w.decoration as BoxDecoration).color!.a > 0 &&
+              ((w.decoration as BoxDecoration).borderRadius! as BorderRadius)
+                      .bottomRight !=
+                  ((w.decoration as BoxDecoration).borderRadius!
+                          as BorderRadius)
+                      .bottomLeft,
+        ),
+      ),
+      findsNothing,
+    );
+    await unmount(tester);
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 500)),
+    );
+    imageCache.clear();
+  });
+
   testWidgets('react, then delete for everyone', (tester) async {
     await pumpChat(tester);
     await select(tester, 'helo');

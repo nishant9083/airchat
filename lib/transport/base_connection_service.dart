@@ -24,5 +24,6 @@ abstract class BaseConnectionService {
     dynamic peer,
     String filePath, {
     String? fileName,
+    String? fileType,
   });
 }

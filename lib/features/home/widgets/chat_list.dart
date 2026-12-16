@@ -220,6 +220,10 @@ class ChatTile extends ConsumerWidget {
         ? (Icons.gif_box_outlined, 'GIF')
         : (Icons.image_outlined, 'Photo'),
   MessageRow(kind: MessageKind.video) => (Icons.videocam_outlined, 'Video'),
+  MessageRow(kind: MessageKind.sticker) => (
+    Icons.sticky_note_2_outlined,
+    'Sticker',
+  ),
   MessageRow(kind: MessageKind.audio) => (Icons.mic_none, 'Audio'),
   MessageRow(kind: MessageKind.file) => (
     Icons.insert_drive_file_outlined,

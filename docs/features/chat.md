@@ -68,8 +68,9 @@ hides emoji the phone's font can't draw yet.
 
 **GIFs and stickers from the keyboard.** On Android, the keyboard's GIF
 and sticker buttons (Gboard, Samsung Keyboard) work in the message field:
-the chosen GIF or sticker (GIF, WebP, PNG or JPEG) is sent at once as a
-photo. The keyboard does the online search; AirChat only receives the file,
+the chosen GIF or sticker is sent at once. A GIF is sent as a photo that
+plays; a PNG or WebP (what keyboards use for stickers) is sent as a
+**sticker**; a JPEG as a photo. The keyboard does the online search; AirChat only receives the file,
 so it stays offline. There's no GIF search inside AirChat on purpose: it
 would need internet and send search words to Tenor or Giphy. On iPhone,
 GIF keyboards copy the GIF instead; send it from Photos or Files. On
@@ -78,6 +79,13 @@ desktop, drag, paste or attach GIF files.
 GIFs are sent as photos and play in the chat and in the viewer, with a
 **GIF** badge in the corner; previews and quotes say "GIF"
 (`isGif` in `widgets/message_bubble.dart`).
+
+**Stickers** are shown like big emoji: the picture alone at 160 px, no
+bubble or frame, transparent parts showing the chat behind; animated WebP
+stickers play. Tapping one does nothing more (long-press works as for any
+message). Previews and quotes say "Sticker"; they are left out of the
+chat's media gallery and the photo viewer. A sticker sent to an AirChat
+1.0/1.1 device arrives there as a photo.
 
 **Big emoji.** A text message of only one to three emoji (spaces between
 them allowed) is shown large without a bubble, smaller the more there
@@ -361,7 +369,8 @@ Before the first v2 connection there is no key yet, and the dialog says so.
   highlighted, hidden for two messages, **+** opening the picker), chips
   (taking yours back, joining theirs), big emoji, the composer's emoji
   panel and Esc, a keyboard GIF sent at once with its badge (and unreadable
-  keyboard content refused), react and delete for everyone, delete-for-me only for
+  keyboard content refused), a keyboard sticker sent as a sticker and
+  shown without a bubble, react and delete for everyone, delete-for-me only for
   their messages, search and jump, the chat keeping its voice-note player
   alive.
 - `test/shared/emoji/emoji_text_test.dart`: what counts as one emoji

@@ -40,8 +40,10 @@ class ConnectionServiceTransport implements ChatTransport {
     String id,
     String peerId,
     String filePath,
-    String fileName,
-  ) => _connection.sendFile(id, peerId, filePath, fileName);
+    String fileName, {
+    String? fileType,
+  }) =>
+      _connection.sendFile(id, peerId, filePath, fileName, fileType: fileType);
 
   @override
   Future<void> cancelFile(String peerId, String id) =>

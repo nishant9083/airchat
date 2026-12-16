@@ -5,7 +5,20 @@ import 'package:drift/drift.dart';
 ///
 /// [system] is a notice shown in the conversation (for example a changed
 /// security key), never sent to the peer.
-enum MessageKind { text, image, video, audio, file, call, system }
+enum MessageKind {
+  text,
+  image,
+  video,
+  audio,
+  file,
+  call,
+  system,
+
+  /// A sticker from the keyboard (PNG or WebP, often transparent): shown
+  /// without a bubble. Added in 2.0; stored by name, so older rows are
+  /// unaffected.
+  sticker,
+}
 
 /// Where a message is on its way to (or from) the peer. Stored by name.
 ///

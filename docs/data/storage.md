@@ -68,7 +68,7 @@ One row per peer that has connected with protocol v2.
 | `peer_id` | text → `peers.id` | **on delete cascade**: deleting a peer deletes their messages |
 | `id` | text | message id; primary key is `(peer_id, id)` |
 | `outgoing` | bool | sent by this device |
-| `kind` | text enum `MessageKind` | `text`, `image`, `video`, `audio`, `file`, `call`, `system` (a notice from the app, e.g. "security key changed"; never sent) |
+| `kind` | text enum `MessageKind` | `text`, `image`, `video`, `audio`, `file`, `call`, `system` (a notice from the app, e.g. "security key changed"; never sent), `sticker` (added in 2.0; stored by name, so no migration) |
 | `body` | text | message text; `Incoming` / `Outgoing` for calls |
 | `created_at` | datetime | |
 | `delivery` | text enum `DeliveryStatus` | outgoing: `queued`, `sending`, `sent`, `delivered`, `read`, `failed`; incoming: `received` |

@@ -78,6 +78,15 @@ void main() {
     await root.delete(recursive: true);
   });
 
+  test('the sender can name the kind (a sticker)', () async {
+    final file = await randomFile('Sticker.webp', 1000);
+    final offered = bob.fileEventStream.first;
+    final done = bobFinishes('st');
+    await alice.sendFile('st', bobPeer(), file.path, fileType: 'sticker');
+    expect((await offered)['fileType'], 'sticker');
+    expect((await done)['status'], TransferStatus.success);
+  });
+
   test('a file streams in chunks and arrives intact', () async {
     const size = 20 * 64 * 1024 + 123;
     final file = await randomFile('report.pdf', size);

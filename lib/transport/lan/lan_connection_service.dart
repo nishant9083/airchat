@@ -777,12 +777,19 @@ class LanConnectionService implements BaseConnectionService {
     LanPeer peer,
     String filePath, {
     String? fileName,
+    String? fileType,
   }) {
     final conn = _connectionFor(peer);
     // A retry of a file cancelled earlier.
     conn.canceledOut.remove(id);
     final result = conn.fileQueue.then(
-      (_) => _transmitFile(conn, id, filePath, fileName: fileName),
+      (_) => _transmitFile(
+        conn,
+        id,
+        filePath,
+        fileName: fileName,
+        fileType: fileType,
+      ),
     );
     // Keep the queue going even if this transfer fails.
     conn.fileQueue = result.catchError((_) {});
@@ -794,9 +801,16 @@ class LanConnectionService implements BaseConnectionService {
     String id,
     String filePath, {
     String? fileName,
+    String? fileType,
   }) async {
     if (conn.protocol >= 2) {
-      return _transmitFileV2(conn, id, filePath, fileName: fileName);
+      return _transmitFileV2(
+        conn,
+        id,
+        filePath,
+        fileName: fileName,
+        fileType: fileType ?? fileKindFromPath(filePath).wireName,
+      );
     }
     final key = '${conn.hashCode}:out:$id';
     try {
@@ -827,6 +841,8 @@ class LanConnectionService implements BaseConnectionService {
             'fileSize': cipher.length,
             'nonce': enc.nonce,
             'mac': enc.mac,
+            // v1 knows image, video, audio and file only: a sticker is a
+            // photo there.
             'fileType': fileKindFromPath(filePath).wireName,
             // The message id, so both sides store the file under the same id.
             // v1.0 sent the current time here; receivers treat it as opaque.
@@ -949,11 +965,18 @@ class LanConnectionService implements BaseConnectionService {
     dynamic peer,
     String filePath, {
     String? fileName,
+    String? fileType,
   }) {
     if (peer is! LanPeer) {
       throw ArgumentError.value(peer, 'peer', 'Not a LanPeer');
     }
-    return _sendFileInternal(id, peer, filePath, fileName: fileName);
+    return _sendFileInternal(
+      id,
+      peer,
+      filePath,
+      fileName: fileName,
+      fileType: fileType,
+    );
   }
 
   static Map<String, dynamic> _json(Uint8List bytes) =>

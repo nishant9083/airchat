@@ -347,6 +347,7 @@ Like v1, one file is in flight per connection; transfers are queued.
 | `id` | The sender's message id (1–128 characters). Identifies the transfer across reconnects and becomes the receiver's message id |
 | `fileName` | **Untrusted**, sanitised as in v1 |
 | `fileSize` | Plaintext size in bytes, at most 64 GiB |
+| `fileType` | `image`, `video`, `audio`, `file` or `sticker` (by extension, or `sticker` when the sender marks it so). The receiver accepts only these; anything else is stored as `file` |
 | `chunkSize` | Must be `65536`; any other value is a protocol error |
 | `fingerprint` | Opaque to the receiver. AirChat sends `size:modifiedMillis`. A different value on a resume means the source changed, so the receiver starts over |
 

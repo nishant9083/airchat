@@ -205,8 +205,8 @@ class _ComposerState extends ConsumerState<Composer> {
     }
   }
 
-  /// A GIF or sticker from the keyboard's GIF button (Android keyboards
-  /// such as Gboard). Sent at once, like other messengers do; the keyboard
+  /// A GIF or sticker from the keyboard's GIF or sticker panel (Android
+  /// keyboards such as Gboard). Sent at once, like other messengers do; the keyboard
   /// found it online, AirChat only receives the file.
   Future<void> _insertFromKeyboard(KeyboardInsertedContent content) async {
     final bytes = content.data;
@@ -215,10 +215,20 @@ class _ComposerState extends ConsumerState<Composer> {
       _snack("Couldn't read that from the keyboard");
       return;
     }
+    // GIFs are photos that play; PNG and WebP from a keyboard are stickers
+    // (shown without a bubble); a JPEG is just a photo.
+    final kind = switch (ext) {
+      'png' || 'webp' => MessageKind.sticker,
+      _ => MessageKind.image,
+    };
     try {
       final path = await saveImageBytes(
         bytes,
-        label: ext == 'gif' ? 'GIF' : 'Sticker',
+        label: switch (ext) {
+          'gif' => 'GIF',
+          'jpg' => 'Photo',
+          _ => 'Sticker',
+        },
         extension: ext,
       );
       widget.onSent?.call();
@@ -228,7 +238,7 @@ class _ComposerState extends ConsumerState<Composer> {
             widget.peerId,
             sourcePath: path,
             name: p.basename(path),
-            kind: MessageKind.image,
+            kind: kind,
           );
     } catch (e) {
       _snack('Could not send: $e');

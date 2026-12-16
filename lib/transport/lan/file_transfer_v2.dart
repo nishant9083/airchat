@@ -43,6 +43,7 @@ extension _FileTransferV2 on LanConnectionService {
     String id,
     String filePath, {
     String? fileName,
+    required String fileType,
   }) async {
     final key = '${conn.hashCode}:out:$id';
     final file = File(filePath);
@@ -65,7 +66,7 @@ extension _FileTransferV2 on LanConnectionService {
         'id': id,
         'fileName': fileName ?? p.basename(filePath),
         'fileSize': size,
-        'fileType': fileKindFromPath(filePath).wireName,
+        'fileType': fileType,
         'chunkSize': chunkSize,
         'fingerprint': '$size:${stat.modified.millisecondsSinceEpoch}',
       });

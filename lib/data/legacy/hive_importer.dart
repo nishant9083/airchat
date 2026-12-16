@@ -42,12 +42,22 @@ class HiveImporter {
 
   /// Maps one v1 message to a row. Public for tests.
   static MessagesCompanion messageFromLegacy(String peerId, ChatMessage m) {
-    final kind = MessageKind.values.asNameMap()[m.type] ?? MessageKind.file;
+    // Only the types v1 wrote; anything else (including kinds added since,
+    // like stickers) is a file.
+    final kind = switch (m.type) {
+      'text' => MessageKind.text,
+      'image' => MessageKind.image,
+      'video' => MessageKind.video,
+      'audio' => MessageKind.audio,
+      'call' => MessageKind.call,
+      _ => MessageKind.file,
+    };
     final hasAttachment = switch (kind) {
       MessageKind.image ||
       MessageKind.video ||
       MessageKind.audio ||
-      MessageKind.file => true,
+      MessageKind.file ||
+      MessageKind.sticker => true,
       MessageKind.text || MessageKind.call || MessageKind.system => false,
     };
     final transfer = hasAttachment ? _transferFromStatus(m.status) : null;

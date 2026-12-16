@@ -83,6 +83,11 @@ class MessageBubble extends StatelessWidget {
     const r = Radius.circular(Radii.l);
     const tail = Radius.circular(Spacing.xs);
     final bigEmoji = bigEmojiCount(msg);
+    // Stickers, like big emoji, stand on their own without a bubble.
+    final sticker =
+        msg.kind == MessageKind.sticker &&
+        msg.deletedAt == null &&
+        msg.replyToId == null;
 
     return Material(
       color: selected
@@ -110,6 +115,8 @@ class MessageBubble extends StatelessWidget {
                   ),
                   child: bigEmoji != null
                       ? _BigEmoji(text: msg.body, count: bigEmoji)
+                      : sticker
+                      ? _Sticker(msg: msg)
                       : DecoratedBox(
                           decoration: BoxDecoration(
                             color: bg,
@@ -270,6 +277,7 @@ String quoteText(MessageRow? m) => switch (m) {
   MessageRow(kind: MessageKind.text) => m.body,
   MessageRow(kind: MessageKind.image) => isGif(m) ? 'GIF' : 'Photo',
   MessageRow(kind: MessageKind.video) => 'Video',
+  MessageRow(kind: MessageKind.sticker) => 'Sticker',
   MessageRow(kind: MessageKind.audio) => 'Voice note',
   MessageRow(kind: MessageKind.file) => m.fileName ?? 'File',
   MessageRow(kind: MessageKind.call) => 'Call',
@@ -439,6 +447,13 @@ class _Content extends StatelessWidget {
             style: text.bodyLarge?.copyWith(color: foreground),
           ),
         );
+      // Only inside a bubble when it's a reply (a v1 peer can't send one,
+      // but be safe): then it's a small picture like any other.
+      case MessageKind.sticker:
+        return Padding(
+          padding: const EdgeInsets.all(Spacing.xs),
+          child: _Sticker(msg: msg),
+        );
       case MessageKind.image:
         return _Media(
           msg: msg,
@@ -566,6 +581,53 @@ class _Media extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// A sticker: the picture alone, no bubble or frame, transparent parts
+/// showing the chat behind. Animated WebP stickers play.
+class _Sticker extends StatelessWidget {
+  const _Sticker({required this.msg});
+
+  static const double size = 160;
+
+  final MessageRow msg;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final path = msg.filePath;
+    final placeholder = DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHigh,
+        borderRadius: Radii.largeAll,
+      ),
+      child: Center(
+        child: _transferring(msg)
+            ? CircularProgressIndicator(value: msg.transferProgress)
+            : Icon(
+                Icons.sticky_note_2_outlined,
+                size: 40,
+                color: scheme.onSurfaceVariant,
+              ),
+      ),
+    );
+    return Semantics(
+      label: 'Sticker',
+      image: true,
+      child: SizedBox.square(
+        dimension: size,
+        child: isAttachmentReady(msg) && path != null
+            ? Image.file(
+                File(path),
+                fit: BoxFit.contain,
+                cacheWidth: (size * 2).round(),
+                gaplessPlayback: true,
+                errorBuilder: (_, _, _) => placeholder,
+              )
+            : placeholder,
+      ),
+    );
+  }
 }
 
 /// "GIF" in the corner of an animated GIF, as other messengers mark them.

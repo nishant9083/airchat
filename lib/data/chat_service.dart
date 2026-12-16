@@ -39,12 +39,15 @@ abstract interface class ChatTransport {
   /// unless the peer is connected and speaks protocol v2.
   Future<void> sendAction(String peerId, Map<String, dynamic> action);
 
+  /// [fileType] overrides the kind the receiver is told (by default taken
+  /// from the file's extension), e.g. `sticker`.
   Future<void> sendFile(
     String id,
     String peerId,
     String filePath,
-    String fileName,
-  );
+    String fileName, {
+    String? fileType,
+  });
 
   /// Stops sending or receiving file [id] and drops its partial data. Safe
   /// to call when the peer is offline.
@@ -328,8 +331,14 @@ class ChatService {
     if (peerId == null) return;
     final name = event['name'] as String?;
     final fileName = event['fileName'] as String?;
-    final kind =
-        MessageKind.values.asNameMap()[event['fileType']] ?? MessageKind.file;
+    // Only kinds a file can be; anything else (or unknown) is a file.
+    final kind = switch (event['fileType']) {
+      'image' => MessageKind.image,
+      'video' => MessageKind.video,
+      'audio' => MessageKind.audio,
+      'sticker' => MessageKind.sticker,
+      _ => MessageKind.file,
+    };
 
     await _peers.recordSeen(peerId, displayName: name);
     await _messages.insert(
@@ -337,9 +346,7 @@ class ChatService {
         peerId: peerId,
         id: '${event['timestamp'] ?? newMessageId()}',
         outgoing: false,
-        kind: kind == MessageKind.text || kind == MessageKind.call
-            ? MessageKind.file
-            : kind,
+        kind: kind,
         createdAt: DateTime.now(),
         delivery: DeliveryStatus.received,
         isRead: Value(_isSeen(peerId)),
@@ -508,6 +515,7 @@ class ChatService {
           case MessageKind.video:
           case MessageKind.audio:
           case MessageKind.file:
+          case MessageKind.sticker:
             final path = m.filePath;
             if (path == null ||
                 m.transferState != TransferState.completed && !m.outgoing ||
@@ -712,7 +720,15 @@ class ChatService {
     }
     await _messages.startTransfer(m.peerId, m.id);
     try {
-      await _transport.sendFile(m.id, m.peerId, path, m.fileName ?? 'file');
+      await _transport.sendFile(
+        m.id,
+        m.peerId,
+        path,
+        m.fileName ?? 'file',
+        fileType: m.kind == MessageKind.sticker
+            ? MessageKind.sticker.name
+            : null,
+      );
     } on TransferInterrupted catch (e) {
       // The connection dropped: keep it queued. v2 continues where it
       // stopped when the peer reconnects.

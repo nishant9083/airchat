@@ -26,7 +26,8 @@ calls). Features marked *updated devices* need this version on both sides.
   search, recently used and skin tones; it takes the keyboard's place on
   phones. Messages of only one to three emoji are shown large.
 - **GIFs and stickers from the keyboard** (Android: Gboard, Samsung
-  Keyboard) are sent straight away. GIFs play in chats with a GIF badge.
+  Keyboard) are sent straight away. GIFs play in chats with a GIF badge;
+  stickers show on their own, without a bubble.
 - **React with any emoji.** Long-press a message for a bar of quick
   reactions (your most used ones) right over it, or **+** for the full
   picker. Tap a reaction under a message to take yours back or to join
