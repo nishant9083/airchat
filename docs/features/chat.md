@@ -121,8 +121,10 @@ arrive.
 
 `ChatService.sendAttachment` is the one path for every attachment type:
 
-1. Copy the file into `<files>/sent/` with a unique name, so files that
-   share a name don't overwrite each other.
+1. Copy the file into its kind's `Sent/` folder (e.g.
+   `Media/AirChat Images/Sent/`) with a unique name, so files that share a
+   name don't overwrite each other. See
+   [media folders](../data/storage.md#media-folders).
 2. Store the message as `queued` with its size and MIME type.
 3. When the peer is connected, the outbox starts the transfer
    (`transfer_state = inProgress`) through `ConnectionService.sendFile`.

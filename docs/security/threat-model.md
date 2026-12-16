@@ -16,7 +16,7 @@ Keep this page honest: users rely on it to decide what to send.
 | Someone on the network **passively** capturing chat messages or files | AES-256-GCM with per-connection keys |
 | Modifying messages or files in transit | GCM authentication; modified data is rejected. v2 file chunks are also bound to their file, position and end-of-file flag, so they can't be reordered, replayed or cut short |
 | One peer reading traffic meant for another peer | Separate keys per connection |
-| A malicious peer writing files outside the download folder | File names are sanitised (`sanitizeFileName`); output paths always stay in `received_files/` |
+| A malicious peer writing files outside the download folder | File names are sanitised (`sanitizeFileName`); output paths always stay in the media folder for the file's kind (`Media/AirChat …/`), and an unknown or hostile `fileType` is filed as a document |
 | A malicious peer exhausting memory with a huge frame length | Frames over 16 MiB are rejected |
 | Malformed discovery packets crashing the app | Parsed defensively; ignored on error |
 | A connected peer posting messages or files **under another peer's id** | The sender id is taken from the connection, not from the payload, and a connection can't be rebound to another id (since 1.2) |

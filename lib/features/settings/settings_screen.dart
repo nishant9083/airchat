@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:airchat/app/android/keep_alive.dart';
 import 'package:airchat/app/desktop/desktop_tray.dart';
@@ -8,7 +9,10 @@ import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/core/logging/log.dart';
 import 'package:airchat/core/notifications/notification_util.dart';
 import 'package:airchat/core/storage/hive_boxes.dart';
+import 'package:airchat/core/storage/media_library.dart';
+import 'package:airchat/core/storage/storage_paths.dart';
 import 'package:airchat/features/calls/system_call_ui.dart';
+import 'package:airchat/features/chat/send_files.dart' show isDesktop;
 import 'package:airchat/features/home/widgets/connect_by_address_dialog.dart';
 import 'package:airchat/features/qr/qr_flow.dart';
 import 'package:airchat/features/settings/widgets/battery_optimization_tile.dart';
@@ -19,6 +23,7 @@ import 'package:airchat/transport/connection_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:open_file/open_file.dart';
 
 /// Settings, on every platform: profile, appearance, notifications,
 /// network and about. See `docs/features/settings.md`.
@@ -116,6 +121,41 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 child: ThemeModePicker(),
               ),
               const SystemColorsSwitch(),
+              const _Section('Media'),
+              if (MediaLibrary.hasGallery)
+                ValueListenableBuilder(
+                  valueListenable: _box.listenable(
+                    keys: [SettingsKeys.showMediaInGallery],
+                  ),
+                  builder: (context, box, _) => SwitchListTile(
+                    secondary: const Icon(Icons.photo_library_outlined),
+                    title: Text(
+                      Platform.isIOS
+                          ? 'Save media to Photos'
+                          : 'Show media in the gallery',
+                    ),
+                    subtitle: Text(
+                      Platform.isIOS
+                          ? 'Photos and videos you receive are saved to the '
+                                'AirChat album'
+                          : 'Photos and videos you receive appear in '
+                                'Gallery as AirChat Images and AirChat Video',
+                    ),
+                    value:
+                        box.get(
+                              SettingsKeys.showMediaInGallery,
+                              defaultValue: true,
+                            )
+                            as bool,
+                    onChanged: (v) async {
+                      await box.put(SettingsKeys.showMediaInGallery, v);
+                      await ref
+                          .read(mediaLibraryProvider)
+                          .prepare(visible: v, rescan: true);
+                    },
+                  ),
+                ),
+              const _MediaFolderTile(),
               const _Section('Notifications'),
               ValueListenableBuilder(
                 valueListenable: _box.listenable(
@@ -278,4 +318,30 @@ class _Section extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Where received and sent files are kept. On desktop, tapping opens the
+/// folder.
+class _MediaFolderTile extends StatelessWidget {
+  const _MediaFolderTile();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<String>(
+    future: getAirChatFilesDir(),
+    builder: (context, snapshot) {
+      final dir = snapshot.data;
+      final media = dir == null ? null : '$dir${Platform.pathSeparator}Media';
+      return ListTile(
+        leading: const Icon(Icons.folder_outlined),
+        title: const Text('Media folder'),
+        subtitle: Text(
+          media ??
+              (Platform.isIOS ? 'Files app → On My iPhone → AirChat' : '…'),
+        ),
+        onTap: media == null || !isDesktop
+            ? null
+            : () => unawaited(OpenFile.open(media)),
+      );
+    },
+  );
 }

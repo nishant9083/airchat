@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:airchat/core/crypto/device_identity.dart';
+import 'package:airchat/core/storage/media_folders.dart';
 import 'package:airchat/transport/lan/files/chunk_cipher.dart';
 import 'package:airchat/transport/lan/files/file_frames.dart';
 import 'package:airchat/transport/lan/frame_codec.dart';
@@ -84,7 +85,16 @@ void main() {
     final done = bobFinishes('st');
     await alice.sendFile('st', bobPeer(), file.path, fileType: 'sticker');
     expect((await offered)['fileType'], 'sticker');
-    expect((await done)['status'], TransferStatus.success);
+    final result = await done;
+    expect(result['status'], TransferStatus.success);
+    // Filed with stickers, out of the gallery.
+    expect(
+      p.isWithin(
+        p.join(root.path, 'bob', MediaFolder.stickers.path()),
+        result['filePath'] as String,
+      ),
+      isTrue,
+    );
   });
 
   test('a file streams in chunks and arrives intact', () async {
@@ -356,14 +366,17 @@ void main() {
       );
     }
 
-    test('a file name cannot escape received_files', () async {
+    test('a file name cannot escape its media folder', () async {
       final accept = await offer('x1', '../../evil.txt', 3);
       expect(accept['offset'], 0);
       final done = bobFinishes('x1');
       await sendChunk('x1', [1, 2, 3], index: 0, last: true);
       final path = (await done)['filePath'] as String;
       expect(
-        p.isWithin(p.join(root.path, 'bob', 'received_files'), path),
+        p.isWithin(
+          p.join(root.path, 'bob', MediaFolder.documents.path()),
+          path,
+        ),
         isTrue,
       );
       expect(p.basename(path), 'evil.txt');

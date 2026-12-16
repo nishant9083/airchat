@@ -227,6 +227,8 @@ Defined in `lib/core/storage/hive_boxes.dart`. Box `settings`
 | `closeToTray` | bool | Desktop: closing the window hides to the tray (default true) |
 | `systemCallScreen` | bool | Phones: ring with the system call screen (default true) |
 | `stayReachable` | bool | Android: foreground service in the background (default true) |
+| `showMediaInGallery` | bool | Phones: received photos and videos show in Gallery (Android) or are saved to Photos (iPhone) (default true); see [media folders](#media-folders) |
+| `reactionCounts` | Map | Emoji to how often this user reacted with it; orders the quick-reaction bar |
 | `lastSeenVersion` | String | Version whose "what's new" was shown, or that was installed fresh. Missing on 1.x installs, so updating from 1.x shows the notes |
 | `historyImported` | bool | v1 chat history has been copied into the database |
 | `identitySeed` | String | Only in builds before the keystore, or where no keystore works: base64 of this install's 32-byte Ed25519 seed. Moved to the platform keystore on start; see [encryption](../security/encryption.md#identity-keys). **Secret** |
@@ -274,20 +276,59 @@ in `data/legacy/` only for this import. Don't change them.
 
 ### Files
 
-From `lib/core/storage/storage_paths.dart`:
+From `lib/core/storage/storage_paths.dart` (`getAirChatFilesDir`):
 
 | Platform | Base folder |
 |---|---|
-| Android | `/storage/emulated/0/Android/media/com.airchat.app/AirChat` (app media folder; needs no permission and shows in the gallery) |
-| iOS | app documents directory |
+| Android | `/storage/emulated/0/Android/media/com.airchat.app/AirChat` (the app's media folder on shared storage: no permission needed, indexed by the gallery, reachable with a file manager) |
+| iOS | app Documents folder, shown in the Files app (*On My iPhone → AirChat*; `UIFileSharingEnabled`, `LSSupportsOpeningDocumentsInPlace`) |
 | Windows / macOS / Linux | `~/airchat` |
 
-Inside the base folder:
-- `received_files/`: incoming files. Names are sanitised and made unique,
-  e.g. `photo (1).jpg`.
-- `sent/`: copies of files you sent, so they stay available if the original
-  moves. On Android it contains `.nomedia` so sent copies don't appear twice
-  in the gallery. Voice notes are recorded here directly.
+#### Media folders
+
+Inside the base folder, media is sorted by kind like other messengers do
+(`lib/core/storage/media_folders.dart`):
+
+```text
+Media/
+  AirChat Images/            received photos and GIFs
+  AirChat Images/Sent/       copies of photos you sent
+  AirChat Video/ (+ Sent/)
+  AirChat Audio/ (+ Sent/)
+  AirChat Voice Notes/ (+ Sent/)
+  AirChat Documents/ (+ Sent/)
+  AirChat Stickers/ (+ Sent/)
+```
+
+- **Received** files go in the folder for the kind the sender announced
+  (`fileType`: `image`, `video`, `audio`, `sticker`; anything else is a
+  document). Audio named like a voice note (`Voice note <date time>.wav`,
+  or 1.x's `audio_<ms>.wav`) goes with voice notes. Names are sanitised and
+  made unique, e.g. `photo (1).jpg`, so a sender can't write outside the
+  folder.
+- **Sent** copies go in the kind's `Sent/` folder, so they stay available if
+  the original moves and files that share a name don't overwrite each
+  other. Voice notes are recorded straight into `AirChat Voice Notes/Sent/`.
+- **Gallery** (`lib/core/storage/media_library.dart`, created and checked
+  at every start):
+  - Android: `Sent/` folders, stickers and voice notes always contain
+    `.nomedia`, so your own photos don't show twice and voice notes stay out
+    of music players. `AirChat Images` and `AirChat Video` are visible, and
+    each received photo or video is handed to the media scanner
+    (`airchat/media` channel, `MediaScannerConnection.scanFile`) so it shows
+    in Gallery at once. With **Show media in the gallery** off, those two
+    folders get `.nomedia` too, so nothing new shows from then on; what the
+    gallery already shows stays (gallery apps such as MIUI Gallery keep
+    their own list and only drop deleted photos, and AirChat doesn't fake
+    deletions to force it). Turning it back on removes `.nomedia` and scans
+    every photo and video in the two folders, so all of them show again. Audio and documents are left to the
+    system's own scan.
+  - iPhone: received photos and videos are saved to the **AirChat** album in
+    Photos (`gal`; asks once for permission to add). Turning the setting off
+    stops new ones; what's in Photos stays.
+  - Desktop: just folders.
+- Files from before 2.0 stay where they were (`received_files/`, `sent/`);
+  their messages keep working.
 - `.partial/`: unfinished v2 downloads (`<key>.part` plus a `<key>.json`
   sidecar) and small "done" markers, so transfers resume after a dropped
   connection or a restart. Entries untouched for 7 days are deleted at

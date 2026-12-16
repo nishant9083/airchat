@@ -47,7 +47,9 @@ airchat/
 | `core/notifications/notification_util.dart` | Local notifications for messages and incoming calls |
 | `core/storage/hive_boxes.dart` | Settings box and keys; opening the v1 history box for the import |
 | `core/storage/secret_store.dart` | `SecretStore`: `PlatformSecretStore` (flutter_secure_storage) and `BoxSecretStore` (Hive fallback) |
-| `core/storage/storage_paths.dart` | Where sent and received files are saved on each platform |
+| `core/storage/storage_paths.dart` | The app's files folder on each platform |
+| `core/storage/media_folders.dart` | `MediaFolder`: AirChat Images, Video, Audio, Voice Notes, Documents, Stickers (each with `Sent/`), and which kind goes where |
+| `core/storage/media_library.dart` | Shows received photos and videos in the gallery (Android scan, `.nomedia`) or Photos (iPhone) |
 | `core/utils/file_names.dart` | Sanitising untrusted file names, unique paths, file-type detection |
 
 ### Data: `lib/data/`

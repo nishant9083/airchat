@@ -17,6 +17,8 @@ its string.
 | `NSMicrophoneUsageDescription` | Voice notes and calls |
 | `NSCameraUsageDescription` | Video calls, taking photos to send, scanning QR codes |
 | `NSPhotoLibraryUsageDescription` | Choosing photos and videos to send |
+| `NSPhotoLibraryAddUsageDescription` | Saving received photos and videos to the AirChat album ([media folders](../data/storage.md#media-folders)) |
+| `UIFileSharingEnabled`, `LSSupportsOpeningDocumentsInPlace` | The app's Documents folder, with its `Media/` folders, shows in the Files app |
 | `UIBackgroundModes` `audio`, `voip` | Call audio that keeps going in the background, and [CallKit](../features/calls.md#system-call-screen) |
 
 ## Discovery

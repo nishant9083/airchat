@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:airchat/app/theme/tokens.dart';
+import 'package:airchat/core/storage/media_folders.dart';
 import 'package:airchat/core/storage/storage_paths.dart';
 import 'package:airchat/shared/widgets/snackbar_util.dart';
 import 'package:material_ui/material_ui.dart';
@@ -77,10 +78,15 @@ class _AudioRecorderWidgetState extends State<AudioRecorderWidget>
       await _audioRecorder.hasPermission();
       await _requestPermissions();
 
-      final path = await getReceivedFilesDir();
-      final directory = Directory(p.join(path, 'sent'));
-      if (!await directory.exists()) await directory.create(recursive: true);
-      final fileName = 'audio_${DateTime.now().millisecondsSinceEpoch}.wav';
+      final directory = Directory(
+        p.join(
+          await getAirChatFilesDir(),
+          MediaFolder.voiceNotes.path(sent: true),
+        ),
+      );
+      await directory.create(recursive: true);
+      // Named so the other device files it with voice notes too.
+      final fileName = voiceNoteFileName(DateTime.now());
       _recordingPath = p.join(directory.path, fileName);
 
       await _audioRecorder.start(

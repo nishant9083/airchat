@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:airchat/core/crypto/device_identity.dart';
 import 'package:airchat/core/crypto/peer_crypto_session.dart';
 import 'package:airchat/core/logging/log.dart';
+import 'package:airchat/core/storage/media_folders.dart';
 import 'package:airchat/core/storage/storage_paths.dart';
 import 'package:airchat/core/utils/file_names.dart';
 import 'package:airchat/transport/base_connection_service.dart';
@@ -68,10 +69,10 @@ class LanConnectionService implements BaseConnectionService {
   // State
   // ---------------------------------------------------------------------------
 
-  /// Resolves the folder received files are saved under. Tests point this
-  /// at a temporary directory.
+  /// The app's files folder; received files go in its media folders
+  /// (`MediaFolder`). Tests point this at a temporary directory.
   @visibleForTesting
-  Future<String> Function() receivedFilesDir = getReceivedFilesDir;
+  Future<String> Function() receivedFilesDir = getAirChatFilesDir;
 
   late String userId;
   late String name;
@@ -1080,7 +1081,7 @@ class _IncomingFile {
   String get progressKey => 'in:${tempFile.path}';
 
   /// Validates the header and prepares a temp file and a unique, sanitized
-  /// output path inside `received_files`.
+  /// output path inside the media folder for its kind.
   static Future<_IncomingFile> start(
     Map<String, dynamic> header,
     String baseDir,
@@ -1088,14 +1089,21 @@ class _IncomingFile {
     if (header['fileSize'] is! int || header['timestamp'] is! String) {
       throw const FormatException('Invalid file header');
     }
-    final outDir = Directory(p.join(baseDir, 'received_files'));
+    final fileName = header['fileName'] as String? ?? 'file';
+    final type = header['fileType'];
+    final outDir = Directory(
+      p.join(
+        baseDir,
+        MediaFolder.of(
+          type is String ? type : 'file',
+          fileName: fileName,
+        ).path(),
+      ),
+    );
     await outDir.create(recursive: true);
     // The sender chooses fileName, so it is untrusted: sanitizing keeps the
     // output inside outDir (v1.0 allowed `../` path traversal).
-    final outPath = await uniqueFilePath(
-      outDir.path,
-      header['fileName'] as String? ?? 'file',
-    );
+    final outPath = await uniqueFilePath(outDir.path, fileName);
     final temp = File(
       p.join(Directory.systemTemp.path, 'airchat_${const Uuid().v4()}.part'),
     );

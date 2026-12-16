@@ -324,7 +324,7 @@ sender                                      receiver
                ◀── FILE_ACCEPT {id, offset}
   FILE_CHUNK   index = offset / 65536      ──▶  decrypt, check, append
   …
-  FILE_CHUNK   last                        ──▶  move into received_files
+  FILE_CHUNK   last                        ──▶  move into its media folder
                ◀── FILE_ACCEPT {id, offset: fileSize, done: true}
 ```
 

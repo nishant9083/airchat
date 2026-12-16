@@ -217,13 +217,16 @@ extension _FileTransferV2 on LanConnectionService {
     } else {
       if (partial != null) await store.delete(partial);
       final outDir = Directory(
-        p.join(await receivedFilesDir(), 'received_files'),
+        p.join(
+          await receivedFilesDir(),
+          MediaFolder.of(type, fileName: name).path(),
+        ),
       );
       await outDir.create(recursive: true);
       partial = await store.create(
         peerId: peerId,
         fileId: id,
-        // Untrusted: sanitized, so the output stays inside received_files.
+        // Untrusted: sanitized, so the output stays inside its folder.
         fileName: name,
         fileSize: size,
         fileType: type,

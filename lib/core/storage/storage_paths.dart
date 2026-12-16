@@ -3,34 +3,27 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-Future<String> getReceivedFilesDir() async {
+/// The folder AirChat keeps files in; media goes in its `Media/` folders
+/// (see `media_folders.dart`).
+///
+/// - Android: `Android/media/com.airchat.app/AirChat` on shared storage,
+///   which the gallery indexes and the user can reach with a file manager;
+///   no storage permission is needed for it.
+/// - iPhone: the app's Documents folder, shown in the Files app.
+/// - Desktop: `airchat` in the home folder.
+Future<String> getAirChatFilesDir() async {
+  final String path;
   if (Platform.isAndroid) {
-    final String rootPath = '/storage/emulated/0';
-    final String packageName = 'com.airchat.app';
-    final String path = '$rootPath/Android/media/$packageName/AirChat';
-    final dir = Directory(path);
-    final sendDir = Directory('$path/sent');
-    if (!await dir.exists()) await dir.create(recursive: true);
-    if (!await sendDir.exists()) await sendDir.create(recursive: true);
-    // Create .nomedia file in sent directory
-    final nomediaFile = File('${sendDir.path}/.nomedia');
-    if (!await nomediaFile.exists()) {
-      await nomediaFile.create();
-    }
-    return path;
+    path = '/storage/emulated/0/Android/media/com.airchat.app/AirChat';
   } else if (Platform.isIOS) {
-    // Use app document directory for mobile
-    final dir = await getApplicationDocumentsDirectory();
-    return dir.path;
-  } else if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
-    // Use user's home directory for desktop
+    path = (await getApplicationDocumentsDirectory()).path;
+  } else {
     final home =
         Platform.environment['HOME'] ??
         Platform.environment['USERPROFILE'] ??
         '.';
-    return p.join(home, 'airchat');
-  } else {
-    // Fallback to current directory
-    return './received_files';
+    path = p.join(home, 'airchat');
   }
+  await Directory(path).create(recursive: true);
+  return path;
 }

@@ -29,7 +29,7 @@ void main() {
       peers: PeerRepository(db),
       messages: repo,
       transport: transport,
-      sentFilesDir: () async => p.join(tmp.path, 'sent'),
+      filesDir: () async => tmp.path,
     )..start();
   });
 

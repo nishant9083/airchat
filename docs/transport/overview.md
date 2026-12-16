@@ -174,7 +174,7 @@ the connection) and looks in `PartialStore` for the same sender and id:
 It emits a `fileEventStream` event each time, and `ChatService` ignores the
 repeat. Each chunk must arrive in order, decrypt, and have the right
 length. Then it is appended to the `.part` file. The last chunk moves the
-file into `received_files/` (renaming it if the name was taken meanwhile),
+file into its media folder (renaming it if the name was taken meanwhile),
 leaves a done marker and confirms with `FILE_ACCEPT` `done`. A bad chunk
 deletes the partial, reports `failed` and sends `FILE_CANCEL`. A closed
 connection reports `paused` and keeps the partial.
@@ -182,9 +182,10 @@ connection reports `paused` and keeps the partial.
 **v1.** On `FILE_HEADER` the receiver:
 - validates the header,
 - creates a unique temp file `airchat_<uuid>.part` in the system temp folder,
-- picks the output path with `uniqueFilePath()` inside
-  `<files dir>/received_files/`. **The sender's file name is sanitised**,
-  so names like `../../x` cannot escape that folder,
+- picks the output path with `uniqueFilePath()` inside the media folder
+  for its `fileType` (`<files dir>/Media/AirChat Images/` and so on; see
+  [media folders](../data/storage.md#media-folders)). **The sender's file
+  name is sanitised**, so names like `../../x` cannot escape that folder,
 - emits a `fileEventStream` event (`ChatService` creates the message).
 
 On `FILE_END` it checks the byte count, decrypts (authenticating the whole

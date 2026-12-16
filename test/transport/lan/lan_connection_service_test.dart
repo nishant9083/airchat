@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:airchat/core/storage/media_folders.dart';
 import 'package:airchat/transport/lan/frame_codec.dart';
 import 'package:airchat/transport/lan/lan_connection_service.dart';
 import 'package:airchat/transport/lan/lan_peer.dart';
@@ -111,7 +112,7 @@ void main() {
   });
 
   test('a file sent in one burst arrives intact (async listen bug), '
-      'and a hostile name stays inside received_files', () async {
+      'and a hostile name stays inside its media folder', () async {
     final peer = await newPeer();
     final content = List<int>.generate(50000, (i) => (i * 7) % 256);
     const id = 'file-1';
@@ -128,7 +129,7 @@ void main() {
     final path = (await header)['filePath'] as String;
     expect((await done)['status'], TransferStatus.success);
 
-    final receivedDir = p.join(filesDir.path, 'received_files');
+    final receivedDir = p.join(filesDir.path, MediaFolder.documents.path());
     expect(p.isWithin(receivedDir, path), isTrue);
     expect(p.basename(path), 'escape.bin');
     expect(await File(path).readAsBytes(), content);

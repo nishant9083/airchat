@@ -53,6 +53,10 @@ abstract final class SettingsKeys {
   /// that was installed fresh. Missing on installs from before 2.0.
   static const String lastSeenVersion = 'lastSeenVersion';
 
+  /// Phones: received photos and videos show in the gallery (Android) or
+  /// are saved to Photos (iPhone) (bool, default true).
+  static const String showMediaInGallery = 'showMediaInGallery';
+
   /// How often this user reacted with each emoji (Map of emoji to count),
   /// to order the quick-reaction bar.
   static const String reactionCounts = 'reactionCounts';

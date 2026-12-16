@@ -2,6 +2,7 @@ package com.airchat.app
 
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
+import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -12,13 +13,36 @@ import java.io.File
 import java.io.FileOutputStream
 
 /**
- * Hosts the Flutter UI. Networking is all Dart (lib/transport); the one
- * platform channel here makes video thumbnails (see
- * lib/shared/media/video_thumbnails.dart).
+ * Hosts the Flutter UI. Networking is all Dart (lib/transport). Two small
+ * platform channels: video thumbnails (lib/shared/media/video_thumbnails.dart)
+ * and telling the gallery about received media
+ * (lib/core/storage/media_library.dart).
  */
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "airchat/media",
+        ).setMethodCallHandler { call, result ->
+            if (call.method != "scan") {
+                result.notImplemented()
+                return@setMethodCallHandler
+            }
+            val paths = call.argument<List<String>>("paths").orEmpty()
+            // Adds the files to the gallery at once (new media, or all of
+            // it when the user turns the gallery back on). Runs in the
+            // background.
+            if (paths.isNotEmpty()) {
+                MediaScannerConnection.scanFile(
+                    applicationContext,
+                    paths.toTypedArray(),
+                    null,
+                    null,
+                )
+            }
+            result.success(null)
+        }
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "airchat/video_thumbnail",

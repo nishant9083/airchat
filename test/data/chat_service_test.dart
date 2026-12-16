@@ -137,7 +137,7 @@ void main() {
       peers: PeerRepository(db),
       messages: repo,
       transport: transport,
-      sentFilesDir: () async => p.join(tmp.path, 'sent'),
+      filesDir: () async => tmp.path,
       hooks: ChatHooks(
         isInForeground: () => foreground,
         isChatOpen: (id) => id == openChat,
@@ -222,6 +222,29 @@ void main() {
     await service.idle;
     expect(await repo.watchChatList().first, isEmpty);
     expect(notified, isEmpty);
+  });
+
+  test('a finished incoming file is handed to the media hook', () async {
+    final received = <(String, MessageKind)>[];
+    service.hooks = ChatHooks(
+      mediaReceived: (path, kind) async => received.add((path, kind)),
+    );
+    transport.files.add({
+      'from': 'bob',
+      'fileName': 'a.jpg',
+      'filePath': '/r/a.jpg',
+      'fileType': 'image',
+      'timestamp': 'g1',
+    });
+    transport.progress.add({
+      'id': 'g1',
+      'progress': 1.0,
+      'status': TransferStatus.success,
+      'filePath': '/r/a.jpg',
+    });
+    await Future<void>.delayed(Duration.zero);
+    await service.idle;
+    expect(received, [('/r/a.jpg', MessageKind.image)]);
   });
 
   test('incoming file then progress, in order, even with no gap', () async {
@@ -459,7 +482,10 @@ void main() {
       kind: MessageKind.image,
     );
     final (id, _, path) = transport.sentFiles.single;
-    expect(p.dirname(path), p.join(tmp.path, 'sent'));
+    expect(
+      p.dirname(path),
+      p.join(tmp.path, 'Media', 'AirChat Images', 'Sent'),
+    );
     expect(File(path).existsSync(), isTrue);
 
     final row = (await repo.find('bob', id))!;

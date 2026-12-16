@@ -84,7 +84,12 @@ background with the screen off (Doze), and Android 14+.
 
 Files go to the app's media folder
 `/storage/emulated/0/Android/media/com.airchat.app/AirChat`, which needs no
-storage permission. See [storage](../data/storage.md#files).
+storage permission, sorted into `Media/AirChat Images`, `AirChat Video` and
+so on. Received photos and videos show in Gallery under those album names:
+`MainActivity` has an `airchat/media` channel that hands new files to
+`MediaScannerConnection`, and hidden folders (sent copies, stickers, voice
+notes, or everything when the setting is off) carry `.nomedia`. See
+[media folders](../data/storage.md#media-folders).
 
 ## Building on Windows
 

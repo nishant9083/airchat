@@ -11,6 +11,7 @@ import 'package:airchat/core/crypto/identity_store.dart';
 import 'package:airchat/core/logging/log.dart';
 import 'package:airchat/core/notifications/notification_util.dart';
 import 'package:airchat/core/storage/hive_boxes.dart';
+import 'package:airchat/core/storage/media_library.dart';
 import 'package:airchat/core/storage/secret_store.dart';
 import 'package:airchat/core/storage/storage_paths.dart';
 import 'package:airchat/data/chat_service.dart';
@@ -74,13 +75,21 @@ Future<ProviderContainer> bootstrap() async {
   _registerLicenses();
   final accent = await loadSystemAccent();
 
+  // Media folders and which of them the gallery sees.
+  final media = MediaLibrary(root: getAirChatFilesDir);
+  unawaited(
+    media
+        .prepare(visible: MediaLibrary.visibleSetting)
+        .catchError((Object e) => log('Preparing media folders failed: $e')),
+  );
+
   // The hooks read UI state through the container, created just below.
   late final ProviderContainer container;
   final chat = ChatService(
     peers: PeerRepository(db),
     messages: MessageRepository(db),
     transport: ConnectionServiceTransport(connection),
-    sentFilesDir: () async => p.join(await getReceivedFilesDir(), 'sent'),
+    filesDir: getAirChatFilesDir,
     hooks: ChatHooks(
       isInForeground: () =>
           !(DesktopTray.instance?.isHidden ?? false) &&
@@ -88,6 +97,11 @@ Future<ProviderContainer> bootstrap() async {
               AppLifecycleState.resumed,
       isChatOpen: (peerId) =>
           container.read(connectionStateProvider).inChatUserId == peerId,
+      mediaReceived: (path, kind) => media.received(
+        path,
+        kind: kind.name,
+        visible: MediaLibrary.visibleSetting,
+      ),
       notifyMessage: (title, body) async {
         final enabled =
             HiveBoxes.settingsBox.get(
@@ -115,6 +129,7 @@ Future<ProviderContainer> bootstrap() async {
       chatServiceProvider.overrideWithValue(chat),
       deviceIdentityProvider.overrideWithValue(identity),
       systemAccentProvider.overrideWithValue(accent),
+      mediaLibraryProvider.overrideWithValue(media),
     ],
   );
   chat.start();

@@ -28,6 +28,11 @@ calls). Features marked *updated devices* need this version on both sides.
 - **GIFs and stickers from the keyboard** (Android: Gboard, Samsung
   Keyboard) are sent straight away. GIFs play in chats with a GIF badge;
   stickers show on their own, without a bubble.
+- **Media sorted like other messengers**: AirChat Images, Video, Audio,
+  Voice Notes, Documents and Stickers folders, each with a hidden Sent
+  folder. Received photos and videos show in the phone's Gallery (Android)
+  or are saved to an AirChat album in Photos (iPhone); a switch in Settings
+  turns this off. On iPhone the AirChat folder is in the Files app.
 - **React with any emoji.** Long-press a message for a bar of quick
   reactions (your most used ones) right over it, or **+** for the full
   picker. Tap a reaction under a message to take yours back or to join

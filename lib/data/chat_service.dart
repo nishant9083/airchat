@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:airchat/core/logging/log.dart';
+import 'package:airchat/core/storage/media_folders.dart';
 import 'package:airchat/core/utils/file_names.dart';
 import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/repositories/message_repository.dart';
@@ -80,6 +81,7 @@ class ChatHooks {
     this.isInForeground = _always,
     this.notifyMessage = _noNotify,
     this.notifyIncomingCall = _noCall,
+    this.mediaReceived = _noMedia,
   });
 
   /// Whether the conversation with this peer is on screen.
@@ -88,10 +90,15 @@ class ChatHooks {
   final Future<void> Function(String title, String body) notifyMessage;
   final Future<void> Function(String callerName) notifyIncomingCall;
 
+  /// A received file finished arriving at [path] (to show photos and videos
+  /// in the gallery).
+  final Future<void> Function(String path, MessageKind kind) mediaReceived;
+
   static bool _never(String _) => false;
   static bool _always() => true;
   static Future<void> _noNotify(String _, String _) async {}
   static Future<void> _noCall(String _) async {}
+  static Future<void> _noMedia(String _, MessageKind _) async {}
 }
 
 /// The one place chat history is written: sending, receiving, transfer
@@ -104,17 +111,20 @@ class ChatService {
     required PeerRepository peers,
     required MessageRepository messages,
     required ChatTransport transport,
-    required Future<String> Function() sentFilesDir,
+    required Future<String> Function() filesDir,
     this.hooks = const ChatHooks(),
   }) : _peers = peers,
        _messages = messages,
        _transport = transport,
-       _sentFilesDir = sentFilesDir;
+       _filesDir = filesDir;
 
   final PeerRepository _peers;
   final MessageRepository _messages;
   final ChatTransport _transport;
-  final Future<String> Function() _sentFilesDir;
+
+  /// The app's files folder; copies of sent files go in its media folders'
+  /// `Sent` folders (`MediaFolder`).
+  final Future<String> Function() _filesDir;
   ChatHooks hooks;
 
   /// In-progress updates are saved at most this often per transfer; final
@@ -405,6 +415,9 @@ class ChatService {
     if (state == TransferState.completed) {
       for (final row in rows.where((r) => !r.outgoing)) {
         await _receipt(row.peerId, [row.id], read: row.isRead);
+        if (row.filePath case final path?) {
+          await hooks.mediaReceived(path, row.kind);
+        }
       }
     }
   }
@@ -593,7 +606,7 @@ class ChatService {
     required MessageKind kind,
     bool copy = true,
   }) async {
-    final path = copy ? await _copyToSent(sourcePath, name) : sourcePath;
+    final path = copy ? await _copyToSent(sourcePath, name, kind) : sourcePath;
     final fileName = p.basename(path);
 
     await _peers.recordSeen(peerId);
@@ -763,8 +776,15 @@ class ChatService {
     return true;
   }
 
-  Future<String> _copyToSent(String sourcePath, String name) async {
-    final dir = await _sentFilesDir();
+  Future<String> _copyToSent(
+    String sourcePath,
+    String name,
+    MessageKind kind,
+  ) async {
+    final dir = p.join(
+      await _filesDir(),
+      MediaFolder.of(kind.name, fileName: name).path(sent: true),
+    );
     await Directory(dir).create(recursive: true);
     final target = await uniqueFilePath(dir, name);
     await File(sourcePath).copy(target);

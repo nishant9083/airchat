@@ -81,7 +81,7 @@ void main() {
       peers: PeerRepository(db),
       messages: MessageRepository(db),
       transport: transport,
-      sentFilesDir: () async => dir.path,
+      filesDir: () async => dir.path,
     );
     await tester.pumpWidget(
       ProviderScope(
