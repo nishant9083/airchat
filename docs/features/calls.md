@@ -84,7 +84,7 @@ On Android and iOS, an incoming call rings with the phone's own call
 screen while AirChat is in the background: CallKit on iOS, a full-screen
 incoming call (over the lock screen) on Android. In the foreground the
 in-app banner rings instead, so it never rings twice. Turned off with
-**Settings → Use the phone's call screen**.
+**Settings → Notifications and calls → Use the phone's call screen**.
 
 `SystemCallBridge` keeps the two in step:
 

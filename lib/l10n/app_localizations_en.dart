@@ -157,7 +157,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get troubleTipAndroid =>
-      'Android: turn on Settings → Stay reachable, and exempt AirChat from battery optimisation (on Xiaomi, Huawei and Samsung also allow autostart / no sleeping).';
+      'Android: turn on Settings → Connection → Stay reachable, and exempt AirChat from battery optimisation (on Xiaomi, Huawei and Samsung also allow autostart / no sleeping).';
 
   @override
   String get troubleTipLinux =>

@@ -18,7 +18,7 @@ when you are in the same room.
 
 | Action | Where |
 |---|---|
-| **My code** | Nearby (below the list, or in the empty state); Settings → Network → *My QR code* |
+| **My code** | Nearby (below the list, or in the empty state); Settings → the QR button on your profile card, or Profile → *My QR code* |
 | **Scan code** | Nearby; chat menu → *Security code* → **Scan code** |
 
 Scanning needs a camera plugin, available on Android, iOS and macOS.

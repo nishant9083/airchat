@@ -8,7 +8,8 @@ routes live in `lib/app/router.dart`.
 | Path | Page | Notes |
 |---|---|---|
 | `/` | `HomeScreen` | One adaptive layout for every window size ([home](../features/home.md#layout)) |
-| `/settings` | `SettingsScreen` | Same page on every platform |
+| `/settings` | `SettingsScreen` | The profile card and the list of sections. On wide windows (two panes) the list and the open section side by side |
+| `/settings/<section>` | `SettingsScreen(section:)` | One section (`profile`, `appearance`, `notifications`, `media`, `connection`, `help`) as a page; on a wide window, the list with that section selected. An unknown name redirects to `/settings`. Opened with `context.openSettings(section)` |
 | `/chat/<peerId>` | `ChatScreen` | Windows narrower than 840. Wider windows show the chat beside the list instead, without a route |
 | `/call/<peerId>?name=<name>` | `CallScreen` | The full calling screen (phones). On desktop calls use the floating window |
 | `/welcome` | `WelcomePage` | First run; every route redirects here until a name is saved ([onboarding](../features/onboarding.md)) |

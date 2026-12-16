@@ -149,6 +149,10 @@ calls). Features marked *updated devices* need this version on both sides.
   into the background.
 - **Match system colours** (Settings): use your wallpaper colour (Android
   12+) or accent colour (Windows, macOS, Linux).
+- **Organised Settings**, like other messengers: your profile card on
+  top (name, avatar, QR code), then Appearance, Notifications and calls,
+  Storage and media, Connection and Help, each on its own page. Wide
+  windows show the list and the open section side by side.
 - **Welcome flow** on first run (what AirChat is, your name, and
   notifications with an explanation before the system asks).
 - **The Poppins font is bundled**, so text looks right offline.
@@ -167,8 +171,8 @@ calls). Features marked *updated devices* need this version on both sides.
 - **Stays reachable in the background.** A foreground service with an
   ongoing notification ("Connected to 2 devices") keeps AirChat running so
   messages and calls arrive while it's in the background. It stops when
-  the app is swiped away. On by default; *Settings → Stay reachable in the
-  background* turns it off.
+  the app is swiped away. On by default; *Settings → Connection → Stay
+  reachable in the background* turns it off.
 - **Battery optimisation hint** in Settings while AirChat isn't exempt,
   opening the system list.
 - Smaller downloads: one APK per processor type (55–74 MB instead of

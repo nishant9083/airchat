@@ -10,7 +10,7 @@ build the whole theme from **one seed colour** with
 `ColorScheme.fromSeed`:
 
 - the brand colour, deep muted blue `#1B3C53` (`AirChatTheme.brandSeed`), or
-- the **system accent** when *Settings → Match system colours* is on. That
+- the **system accent** when *Settings → Appearance → Match system colours* is on. That
   is the wallpaper-based colour on Android 12+, and the accent colour on
   Windows, macOS and Linux (GTK). `loadSystemAccent()` reads it once at
   startup into `systemAccentProvider`. Where the platform has none (iOS,

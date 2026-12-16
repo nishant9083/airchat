@@ -334,7 +334,7 @@ abstract class AppLocalizations {
   /// No description provided for @troubleTipAndroid.
   ///
   /// In en, this message translates to:
-  /// **'Android: turn on Settings → Stay reachable, and exempt AirChat from battery optimisation (on Xiaomi, Huawei and Samsung also allow autostart / no sleeping).'**
+  /// **'Android: turn on Settings → Connection → Stay reachable, and exempt AirChat from battery optimisation (on Xiaomi, Huawei and Samsung also allow autostart / no sleeping).'**
   String get troubleTipAndroid;
 
   /// No description provided for @troubleTipLinux.

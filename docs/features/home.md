@@ -70,7 +70,7 @@ messages wait in the outbox until the connection is up.
 
 ## Connect by address
 
-From **Nearby** (and Settings → Network) a dialog connects to a device by IP
+From **Nearby** (and Settings → Connection) a dialog connects to a device by IP
 and port when it doesn't show up by itself. It validates the address,
 connects (`ConnectionService.connectToAddress`), and explains failures in
 plain words (nobody answered, not AirChat, refused). It also lists this

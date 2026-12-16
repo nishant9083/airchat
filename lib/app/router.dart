@@ -20,6 +20,13 @@ abstract final class AppRoutes {
   static const home = '/';
   static const settings = '/settings';
 
+  /// `/settings/<section>`: one group of settings as a page (a
+  /// [SettingsSection] name).
+  static const settingsSection = '/settings/:section';
+
+  static String settingsOf(SettingsSection section) =>
+      '/settings/${section.name}';
+
   /// `/chat/<peerId>`: one conversation as a page (windows too narrow to
   /// show it beside the chat list).
   static const chat = '/chat/:peerId';
@@ -105,6 +112,16 @@ GoRouter createRouter({
       builder: (_, _) => const SettingsScreen(),
     ),
     GoRoute(
+      path: AppRoutes.settingsSection,
+      redirect: (_, state) =>
+          SettingsSection.byName(state.pathParameters['section']) == null
+          ? AppRoutes.settings
+          : null,
+      builder: (_, state) => SettingsScreen(
+        section: SettingsSection.byName(state.pathParameters['section']),
+      ),
+    ),
+    GoRoute(
       path: AppRoutes.chat,
       builder: (_, state) =>
           ChatScreen(peerId: state.pathParameters['peerId']!),
@@ -169,7 +186,10 @@ extension AppNavigation on BuildContext {
 
   Future<void> openCall(CallPeer peer) => push(AppRoutes.callOf(peer));
 
-  Future<void> openSettings() => push(AppRoutes.settings);
+  /// Settings, or straight to one [section] of it.
+  Future<void> openSettings([SettingsSection? section]) => push(
+    section == null ? AppRoutes.settings : AppRoutes.settingsOf(section),
+  );
 
   /// The "can't see a device?" helper.
   Future<void> openTroubleshooter() => push(AppRoutes.troubleshoot);

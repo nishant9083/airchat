@@ -1,347 +1,286 @@
 import 'dart:async';
-import 'dart:io';
 
-import 'package:airchat/app/android/keep_alive.dart';
-import 'package:airchat/app/desktop/desktop_tray.dart';
-import 'package:airchat/app/providers/connection_state_provider.dart';
-import 'package:airchat/app/shortcuts.dart';
+import 'package:airchat/app/router.dart';
 import 'package:airchat/app/theme/tokens.dart';
-import 'package:airchat/core/logging/log.dart';
-import 'package:airchat/core/notifications/notification_util.dart';
 import 'package:airchat/core/storage/hive_boxes.dart';
-import 'package:airchat/core/storage/media_library.dart';
-import 'package:airchat/core/storage/storage_paths.dart';
-import 'package:airchat/features/calls/system_call_ui.dart';
-import 'package:airchat/features/chat/send_files.dart' show isDesktop;
-import 'package:airchat/features/home/widgets/connect_by_address_dialog.dart';
 import 'package:airchat/features/qr/qr_flow.dart';
-import 'package:airchat/features/settings/widgets/battery_optimization_tile.dart';
-import 'package:airchat/features/settings/widgets/theme_mode_picker.dart';
-import 'package:airchat/features/whats_new/whats_new.dart';
-import 'package:airchat/shared/widgets/snackbar_util.dart';
-import 'package:airchat/transport/connection_service.dart';
+import 'package:airchat/features/settings/settings_sections.dart';
+import 'package:airchat/shared/layout/window_size.dart';
+import 'package:airchat/shared/widgets/peer_avatar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:open_file/open_file.dart';
 
-/// Settings, on every platform: profile, appearance, notifications,
-/// network and about. See `docs/features/settings.md`.
-class SettingsScreen extends ConsumerStatefulWidget {
-  const SettingsScreen({super.key});
+/// The groups of settings, each a page of its own.
+enum SettingsSection {
+  profile('Profile', 'Your name and QR code', Icons.person_outline),
+  appearance('Appearance', 'Theme and colours', Icons.palette_outlined),
+  notifications(
+    'Notifications and calls',
+    'Message alerts, call screen',
+    Icons.notifications_outlined,
+  ),
+  media(
+    'Storage and media',
+    'Gallery, media folder',
+    Icons.perm_media_outlined,
+  ),
+  connection(
+    'Connection',
+    'This device, connect by address, background',
+    Icons.wifi_tethering,
+  ),
+  help('Help', "What's new, troubleshooting, about", Icons.help_outline);
 
-  @override
-  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
-}
-
-class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  final _name = TextEditingController();
-  final _box = HiveBoxes.settingsBox;
-  late Future<List<String>> _addresses;
-
-  String get _savedName =>
-      _box.get(SettingsKeys.displayName, defaultValue: 'AirChatUser') as String;
-
-  @override
-  void initState() {
-    super.initState();
-    _name.text = _savedName;
-    _name.addListener(() => setState(() {}));
-    _addresses = ref.read(connectionServiceProvider).localAddresses();
-  }
-
-  @override
-  void dispose() {
-    _name.dispose();
-    super.dispose();
-  }
-
-  bool get _nameChanged {
-    final n = _name.text.trim();
-    return n.isNotEmpty && n != _savedName;
-  }
-
-  /// Saves the name and, if discovery is running, restarts it so other
-  /// devices see the new name.
-  Future<void> _saveName() async {
-    if (!_nameChanged) return;
-    await _box.put(SettingsKeys.displayName, _name.text.trim());
-    if (!mounted) return;
-    FocusScope.of(context).unfocus();
-    setState(() {});
-    SnackbarUtil.show(context, message: 'Name saved');
-    if (ref.read(connectionStateProvider).discovering) {
-      final connection = ref.read(connectionServiceProvider);
-      try {
-        await connection.stopDiscovery();
-        await connection.startDiscovery();
-      } catch (e) {
-        log('Restarting discovery after rename failed: $e');
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final connection = ref.read(connectionServiceProvider);
-    return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: ListView(
-            padding: const EdgeInsets.only(bottom: Spacing.xxl),
-            children: [
-              const _Section('Profile'),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: Spacing.l),
-                child: TextField(
-                  controller: _name,
-                  maxLength: 32,
-                  textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => _saveName(),
-                  decoration: InputDecoration(
-                    labelText: 'Your name',
-                    helperText: 'Shown to devices on the network',
-                    prefixIcon: const Icon(Icons.person_outline),
-                    suffixIcon: _nameChanged
-                        ? IconButton(
-                            tooltip: 'Save name',
-                            icon: const Icon(Icons.check),
-                            onPressed: _saveName,
-                          )
-                        : null,
-                  ),
-                ),
-              ),
-              const _Section('Appearance'),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: Spacing.l),
-                child: ThemeModePicker(),
-              ),
-              const SystemColorsSwitch(),
-              const _Section('Media'),
-              if (MediaLibrary.hasGallery)
-                ValueListenableBuilder(
-                  valueListenable: _box.listenable(
-                    keys: [SettingsKeys.showMediaInGallery],
-                  ),
-                  builder: (context, box, _) => SwitchListTile(
-                    secondary: const Icon(Icons.photo_library_outlined),
-                    title: Text(
-                      Platform.isIOS
-                          ? 'Save media to Photos'
-                          : 'Show media in the gallery',
-                    ),
-                    subtitle: Text(
-                      Platform.isIOS
-                          ? 'Photos and videos you receive are saved to the '
-                                'AirChat album'
-                          : 'Photos and videos you receive appear in '
-                                'Gallery as AirChat Images and AirChat Video',
-                    ),
-                    value:
-                        box.get(
-                              SettingsKeys.showMediaInGallery,
-                              defaultValue: true,
-                            )
-                            as bool,
-                    onChanged: (v) async {
-                      await box.put(SettingsKeys.showMediaInGallery, v);
-                      await ref
-                          .read(mediaLibraryProvider)
-                          .prepare(visible: v, rescan: true);
-                    },
-                  ),
-                ),
-              const _MediaFolderTile(),
-              const _Section('Notifications'),
-              ValueListenableBuilder(
-                valueListenable: _box.listenable(
-                  keys: [SettingsKeys.messageNotifications],
-                ),
-                builder: (context, box, _) => SwitchListTile(
-                  secondary: const Icon(Icons.notifications_outlined),
-                  title: const Text('Message notifications'),
-                  subtitle: const Text('While AirChat is in the background'),
-                  value:
-                      box.get(
-                            SettingsKeys.messageNotifications,
-                            defaultValue: true,
-                          )
-                          as bool,
-                  onChanged: (v) async {
-                    await box.put(SettingsKeys.messageNotifications, v);
-                    if (v) await NotificationUtil.requestPermission();
-                  },
-                ),
-              ),
-              if (CallKitSystemCallUi.supported)
-                ValueListenableBuilder(
-                  valueListenable: _box.listenable(
-                    keys: [SettingsKeys.systemCallScreen],
-                  ),
-                  builder: (context, box, _) => SwitchListTile(
-                    secondary: const Icon(Icons.ring_volume_outlined),
-                    title: const Text("Use the phone's call screen"),
-                    subtitle: const Text(
-                      'Incoming calls ring like phone calls, even on the '
-                      'lock screen, while AirChat is in the background',
-                    ),
-                    value:
-                        box.get(
-                              SettingsKeys.systemCallScreen,
-                              defaultValue: true,
-                            )
-                            as bool,
-                    onChanged: (v) async {
-                      await box.put(SettingsKeys.systemCallScreen, v);
-                      if (v) await CallKitSystemCallUi.requestPermissions();
-                    },
-                  ),
-                ),
-              if (AndroidKeepAlive.supported) ...[
-                ValueListenableBuilder(
-                  valueListenable: _box.listenable(
-                    keys: [SettingsKeys.stayReachable],
-                  ),
-                  builder: (context, box, _) => SwitchListTile(
-                    secondary: const Icon(Icons.wifi_tethering),
-                    title: const Text('Stay reachable in the background'),
-                    subtitle: const Text(
-                      'Keeps AirChat running with an ongoing notification, '
-                      'so messages and calls arrive. Uses some battery.',
-                    ),
-                    value:
-                        box.get(SettingsKeys.stayReachable, defaultValue: true)
-                            as bool,
-                    onChanged: (v) => box.put(SettingsKeys.stayReachable, v),
-                  ),
-                ),
-                const BatteryOptimizationTile(),
-              ],
-              if (DesktopTray.supported)
-                ValueListenableBuilder(
-                  valueListenable: _box.listenable(
-                    keys: [SettingsKeys.closeToTray],
-                  ),
-                  builder: (context, box, _) => SwitchListTile(
-                    secondary: const Icon(Icons.minimize_outlined),
-                    title: const Text('Keep running in the tray'),
-                    subtitle: const Text(
-                      'Closing the window keeps AirChat reachable. '
-                      'Quit from the tray icon.',
-                    ),
-                    value:
-                        box.get(SettingsKeys.closeToTray, defaultValue: true)
-                            as bool,
-                    onChanged: (v) => box.put(SettingsKeys.closeToTray, v),
-                  ),
-                ),
-              if (DesktopTray.supported)
-                ListTile(
-                  leading: const Icon(Icons.keyboard_outlined),
-                  title: const Text('Keyboard shortcuts'),
-                  subtitle: Text('$primaryModifierLabel+/ shows them anywhere'),
-                  onTap: () => showShortcutsDialog(context),
-                ),
-              const _Section('Network'),
-              FutureBuilder(
-                future: _addresses,
-                builder: (context, snap) {
-                  final list = snap.data ?? const <String>[];
-                  return ListTile(
-                    leading: const Icon(Icons.lan_outlined),
-                    title: const Text('This device'),
-                    subtitle: Text(switch (snap.connectionState) {
-                      ConnectionState.done when list.isEmpty =>
-                        'No network connection',
-                      ConnectionState.done =>
-                        list.map((a) => '$a:${connection.tcpPort}').join('\n'),
-                      _ => 'Looking up addresses…',
-                    }),
-                  );
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.qr_code_2),
-                title: const Text('My QR code'),
-                subtitle: const Text(
-                  'Another device scans it to connect and verify you',
-                ),
-                onTap: () => unawaited(showMyCodeSheet(context, ref)),
-              ),
-              ListTile(
-                leading: const Icon(Icons.add_link),
-                title: const Text('Connect by address'),
-                subtitle: const Text('For networks that block discovery'),
-                onTap: () => unawaited(showConnectByAddressDialog(context)),
-              ),
-              const _Section('About'),
-              const WhatsNewTile(),
-              const AboutListTile(
-                icon: Icon(Icons.info_outline),
-                applicationName: 'AirChat',
-                applicationLegalese:
-                    'Private chat, files and calls over your local network.',
-                child: Text('About AirChat and licences'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Section extends StatelessWidget {
-  const _Section(this.title);
+  const SettingsSection(this.title, this.subtitle, this.icon);
 
   final String title;
+  final String subtitle;
+  final IconData icon;
+
+  /// The section named [name] in a route, or null.
+  static SettingsSection? byName(String? name) =>
+      values.where((s) => s.name == name).firstOrNull;
+}
+
+/// Settings, on every platform. A profile card and a list of sections,
+/// each opening a page; on wide windows the list and the open section sit
+/// side by side. See `docs/features/settings.md`.
+///
+/// [section] is the section from the route (`/settings/<section>`): on a
+/// narrow window that section is shown as a page, on a wide one it is the
+/// one selected.
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({super.key, this.section});
+
+  final SettingsSection? section;
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  late SettingsSection _selected = widget.section ?? SettingsSection.appearance;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        Spacing.l,
-        Spacing.xl,
-        Spacing.l,
-        Spacing.s,
+    final wide = context.windowSize.showsTwoPanes;
+    final section = widget.section;
+
+    if (!wide && section != null) {
+      return Scaffold(
+        appBar: AppBar(title: Text(section.title)),
+        body: SettingsSectionBody(section),
+      );
+    }
+
+    if (!wide) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Settings')),
+        body: _SectionList(onOpen: (s) => unawaited(context.openSettings(s))),
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Settings')),
+      body: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 360,
+            child: _SectionList(
+              selected: _selected,
+              onOpen: (s) => setState(() => _selected = s),
+            ),
+          ),
+          const VerticalDivider(width: 1),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    Spacing.xl,
+                    Spacing.l,
+                    Spacing.xl,
+                    0,
+                  ),
+                  child: Text(
+                    _selected.title,
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                ),
+                Expanded(
+                  child: SettingsSectionBody(
+                    _selected,
+                    key: ValueKey(_selected),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
-      child: Text(
-        title,
-        style: theme.textTheme.titleSmall?.copyWith(
-          color: theme.colorScheme.primary,
+    );
+  }
+}
+
+/// The main settings list: the profile card, then the sections in two
+/// groups.
+class _SectionList extends StatelessWidget {
+  const _SectionList({required this.onOpen, this.selected});
+
+  final void Function(SettingsSection) onOpen;
+
+  /// The highlighted section, on wide windows.
+  final SettingsSection? selected;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget tile(SettingsSection s) => _SectionTile(
+      section: s,
+      selected: s == selected,
+      onTap: () => onOpen(s),
+    );
+
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(
+            Spacing.m,
+            Spacing.s,
+            Spacing.m,
+            Spacing.xxl,
+          ),
+          children: [
+            _ProfileCard(
+              selected: selected == SettingsSection.profile,
+              onTap: () => onOpen(SettingsSection.profile),
+            ),
+            const SizedBox(height: Spacing.m),
+            _Group([
+              tile(SettingsSection.appearance),
+              tile(SettingsSection.notifications),
+              tile(SettingsSection.media),
+              tile(SettingsSection.connection),
+            ]),
+            const SizedBox(height: Spacing.m),
+            _Group([tile(SettingsSection.help)]),
+          ],
         ),
       ),
     );
   }
 }
 
-/// Where received and sent files are kept. On desktop, tapping opens the
-/// folder.
-class _MediaFolderTile extends StatelessWidget {
-  const _MediaFolderTile();
+/// Tiles on one rounded surface, like the groups in other messengers'
+/// settings.
+class _Group extends StatelessWidget {
+  const _Group(this.children);
+
+  final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<String>(
-    future: getAirChatFilesDir(),
-    builder: (context, snapshot) {
-      final dir = snapshot.data;
-      final media = dir == null ? null : '$dir${Platform.pathSeparator}Media';
-      return ListTile(
-        leading: const Icon(Icons.folder_outlined),
-        title: const Text('Media folder'),
-        subtitle: Text(
-          media ??
-              (Platform.isIOS ? 'Files app → On My iPhone → AirChat' : '…'),
-        ),
-        onTap: media == null || !isDesktop
-            ? null
-            : () => unawaited(OpenFile.open(media)),
-      );
-    },
+  Widget build(BuildContext context) => Card.filled(
+    margin: EdgeInsets.zero,
+    clipBehavior: Clip.antiAlias,
+    color: Theme.of(context).colorScheme.surfaceContainerLow,
+    shape: const RoundedRectangleBorder(borderRadius: Radii.largeAll),
+    child: Column(mainAxisSize: MainAxisSize.min, children: children),
   );
+}
+
+class _SectionTile extends StatelessWidget {
+  const _SectionTile({
+    required this.section,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final SettingsSection section;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final (bg, fg) = switch (section) {
+      SettingsSection.appearance || SettingsSection.help => (
+        scheme.tertiaryContainer,
+        scheme.onTertiaryContainer,
+      ),
+      SettingsSection.notifications || SettingsSection.connection => (
+        scheme.primaryContainer,
+        scheme.onPrimaryContainer,
+      ),
+      _ => (scheme.secondaryContainer, scheme.onSecondaryContainer),
+    };
+    return ListTile(
+      selected: selected,
+      selectedTileColor: scheme.secondaryContainer.withValues(alpha: 0.6),
+      leading: DecoratedBox(
+        decoration: BoxDecoration(color: bg, borderRadius: Radii.mediumAll),
+        child: Padding(
+          padding: const EdgeInsets.all(Spacing.s),
+          child: Icon(section.icon, color: fg, size: 22),
+        ),
+      ),
+      title: Text(section.title),
+      subtitle: Text(section.subtitle),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: onTap,
+    );
+  }
+}
+
+/// Your avatar and name at the top, opening the profile; the QR button
+/// shows your code directly.
+class _ProfileCard extends ConsumerWidget {
+  const _ProfileCard({required this.selected, required this.onTap});
+
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    return ValueListenableBuilder(
+      valueListenable: HiveBoxes.settingsBox.listenable(
+        keys: [SettingsKeys.displayName],
+      ),
+      builder: (context, box, _) {
+        final name =
+            box.get(SettingsKeys.displayName, defaultValue: 'AirChatUser')
+                as String;
+        return _Group([
+          ListTile(
+            selected: selected,
+            selectedTileColor: theme.colorScheme.secondaryContainer.withValues(
+              alpha: 0.6,
+            ),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: Spacing.l,
+              vertical: Spacing.s,
+            ),
+            leading: PeerAvatar(name: name, radius: 28),
+            title: Text(
+              name,
+              style: theme.textTheme.titleLarge,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: const Text('Shown to devices on the network'),
+            trailing: IconButton(
+              tooltip: 'My QR code',
+              icon: Icon(Icons.qr_code_2, color: theme.colorScheme.primary),
+              onPressed: () => unawaited(showMyCodeSheet(context, ref)),
+            ),
+            onTap: onTap,
+          ),
+        ]);
+      },
+    );
+  }
 }

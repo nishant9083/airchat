@@ -15,7 +15,7 @@ in the background.
 - Click the tray icon to show the window again.
 - Right-click it for **Show AirChat** and **Quit AirChat**. Quit stops the
   chat service and closes connections before exiting.
-- **Settings → Keep running in the tray** (`closeToTray`, default on)
+- **Settings → Connection → Keep running in the tray** (`closeToTray`, default on)
   turns this off: closing the window then quits.
 
 If the desktop has no tray (some Linux setups), the tray is skipped and
@@ -46,7 +46,7 @@ Package: `pasteboard`.
 ## Keyboard shortcuts
 
 ⌘ replaces Ctrl on macOS. **Ctrl+/** shows this list in the app (also under
-Settings → Keyboard shortcuts).
+Settings → Help → Keyboard shortcuts).
 
 | Keys | Action |
 |---|---|
