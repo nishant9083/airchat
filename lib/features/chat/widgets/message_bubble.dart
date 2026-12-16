@@ -155,7 +155,7 @@ class MessageBubble extends StatelessWidget {
                         ),
                 ),
                 if (msg.myReaction != null || msg.theirReaction != null)
-                  _Reactions(msg: msg, onTap: onReactionTap),
+                  ReactionChips(msg: msg, onTap: onReactionTap),
                 MessageStatusLine(
                   msg: msg,
                   onRetry: onRetry,
@@ -311,8 +311,10 @@ class _BigEmoji extends StatelessWidget {
 /// Reactions under a bubble: theirs and yours, or one chip counting 2 when
 /// they're the same. Yours is outlined; tapping it takes it back, tapping
 /// theirs reacts the same.
-class _Reactions extends StatelessWidget {
-  const _Reactions({required this.msg, this.onTap});
+/// The reaction chips under a message: theirs and yours, or one chip
+/// with 2 when you both picked the same emoji.
+class ReactionChips extends StatelessWidget {
+  const ReactionChips({super.key, required this.msg, this.onTap});
 
   final MessageRow msg;
   final ValueChanged<String>? onTap;
@@ -564,7 +566,7 @@ class _Media extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             child,
-            if (isGif(msg)) const _GifBadge(),
+            if (isGif(msg)) const GifBadge(),
             if (_transferring(msg))
               ColoredBox(
                 color: Colors.black38,
@@ -631,8 +633,9 @@ class _Sticker extends StatelessWidget {
 }
 
 /// "GIF" in the corner of an animated GIF, as other messengers mark them.
-class _GifBadge extends StatelessWidget {
-  const _GifBadge();
+/// "GIF" in the corner of an animated GIF. Inside a [Stack].
+class GifBadge extends StatelessWidget {
+  const GifBadge({super.key});
 
   @override
   Widget build(BuildContext context) => Positioned(

@@ -9,9 +9,14 @@ One conversation: text, images, video, voice notes, files and the call log.
 | `features/chat/chat_view.dart` | The conversation: header, messages, selection, composer. Used as a page and as the home screen's detail pane |
 | `features/chat/chat_screen.dart` | `ChatView` as a page (`/chat/<peerId>`) |
 | `features/chat/open_attachment.dart` | Opens images and videos in the viewer, other files in the system app |
-| `features/chat/media_selection.dart` | Pick image/video/file/camera and hand it to `ChatService.sendAttachment` |
+| `features/chat/media_selection.dart` | Pickers (gallery, camera, files; several at once) returning paths, and `sendFiles` |
+| `features/chat/albums.dart` | Groups photos and videos sent together into albums (`groupIntoEntries`, `albumRows`) |
+| `features/chat/widgets/album_bubble.dart` | An album: the grid, each tile's transfer state, the album's status line |
+| `features/chat/widgets/attachment_sheet.dart` | The attach sheet (Gallery, Camera, Document, Audio) and the camera's photo/video choice |
+| `features/chat/widgets/media_send_preview.dart` | Full-screen preview of photos and videos before sending: remove, add more, send |
+| `features/chat/widgets/composer_button.dart` | The 48 px round send/save/record button |
 | `features/chat/widgets/message_bubble.dart` | Bubbles for every message type, the status line, day separators, system notices |
-| `features/chat/widgets/composer.dart` | Text field, attachment sheet, send and record |
+| `features/chat/widgets/composer.dart` | The field (emoji, text, attach, camera) and the send or record button |
 | `features/chat/widgets/contact_info.dart` | Contact details, security code, shared media and files |
 | `features/chat/widgets/chat_dialogs.dart` | Confirmations for deleting messages and clearing or deleting a chat |
 | `features/chat/widgets/audio_recorder.dart` | Voice notes |
@@ -44,10 +49,14 @@ read; an empty chat says hello and that messages stay on the local network.
 
 ## Composer
 
-One row: the emoji button inside the field on the left, the text, then
-attach and, on phones, a camera button while the field is empty. The
-button on the right records a voice note when the field is empty and sends
-otherwise. The field grows to six lines. On desktop **Enter** sends and
+One row: a rounded field holding the emoji button, the text, attach and,
+on phones, a camera button while the field is empty; then one round
+button that records a voice note when the field is empty and sends
+otherwise. Everything is one height: the one-line field, its icons and
+the button are all 48 px (`ComposerButton.size`), on desktop too, where
+Flutter otherwise makes buttons 40. Text and hint are 16 px (`bodyLarge`,
+line height 24, 12 above and below). The field grows to six lines; its
+icons and the button stay at the bottom. On desktop **Enter** sends and
 **Shift+Enter** starts a new line; on phones the keyboard's return key adds
 a line.
 
@@ -94,8 +103,77 @@ qualify is decided by `shared/emoji/emoji_text.dart` (flags, keycaps,
 skin tones and family sequences count as one emoji; plain ©, ™ and digits
 don't).
 
-The attach button opens a sheet: **Camera** (phones), **Photo**, **Video**,
-**Audio** and **Document**.
+## Attachments
+
+The attach button opens a sheet of round coloured buttons, like other
+messengers:
+
+| Option | What it does |
+|---|---|
+| **Gallery** | Photos and videos together, **several at once**: the system photo picker on phones, a file dialog for pictures and videos on desktop. Then the preview |
+| **Camera** (phones) | *Take a photo* or *Record a video*, then the preview. The camera button in the field takes a photo straight away |
+| **Document** | Any files, several at once, listed with their sizes to confirm |
+| **Audio** | Audio files, several at once, confirmed the same way |
+
+**Preview before sending** (`media_send_preview.dart`): photos and videos
+show full screen on black, "Send to Bob" and "2 of 5" on top. Swipe
+between them or tap a thumbnail; pinch to zoom a photo. **Remove** takes
+the current one out (removing the last one cancels); **Add more** (the +
+after the thumbnails) opens the gallery again and appends what wasn't
+picked yet. The send button shows the count. Videos show their first
+frame; they aren't played here.
+
+Files go out in the order shown, each as its own message through
+`ChatService.sendAttachment` (so each has its own progress, retry and
+cancel), and photos and videos show as an **album**. If the platform
+can't give a path for a picked file (some cloud providers), it's left out
+and a message says how many. A refused camera or gallery permission shows
+"Could not take a photo" (or similar) instead of failing silently.
+
+Drag and drop and paste on desktop still ask first with the file list
+([below](#drag-and-drop-paste-desktop)).
+
+## Albums
+
+Photos and videos sent together show as one grid in one bubble, like
+WhatsApp and Telegram (`albums.dart`, `widgets/album_bubble.dart`).
+Nothing extra is sent or stored: albums are found when the list is drawn,
+so they work with every version, 1.x devices included. Messages form an
+album when they are, in a row:
+
+- photos or videos (GIFs included; not stickers, files or voice notes),
+- from the same side, not replies and not deleted,
+- each at most **2 minutes** after the one before (on the receiving side
+  each arrives after the one before it finished, so the gap allows for
+  transfers), and on the same day.
+
+2 to 10 make an album; longer runs split into albums of 10, and a single
+one left over is a normal photo. The grid by count (rows top to bottom):
+
+| Count | Rows | Count | Rows |
+|---|---|---|---|
+| 2 | 2 | 7 | 1, 3, 3 |
+| 3 | 1, 2 | 8 | 2, 3, 3 |
+| 4 | 2, 2 | 9 | 3, 3, 3 |
+| 5 | 2, 3 | 10 | 1, 3, 3, 3 |
+| 6 | 3, 3 | | |
+
+A row of one is a banner (60% as high as wide); others are squares. The
+grid is 300 wide at most (80% of the chat on narrow screens).
+
+**Each tile is still its own message.** Tapping opens it in the viewer
+(swipe on to the others); long-press selects it or brings up the reaction
+bar for it; in selection mode taps add tiles one by one. Swiping the album
+replies to its newest photo. Reactions show under the album. Each tile
+shows its own state: a progress ring while it transfers, pause, cancelled
+or failed icons, a play button on videos.
+
+**Status line:** "Sending 2 of 5" (or "Receiving…", or "Paused · … ·
+resumes when connected") while any are unfinished, with **Cancel the
+rest**; "Failed · Tap to retry" if any failed or were cancelled (retry
+sends all of those again); otherwise the newest one's time and the ticks
+of the one least far along, so the album reads ✓✓ once every photo was
+delivered.
 
 ## Sending while offline
 
@@ -374,7 +452,18 @@ Before the first v2 connection there is no key yet, and the dialog says so.
   keyboard content refused), a keyboard sticker sent as a sticker and
   shown without a bubble, react and delete for everyone, delete-for-me only for
   their messages, search and jump, the chat keeping its voice-note player
-  alive.
+  alive; photos sent together showing as one 2x2 album, album tiles
+  selected one by one, "Sending 2 of 3" with a tile's progress; the field,
+  its icons and the send/record button all 48 high with their bottoms
+  lined up (also with three lines); the attach sheet's options.
+- `test/features/chat/albums_test.dart`: which messages form albums
+  (order, direction, text between, the gap between neighbours, replies,
+  deleted, stickers, files, a new day), splitting past 10, and that every
+  album size's rows hold all its tiles.
+- `test/features/chat/media_send_preview_test.dart`: recipient and count,
+  sending all in order, a thumbnail showing its item, removing one,
+  removing the last or cancelling sending nothing, adding more (skipping
+  repeats), accessibility.
 - `test/shared/emoji/emoji_text_test.dart`: what counts as one emoji
   (flags, keycaps, skin tones, families) and as an emoji-only message.
 - `test/features/chat/reaction_usage_test.dart`: quick-bar order from use

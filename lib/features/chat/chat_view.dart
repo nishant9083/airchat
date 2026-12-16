@@ -8,10 +8,12 @@ import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/providers.dart';
 import 'package:airchat/features/calls/call_peer.dart';
 import 'package:airchat/features/calls/start_call.dart';
+import 'package:airchat/features/chat/albums.dart';
 import 'package:airchat/features/chat/open_attachment.dart';
 import 'package:airchat/features/chat/reaction_usage.dart';
 import 'package:airchat/features/chat/send_files.dart';
 import 'package:airchat/features/chat/typing.dart';
+import 'package:airchat/features/chat/widgets/album_bubble.dart';
 import 'package:airchat/features/chat/widgets/chat_dialogs.dart';
 import 'package:airchat/features/chat/widgets/composer.dart';
 import 'package:airchat/features/chat/widgets/contact_info.dart';
@@ -789,30 +791,53 @@ class _MessageList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final entries = groupIntoEntries(messages);
+    final marked = {...selected.keys, ?highlight};
     return ListView.builder(
       controller: controller,
       reverse: true,
       padding: const EdgeInsets.symmetric(vertical: Spacing.m),
-      itemCount: messages.length,
+      itemCount: entries.length,
+      // Keeps an item's state (a playing voice note, a swipe) when albums
+      // form or new messages arrive.
+      findChildIndexCallback: (key) {
+        if (key is! ValueKey<String>) return null;
+        final i = entries.indexWhere((e) => e.newest.id == key.value);
+        return i < 0 ? null : i;
+      },
       itemBuilder: (context, i) {
-        final msg = messages[i];
-        final older = i + 1 < messages.length ? messages[i + 1] : null;
-        final highlighted = msg.id == highlight;
-        Widget item = msg.kind == MessageKind.system
-            ? SystemNotice(msg: msg)
-            : MessageBubble(
-                msg: msg,
-                selected: selected.containsKey(msg.id) || highlighted,
-                onTap: () => onTap(msg),
-                onLongPress: () => onLongPress(msg),
-                onRetry: msg.outgoing ? () => onRetry(msg) : null,
-                onCancel: () => onCancel(msg),
-                onQuoteTap: onQuoteTap,
-                onReactionTap: (emoji) => onReactionTap(msg, emoji),
-              );
+        final entry = entries[i];
+        final msg = entry.newest;
+        final older = i + 1 < entries.length ? entries[i + 1].newest : null;
+        final highlighted = highlight != null && entry.contains(highlight!);
+        Widget item = switch (entry) {
+          AlbumEntry() => AlbumBubble(
+            album: entry,
+            selected: marked,
+            onTap: onTap,
+            onLongPress: onLongPress,
+            onRetry: entry.outgoing ? (msgs) => msgs.forEach(onRetry) : null,
+            onCancel: (msgs) => msgs.forEach(onCancel),
+            onReactionTap: onReactionTap,
+          ),
+          SingleEntry() when msg.kind == MessageKind.system => SystemNotice(
+            msg: msg,
+          ),
+          SingleEntry() => MessageBubble(
+            msg: msg,
+            selected: selected.containsKey(msg.id) || highlighted,
+            onTap: () => onTap(msg),
+            onLongPress: () => onLongPress(msg),
+            onRetry: msg.outgoing ? () => onRetry(msg) : null,
+            onCancel: () => onCancel(msg),
+            onQuoteTap: onQuoteTap,
+            onReactionTap: (emoji) => onReactionTap(msg, emoji),
+          ),
+        };
         // Every item has a target, so the tree keeps its shape (and state)
         // when the bar moves; only the bar's message has the shared link.
-        final anchored = msg.id == reactionTarget;
+        final anchored =
+            reactionTarget != null && entry.contains(reactionTarget!);
         item = CompositedTransformTarget(
           link: anchored ? reactionLink : LayerLink(),
           child: _AnchorProbe(
@@ -821,6 +846,7 @@ class _MessageList extends StatelessWidget {
           ),
         );
         if (msg.kind != MessageKind.system) {
+          // An album is answered as its newest photo.
           item = SwipeToReply(
             enabled: canReply(msg),
             onReply: () => onReply(msg),
@@ -829,7 +855,8 @@ class _MessageList extends StatelessWidget {
         }
         if (highlighted) item = KeyedSubtree(key: highlightKey, child: item);
         // Reversed list: a widget above the item comes before it in time.
-        if (older != null && isSameDay(older.createdAt, msg.createdAt)) {
+        if (older != null &&
+            isSameDay(older.createdAt, entry.oldest.createdAt)) {
           return KeyedSubtree(key: ValueKey(msg.id), child: item);
         }
         return Column(
@@ -839,7 +866,7 @@ class _MessageList extends StatelessWidget {
           // middle instead of at its side.
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DaySeparator(day: msg.createdAt),
+            DaySeparator(day: entry.oldest.createdAt),
             item,
           ],
         );

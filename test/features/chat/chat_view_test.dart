@@ -9,11 +9,14 @@ import 'package:airchat/data/repositories/message_repository.dart';
 import 'package:airchat/data/repositories/peer_repository.dart';
 import 'package:airchat/features/chat/chat_view.dart';
 import 'package:airchat/features/chat/reaction_usage.dart';
+import 'package:airchat/features/chat/widgets/album_bubble.dart';
+import 'package:airchat/features/chat/widgets/composer_button.dart';
 import 'package:airchat/features/chat/widgets/reaction_bar.dart';
 import 'package:airchat/shared/emoji/emoji_panel.dart';
 import 'package:airchat/shared/media/voice_playback.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:airchat/transport/lan/lan_connection_service.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -57,7 +60,11 @@ void main() {
     }
   }
 
-  Future<void> pumpChat(WidgetTester tester) async {
+  /// Opens the chat with Bob; [seed] adds more messages first.
+  Future<void> pumpChat(
+    WidgetTester tester, {
+    Future<void> Function()? seed,
+  }) async {
     tester.view.physicalSize = const Size(500, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -76,6 +83,7 @@ void main() {
           outgoing: true,
         ),
       );
+      await seed?.call();
     });
     final chat = ChatService(
       peers: PeerRepository(db),
@@ -477,6 +485,118 @@ void main() {
     expect(searchField, findsNothing);
     expect(find.text('Library at 5?'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
+    await unmount(tester);
+  });
+
+  /// Inserts [count] photos sent a second apart, after the chat's two
+  /// texts.
+  Future<void> addPhotos(
+    int count, {
+    TransferState? state,
+    double? progress,
+  }) async {
+    final at = DateTime(2026, 12, 13, 10, 5);
+    for (var i = 0; i < count; i++) {
+      await repo.insert(
+        MessagesCompanion.insert(
+          peerId: 'bob',
+          id: 'p$i',
+          outgoing: true,
+          kind: MessageKind.image,
+          createdAt: at.add(Duration(seconds: i)),
+          delivery: DeliveryStatus.sent,
+          fileName: Value('photo$i.jpg'),
+          transferState: Value(i == 0 ? state : null),
+          transferProgress: Value(i == 0 ? progress : null),
+        ),
+      );
+    }
+  }
+
+  Finder tiles(String label) => find.byWidgetPredicate(
+    (w) => w is Semantics && w.properties.label == label,
+  );
+
+  testWidgets('photos sent together show as one album', (tester) async {
+    await pumpChat(tester, seed: () => addPhotos(4));
+    expect(find.byType(AlbumBubble), findsOneWidget);
+    expect(tiles('Photo'), findsNWidgets(4));
+    expect(tiles('4 photos and videos'), findsOneWidget);
+    // The 2x2 grid: two rows of two squares.
+    final first = tester.getRect(tiles('Photo').at(0));
+    final fourth = tester.getRect(tiles('Photo').at(3));
+    expect(first.width, moreOrLessEquals(first.height, epsilon: 0.5));
+    expect(fourth.top, greaterThan(first.bottom));
+    expect(fourth.left, greaterThan(first.right));
+    await unmount(tester);
+  });
+
+  testWidgets('each album tile is its own message to select', (tester) async {
+    await pumpChat(tester, seed: () => addPhotos(3));
+    await tester.longPress(tiles('Photo').at(0));
+    await tester.pump();
+    expect(find.widgetWithText(AppBar, '1'), findsOneWidget);
+    await tester.tap(tiles('Photo').at(2));
+    await tester.pump();
+    expect(find.widgetWithText(AppBar, '2'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('an album still sending says how far it is', (tester) async {
+    await pumpChat(
+      tester,
+      seed: () => addPhotos(3, state: TransferState.inProgress, progress: 0.4),
+    );
+    expect(find.text('Sending 2 of 3'), findsOneWidget);
+    expect(find.byTooltip('Cancel the rest'), findsOneWidget);
+    expect(tiles('Photo, 40%'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('the field, its icons and the send button are one height', (
+    tester,
+  ) async {
+    await pumpChat(tester);
+    final field = tester.getRect(find.byType(TextField));
+    final mic = tester.getRect(find.byTooltip('Record a voice note'));
+    final emoji = tester.getRect(find.byTooltip('Emoji'));
+    final attach = tester.getRect(find.byTooltip('Attach'));
+    expect(field.height, ComposerButton.size);
+    expect(mic.size, const Size.square(ComposerButton.size));
+    for (final r in [mic, emoji, attach]) {
+      expect(r.height, ComposerButton.size);
+      expect(r.bottom, field.bottom);
+    }
+
+    await tester.enterText(find.byType(TextField), 'hello');
+    await tester.pumpAndSettle();
+    final send = tester.getRect(find.byTooltip('Send'));
+    expect(send.size, const Size.square(ComposerButton.size));
+    expect(send.bottom, field.bottom);
+
+    // More lines grow the field; the buttons stay at the bottom.
+    await tester.enterText(find.byType(TextField), 'a\nb\nc');
+    await tester.pumpAndSettle();
+    final tall = tester.getRect(find.byType(TextField));
+    expect(tall.height, greaterThan(ComposerButton.size));
+    expect(tester.getRect(find.byTooltip('Send')).bottom, tall.bottom);
+    expect(tester.getRect(find.byTooltip('Emoji')).bottom, tall.bottom);
+    await unmount(tester);
+  });
+
+  testWidgets('attach offers Gallery, Document and Audio (no camera on '
+      'desktop)', (tester) async {
+    await pumpChat(tester);
+    await tester.tap(find.byTooltip('Attach'));
+    await tester.pumpAndSettle();
+    expect(find.text('Gallery'), findsOneWidget);
+    expect(find.text('Document'), findsOneWidget);
+    expect(find.text('Audio'), findsOneWidget);
+    expect(find.text('Camera'), findsNothing);
+    expect(find.text('Photo'), findsNothing);
+    expect(find.text('Video'), findsNothing);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
     await unmount(tester);
   });
 

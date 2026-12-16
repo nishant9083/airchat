@@ -80,6 +80,16 @@ calls). Features marked *updated devices* need this version on both sides.
 - **Transfer speed, time left and cancel** on every file transfer, in
   either direction.
 - **Failed attachments can be retried** with a tap.
+- **Send several at once.** A new attach sheet (Gallery, Camera,
+  Document, Audio): the gallery picks photos and videos together, and every
+  option takes several. Photos and videos show full screen before sending,
+  where you can remove some or add more; the camera can record videos too.
+- **Albums**: photos and videos sent together show as one grid in the
+  chat (2 to 10 per album), each still tappable, selectable and with its
+  own progress; "Sending 2 of 5" under the album while they go out.
+- **A tidier message field**: the text, its emoji, attach and camera
+  buttons and the send/record button are all one height, with matching
+  icons and text size, on phones and desktop.
 - **Media gallery** per chat: photos and videos, files and voice notes,
   grouped by month.
 - **A new photo and video viewer.** Photos grow out of their bubble and

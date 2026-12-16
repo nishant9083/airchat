@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/core/storage/media_folders.dart';
 import 'package:airchat/core/storage/storage_paths.dart';
+import 'package:airchat/features/chat/widgets/composer_button.dart';
 import 'package:airchat/shared/widgets/snackbar_util.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -286,9 +287,9 @@ class _AudioRecorderWidgetState extends State<AudioRecorderWidget>
   Widget build(BuildContext context) {
     return ValueListenableBuilder<bool>(
       valueListenable: _recNotifier,
-      builder: (context, isRecording, _) => IconButton.filledTonal(
+      builder: (context, isRecording, _) => ComposerButton(
         tooltip: 'Record a voice note',
-        icon: const Icon(Icons.mic_none),
+        icon: Icons.mic_rounded,
         onPressed: widget.enabled && !isRecording ? _record : null,
       ),
     );

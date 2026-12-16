@@ -1,98 +1,63 @@
-import 'dart:developer';
-
 import 'package:airchat/data/chat_service.dart';
-import 'package:airchat/data/db/app_database.dart';
+import 'package:airchat/features/chat/send_files.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path/path.dart' as p;
 
-/// Signature shared by the image, video and camera pickers, so chat screens
-/// can call them interchangeably.
-typedef AttachmentPicker =
-    Future<void> Function(
-      ChatService chat,
-      String peerId,
-      void Function(String message) showSnackbar,
-    );
+/// Picking things to send. Every picker allows several at once and only
+/// returns paths; the composer previews or confirms, then [sendFiles]
+/// sends them. See docs/features/chat.md#attachments.
 
-Future<void> pickImage(
-  ChatService chat,
-  String peerId,
-  void Function(String message) showSnackbar,
-) => _guard('pick image', showSnackbar, () async {
-  final picked = await ImagePicker().pickImage(source: ImageSource.gallery);
-  if (picked == null) return;
-  await chat.sendAttachment(
-    peerId,
-    sourcePath: picked.path,
-    name: picked.name,
-    kind: MessageKind.image,
-  );
-});
-
-Future<void> pickVideo(
-  ChatService chat,
-  String peerId,
-  void Function(String message) showSnackbar,
-) => _guard('pick video', showSnackbar, () async {
-  final picked = await ImagePicker().pickVideo(source: ImageSource.gallery);
-  if (picked == null) return;
-  await chat.sendAttachment(
-    peerId,
-    sourcePath: picked.path,
-    name: picked.name,
-    kind: MessageKind.video,
-  );
-});
-
-Future<void> openCamera(
-  ChatService chat,
-  String peerId,
-  void Function(String message) showSnackbar,
-) => _guard('open camera', showSnackbar, () async {
-  final picked = await ImagePicker().pickImage(source: ImageSource.camera);
-  if (picked == null) return;
-  await chat.sendAttachment(
-    peerId,
-    sourcePath: picked.path,
-    name: picked.name,
-    kind: MessageKind.image,
-  );
-});
-
-/// Picks any file, or audio only when [kind] is [MessageKind.audio].
-Future<void> pickFile(
-  MessageKind kind,
-  ChatService chat,
-  String peerId,
-  void Function(String message) showSnackbar,
-) => _guard('pick file', showSnackbar, () async {
-  final files = await FilePicker.pickFiles(
-    type: kind == MessageKind.audio ? FileType.audio : FileType.any,
-  );
-  if (files.isEmpty) return;
-  final file = files.single;
-  final path = file.path;
-  if (path == null) {
-    showSnackbar('This file cannot be read from its location');
-    return;
+/// Photos and videos together, several at once: the system photo picker on
+/// phones, a file dialog for pictures and videos on desktop.
+Future<List<String>> pickGalleryMedia() async {
+  if (isDesktop) {
+    final files = await FilePicker.pickFiles(type: FileType.media);
+    return [for (final f in files) ?f.path];
   }
-  await chat.sendAttachment(
-    peerId,
-    sourcePath: path,
-    name: file.name,
-    kind: kind,
-  );
-});
+  final picked = await ImagePicker().pickMultipleMedia();
+  return [for (final f in picked) f.path];
+}
 
-Future<void> _guard(
-  String action,
-  void Function(String message) showSnackbar,
-  Future<void> Function() body,
+/// A photo from the camera (phones), or null if cancelled.
+Future<String?> takePhoto() async =>
+    (await ImagePicker().pickImage(source: ImageSource.camera))?.path;
+
+/// A video recorded with the camera (phones), or null if cancelled.
+Future<String?> recordVideo() async =>
+    (await ImagePicker().pickVideo(source: ImageSource.camera))?.path;
+
+/// Any files, or audio files only, several at once. Files the platform
+/// can't give a path for (some cloud providers) are left out; [unreadable]
+/// gets how many.
+Future<List<String>> pickFiles({
+  bool audio = false,
+  void Function(int count)? unreadable,
+}) async {
+  final files = await FilePicker.pickFiles(
+    type: audio ? FileType.audio : FileType.any,
+  );
+  final paths = [for (final f in files) ?f.path];
+  if (paths.length < files.length) {
+    unreadable?.call(files.length - paths.length);
+  }
+  return paths;
+}
+
+/// Sends [paths] to [peerId] in order, each as its own message, its kind
+/// taken from the file's extension. Photos and videos sent together show
+/// as an album (see albums.dart).
+Future<void> sendFiles(
+  ChatService chat,
+  String peerId,
+  Iterable<String> paths,
 ) async {
-  try {
-    await body();
-  } catch (e, st) {
-    log('Failed to $action', error: e, stackTrace: st);
-    showSnackbar('Failed to $action: $e');
+  for (final path in paths) {
+    await chat.sendAttachment(
+      peerId,
+      sourcePath: path,
+      name: p.basename(path),
+      kind: messageKindForPath(path),
+    );
   }
 }

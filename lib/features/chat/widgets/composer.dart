@@ -3,12 +3,16 @@ import 'dart:io';
 
 import 'package:airchat/app/shortcuts.dart';
 import 'package:airchat/app/theme/tokens.dart';
+import 'package:airchat/core/logging/log.dart';
 import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/providers.dart';
 import 'package:airchat/features/chat/media_selection.dart';
 import 'package:airchat/features/chat/send_files.dart';
 import 'package:airchat/features/chat/typing.dart';
+import 'package:airchat/features/chat/widgets/attachment_sheet.dart';
 import 'package:airchat/features/chat/widgets/audio_recorder.dart';
+import 'package:airchat/features/chat/widgets/composer_button.dart';
+import 'package:airchat/features/chat/widgets/media_send_preview.dart';
 import 'package:airchat/features/chat/widgets/message_bubble.dart';
 import 'package:airchat/shared/emoji/emoji_panel.dart';
 import 'package:airchat/shared/widgets/snackbar_util.dart';
@@ -62,9 +66,11 @@ class Composer extends ConsumerStatefulWidget {
 class _ComposerState extends ConsumerState<Composer> {
   final _controller = TextEditingController();
   final _focus = FocusNode();
+  // The connection is kept from the start: leaving the chat while typing
+  // sends a last "stopped typing" from dispose, when ref can't be used.
+  late final ConnectionService _connection;
   late final _typing = TypingSender(
-    send: (typing) =>
-        sendTyping(ref.read(connectionServiceProvider), widget.peerId, typing),
+    send: (typing) => sendTyping(_connection, widget.peerId, typing),
   );
 
   static bool get _isDesktop => isDesktop;
@@ -76,6 +82,7 @@ class _ComposerState extends ConsumerState<Composer> {
   @override
   void initState() {
     super.initState();
+    _connection = ref.read(connectionServiceProvider);
     // On phones the panel stands in for the keyboard: the keyboard coming
     // back (the field focused) closes it.
     _focus.addListener(() {
@@ -164,10 +171,10 @@ class _ComposerState extends ConsumerState<Composer> {
   Future<void> _paste() async {
     try {
       final files = await Pasteboard.files();
-      if (files.isNotEmpty) return await _sendPasted(files);
+      if (files.isNotEmpty) return await _confirmAndSend(files);
       final image = await Pasteboard.image;
       if (image != null && image.isNotEmpty) {
-        return await _sendPasted([await savePastedImage(image)]);
+        return await _confirmAndSend([await savePastedImage(image)]);
       }
     } catch (e) {
       // Clipboard formats the plugin can't read: fall back to text.
@@ -187,10 +194,11 @@ class _ComposerState extends ConsumerState<Composer> {
     );
   }
 
-  Future<void> _sendPasted(List<String> paths) async {
+  /// Lists [paths] to confirm (drops and pastes are easy to do by
+  /// accident), then sends them.
+  Future<void> _confirmAndSend(List<String> paths) async {
     if (!mounted) return;
-    final name =
-        ref.read(peerProvider(widget.peerId)).value?.displayName ?? 'this chat';
+    final name = _recipient;
     try {
       await sendFilesWithConfirm(
         context,
@@ -255,23 +263,95 @@ class _ComposerState extends ConsumerState<Composer> {
     setState(() => _emojiOpen = true);
   }
 
-  Future<void> _attach() async {
-    final picker = await showAttachmentSheet(context, camera: _hasCamera);
-    if (picker == null || !mounted) return;
-    await picker(ref.read(chatServiceProvider), widget.peerId, _snack);
-    widget.onSent?.call();
+  String get _recipient =>
+      ref.read(peerProvider(widget.peerId)).value?.displayName ?? 'this chat';
+
+  /// Runs a picker, telling the user if it fails (no permission, no
+  /// camera, a file that can't be read).
+  Future<void> _guard(String action, Future<void> Function() body) async {
+    try {
+      await body();
+    } catch (e, st) {
+      log('Failed to $action: $e\n$st');
+      _snack('Could not $action');
+    }
   }
+
+  /// The attach button: Gallery (photos and videos, several at once),
+  /// Camera, Document or Audio (several at once).
+  Future<void> _attach() async {
+    final choice = await showAttachmentSheet(context, camera: _hasCamera);
+    if (choice == null || !mounted) return;
+    switch (choice) {
+      case AttachmentChoice.gallery:
+        await _guard(
+          'open the gallery',
+          () async => _previewAndSend(await pickGalleryMedia()),
+        );
+      case AttachmentChoice.camera:
+        final video = await showCameraChoice(context);
+        if (video != null) await _capture(video: video);
+      case AttachmentChoice.document:
+        await _pickAndConfirm(audio: false);
+      case AttachmentChoice.audio:
+        await _pickAndConfirm(audio: true);
+    }
+  }
+
+  Future<void> _capture({bool video = false}) =>
+      _guard(video ? 'record a video' : 'take a photo', () async {
+        final path = video ? await recordVideo() : await takePhoto();
+        if (path != null) await _previewAndSend([path]);
+      });
+
+  /// Photos and videos: shown full screen first, where some can be removed
+  /// or more added; then sent, showing as an album.
+  Future<void> _previewAndSend(List<String> paths) async {
+    if (paths.isEmpty || !mounted) return;
+    final chosen = await showMediaSendPreview(
+      context,
+      paths: paths,
+      recipient: _recipient,
+      addMore: pickGalleryMedia,
+    );
+    if (chosen == null || chosen.isEmpty || !mounted) return;
+    widget.onSent?.call();
+    await sendFiles(ref.read(chatServiceProvider), widget.peerId, chosen);
+  }
+
+  /// Documents and audio: listed with their sizes to confirm, then sent.
+  Future<void> _pickAndConfirm({required bool audio}) =>
+      _guard('pick files', () async {
+        final paths = await pickFiles(
+          audio: audio,
+          unreadable: (n) => _snack(
+            n == 1
+                ? "1 file couldn't be read from its location"
+                : "$n files couldn't be read from their location",
+          ),
+        );
+        if (paths.isNotEmpty) await _confirmAndSend(paths);
+      });
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final hasText = _controller.text.trim().isNotEmpty;
+    final textStyle = theme.textTheme.bodyLarge?.copyWith(
+      color: scheme.onSurface,
+      height: 1.5,
+    );
 
+    // The text itself, on the pill below: no border or fill of its own.
+    // 24 high per line plus 12 above and below: one line is exactly as
+    // tall as the icons beside it and the send button.
     Widget field = TextField(
       controller: _controller,
       focusNode: _focus,
       minLines: 1,
       maxLines: 6,
+      style: textStyle,
       textCapitalization: TextCapitalization.sentences,
       keyboardType: TextInputType.multiline,
       textInputAction: TextInputAction.newline,
@@ -281,45 +361,13 @@ class _ComposerState extends ConsumerState<Composer> {
       ),
       decoration: InputDecoration(
         hintText: 'Message',
+        hintStyle: textStyle?.copyWith(color: scheme.onSurfaceVariant),
+        filled: false,
         isDense: true,
-        fillColor: scheme.surfaceContainerHigh,
-        border: const OutlineInputBorder(
-          borderRadius: BorderRadius.all(Radius.circular(Radii.xl)),
-          borderSide: BorderSide.none,
-        ),
-        focusedBorder: const OutlineInputBorder(
-          borderRadius: BorderRadius.all(Radius.circular(Radii.xl)),
-          borderSide: BorderSide.none,
-        ),
-        prefixIcon: IconButton(
-          tooltip: _emojiOpen && !_isDesktop ? 'Keyboard' : 'Emoji',
-          isSelected: _emojiOpen,
-          icon: const Icon(Icons.emoji_emotions_outlined),
-          selectedIcon: Icon(
-            _isDesktop ? Icons.emoji_emotions : Icons.keyboard_outlined,
-          ),
-          onPressed: _toggleEmoji,
-        ),
-        suffixIcon: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              tooltip: 'Attach',
-              icon: const Icon(Icons.attach_file),
-              onPressed: _attach,
-            ),
-            if (_hasCamera && !hasText)
-              IconButton(
-                tooltip: 'Camera',
-                icon: const Icon(Icons.photo_camera_outlined),
-                onPressed: () => openCamera(
-                  ref.read(chatServiceProvider),
-                  widget.peerId,
-                  _snack,
-                ),
-              ),
-          ],
-        ),
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        contentPadding: const EdgeInsets.symmetric(vertical: Spacing.m),
       ),
     );
     if (_isDesktop) {
@@ -371,24 +419,59 @@ class _ComposerState extends ConsumerState<Composer> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Expanded(child: field),
+                    Expanded(
+                      child: _Pill(
+                        leading: IconButton(
+                          tooltip: _emojiOpen && !_isDesktop
+                              ? 'Keyboard'
+                              : 'Emoji',
+                          isSelected: _emojiOpen,
+                          color: scheme.onSurfaceVariant,
+                          style: _Pill.iconStyle,
+                          icon: const Icon(Icons.emoji_emotions_outlined),
+                          selectedIcon: Icon(
+                            _isDesktop
+                                ? Icons.emoji_emotions
+                                : Icons.keyboard_outlined,
+                            color: scheme.primary,
+                          ),
+                          onPressed: _toggleEmoji,
+                        ),
+                        field: field,
+                        trailing: [
+                          IconButton(
+                            tooltip: 'Attach',
+                            color: scheme.onSurfaceVariant,
+                            style: _Pill.iconStyle,
+                            icon: const Icon(Icons.attach_file_rounded),
+                            onPressed: _attach,
+                          ),
+                          if (_hasCamera && !hasText)
+                            IconButton(
+                              tooltip: 'Camera',
+                              color: scheme.onSurfaceVariant,
+                              style: _Pill.iconStyle,
+                              icon: const Icon(Icons.photo_camera_outlined),
+                              onPressed: _capture,
+                            ),
+                        ],
+                      ),
+                    ),
                     const SizedBox(width: Spacing.s),
                     AnimatedSwitcher(
                       duration: Durations.short4,
                       transitionBuilder: (child, animation) =>
                           ScaleTransition(scale: animation, child: child),
                       child: hasText || widget.editing != null
-                          ? IconButton.filled(
+                          ? ComposerButton(
                               key: ValueKey(
                                 widget.editing == null ? 'send' : 'save',
                               ),
                               tooltip: widget.editing == null ? 'Send' : 'Save',
                               onPressed: hasText ? _sendText : null,
-                              icon: Icon(
-                                widget.editing == null
-                                    ? Icons.send_rounded
-                                    : Icons.check,
-                              ),
+                              icon: widget.editing == null
+                                  ? Icons.send_rounded
+                                  : Icons.check_rounded,
                             )
                           : AudioRecorderWidget(
                               key: const ValueKey('record'),
@@ -495,85 +578,44 @@ class _ContextBar extends ConsumerWidget {
   }
 }
 
-/// Asks what to attach. Completes with the picker to run, or null if
-/// dismissed.
-Future<AttachmentPicker?> showAttachmentSheet(
-  BuildContext context, {
-  required bool camera,
-}) => showModalBottomSheet<AttachmentPicker>(
-  context: context,
-  builder: (context) {
-    Widget option(IconData icon, String label, AttachmentPicker picker) =>
-        _AttachmentOption(
-          icon: icon,
-          label: label,
-          onTap: () => Navigator.pop(context, picker),
-        );
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(Spacing.l, 0, Spacing.l, Spacing.xl),
-        child: Wrap(
-          alignment: WrapAlignment.spaceEvenly,
-          spacing: Spacing.l,
-          runSpacing: Spacing.l,
-          children: [
-            if (camera)
-              option(Icons.photo_camera_outlined, 'Camera', openCamera),
-            option(Icons.image_outlined, 'Photo', pickImage),
-            option(Icons.movie_outlined, 'Video', pickVideo),
-            option(
-              Icons.audio_file_outlined,
-              'Audio',
-              (chat, peer, snack) =>
-                  pickFile(MessageKind.audio, chat, peer, snack),
-            ),
-            option(
-              Icons.insert_drive_file_outlined,
-              'Document',
-              (chat, peer, snack) =>
-                  pickFile(MessageKind.file, chat, peer, snack),
-            ),
-          ],
-        ),
-      ),
-    );
-  },
-);
-
-class _AttachmentOption extends StatelessWidget {
-  const _AttachmentOption({
-    required this.icon,
-    required this.label,
-    required this.onTap,
+/// The rounded field: [leading] (emoji), the text, then [trailing] (attach,
+/// camera). Icons stay at the bottom as the text grows to more lines.
+class _Pill extends StatelessWidget {
+  const _Pill({
+    required this.leading,
+    required this.field,
+    required this.trailing,
   });
 
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
+  /// The icons on the pill: 48 square like the send button, on desktop
+  /// too (where buttons are otherwise compact, 40).
+  static final iconStyle = IconButton.styleFrom(
+    fixedSize: const Size.square(ComposerButton.size),
+    minimumSize: const Size.square(ComposerButton.size),
+    visualDensity: VisualDensity.standard,
+  );
+
+  final Widget leading;
+  final Widget field;
+  final List<Widget> trailing;
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: Radii.largeAll,
-      child: SizedBox(
-        width: 80,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: Spacing.s),
-          child: Column(
-            children: [
-              CircleAvatar(
-                radius: 28,
-                backgroundColor: scheme.secondaryContainer,
-                child: Icon(icon, color: scheme.onSecondaryContainer),
-              ),
-              const SizedBox(height: Spacing.s),
-              Text(label, style: Theme.of(context).textTheme.labelMedium),
-            ],
-          ),
-        ),
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.surfaceContainerHigh,
+      borderRadius: BorderRadius.circular(ComposerButton.size / 2),
+    ),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: ComposerButton.size),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          leading,
+          Expanded(child: field),
+          ...trailing,
+          const SizedBox(width: Spacing.xs),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }
