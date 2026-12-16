@@ -9,6 +9,7 @@ import 'package:airchat/data/repositories/message_repository.dart';
 import 'package:airchat/data/repositories/peer_repository.dart';
 import 'package:airchat/features/chat/chat_view.dart';
 import 'package:airchat/features/home/home_shell.dart';
+import 'package:airchat/features/home/widgets/chat_list.dart';
 import 'package:airchat/l10n/l10n.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:airchat/transport/lan/lan_connection_service.dart';
@@ -151,6 +152,112 @@ void main() {
 
     // Opening marks it read.
     expect(find.text('3'), findsNothing);
+    await unmount(tester);
+  });
+
+  /// The chat tiles' names, top to bottom.
+  List<String> tileNames(WidgetTester tester) => [
+    for (final t in tester.widgetList<ChatTile>(find.byType(ChatTile)))
+      t.summary.peer.displayName,
+  ];
+
+  testWidgets('long-press selects chats; the top bar has their actions', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await addChat('bob', 'Bob', unread: 1);
+      await addChat('carol', 'Carol');
+      await addChat('dave', 'Dave');
+    });
+    await pumpShell(tester, const Size(400, 800));
+    expect(find.byTooltip('Pin'), findsNothing);
+
+    await tester.longPress(find.text('Bob'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, '1'), findsOneWidget);
+    expect(find.byTooltip('Pin'), findsOneWidget);
+    expect(find.byTooltip('Delete chat'), findsOneWidget);
+    expect(find.text('AirChat'), findsNothing);
+
+    // While selecting, a tap selects instead of opening.
+    await tester.tap(find.text('Carol'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, '2'), findsOneWidget);
+    expect(find.byTooltip('Delete chats'), findsOneWidget);
+    expect(find.byType(ChatView), findsNothing);
+
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    expect(find.text('Select all'), findsOneWidget);
+    expect(find.text('Mark as read'), findsOneWidget);
+    expect(find.text('Clear chats'), findsOneWidget);
+    await tester.tap(find.text('Select all'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, '3'), findsOneWidget);
+
+    // Back ends the selection, not the app.
+    final dynamic widgetsAppState = tester.state(find.byType(WidgetsApp));
+    // ignore: avoid_dynamic_calls
+    await widgetsAppState.didPopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('AirChat'), findsOneWidget);
+    expect(find.byTooltip('Pin'), findsNothing);
+    await unmount(tester);
+  });
+
+  testWidgets('pinned chats move to the top with a pin; unpin from the bar', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await addChat('bob', 'Bob');
+      await addChat('carol', 'Carol');
+    });
+    await pumpShell(tester, const Size(400, 800));
+    final before = tileNames(tester);
+    final last = before.last;
+
+    await tester.longPress(find.text(last));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Pin'));
+    await settle(tester);
+    expect(tileNames(tester).first, last);
+    expect(find.byIcon(Icons.push_pin), findsOneWidget);
+    expect(find.byTooltip('Pin'), findsNothing);
+
+    await tester.longPress(find.text(last));
+    await tester.pump();
+    expect(find.byTooltip('Unpin'), findsOneWidget);
+    await tester.tap(find.byTooltip('Unpin'));
+    await settle(tester);
+    expect(tileNames(tester), before);
+    expect(find.byIcon(Icons.push_pin), findsNothing);
+    await unmount(tester);
+  });
+
+  testWidgets('deleting selected chats asks once for all of them', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await addChat('bob', 'Bob');
+      await addChat('carol', 'Carol');
+      await addChat('dave', 'Dave');
+    });
+    await pumpShell(tester, const Size(1000, 800));
+    // Wide windows: the bar replaces the list's title.
+    await tester.longPress(find.text('Bob'));
+    await tester.pump();
+    await tester.tap(find.text('Carol'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Delete chats'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Delete chats'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete 2 chats?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+    await settle(tester);
+    expect(tileNames(tester), ['Dave']);
+    expect(find.byTooltip('Delete chats'), findsNothing);
+    expect(find.text('Chats'), findsWidgets);
     await unmount(tester);
   });
 

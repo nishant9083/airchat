@@ -5,8 +5,11 @@ import 'package:airchat/app/router.dart';
 import 'package:airchat/app/shortcuts.dart';
 import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/core/logging/log.dart';
+import 'package:airchat/data/chat_service.dart';
 import 'package:airchat/data/providers.dart';
+import 'package:airchat/data/repositories/message_repository.dart';
 import 'package:airchat/features/chat/chat_view.dart';
+import 'package:airchat/features/chat/widgets/chat_dialogs.dart';
 import 'package:airchat/features/chat/widgets/contact_info.dart';
 import 'package:airchat/features/home/widgets/call_log_list.dart';
 import 'package:airchat/features/home/widgets/chat_list.dart';
@@ -17,6 +20,7 @@ import 'package:airchat/features/whats_new/whats_new.dart';
 import 'package:airchat/l10n/l10n.dart';
 import 'package:airchat/shared/layout/window_size.dart';
 import 'package:airchat/shared/widgets/peer_avatar.dart';
+import 'package:airchat/shared/widgets/snackbar_util.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -80,6 +84,11 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   /// Whether contact info shows beside the open chat (large windows).
   bool _infoOpen = false;
 
+  /// Chats selected for actions (long-press in the chat list). While any
+  /// are, the top bar shows their actions.
+  final _selection = <String>{};
+  bool get _selecting => _selection.isNotEmpty;
+
   @override
   void initState() {
     super.initState();
@@ -126,10 +135,139 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     setState(() {
       _tab = tab;
       _search.clear();
+      _selection.clear();
     });
   }
 
+  // --- Chat selection ------------------------------------------------------
+
+  void _toggleChat(String peerId) => setState(() {
+    if (!_selection.remove(peerId)) _selection.add(peerId);
+  });
+
+  void _endSelection() => setState(_selection.clear);
+
+  /// The selected chats that are still there, in list order.
+  List<ChatSummary> get _selected => [
+    for (final c in ref.read(chatListProvider).value ?? const <ChatSummary>[])
+      if (_selection.contains(c.peer.id)) c,
+  ];
+
+  void _selectAll() => setState(() {
+    final all = ref.read(chatListProvider).value ?? const <ChatSummary>[];
+    _selection.addAll([
+      for (final c in filterChats(all, _search.text)) c.peer.id,
+    ]);
+  });
+
+  Future<void> _pinSelected({required bool pin}) async {
+    final ids = [for (final c in _selected) c.peer.id];
+    final ok = await ref.read(chatServiceProvider).setPinned(ids, pinned: pin);
+    if (!mounted) return;
+    if (!ok) {
+      SnackbarUtil.show(
+        context,
+        message: 'You can pin up to ${ChatService.maxPinned} chats',
+      );
+      return;
+    }
+    _endSelection();
+  }
+
+  Future<void> _markSelectedRead() async {
+    final chat = ref.read(chatServiceProvider);
+    for (final c in _selected) {
+      if (c.unreadCount > 0) await chat.markRead(c.peer.id);
+    }
+    if (mounted) _endSelection();
+  }
+
+  Future<void> _clearSelected() async {
+    final chats = _selected;
+    final answer = await confirmClearChat(context, count: chats.length);
+    if (answer == null) return;
+    final chat = ref.read(chatServiceProvider);
+    for (final c in chats) {
+      await chat.clearConversation(c.peer.id, deleteMedia: answer.deleteMedia);
+    }
+    if (mounted) _endSelection();
+  }
+
+  Future<void> _deleteSelected() async {
+    final chats = _selected;
+    final answer = await confirmDeleteChats(
+      context,
+      names: [for (final c in chats) c.peer.displayName],
+    );
+    if (answer == null) return;
+    final chat = ref.read(chatServiceProvider);
+    for (final c in chats) {
+      await chat.deleteChat(c.peer.id, deleteMedia: answer.deleteMedia);
+    }
+    if (!mounted) return;
+    setState(() {
+      if (_selection.contains(_openPeerId)) _openPeerId = null;
+      _selection.clear();
+    });
+  }
+
+  /// The top bar while chats are selected: how many, pin, delete, and more.
+  PreferredSizeWidget _selectionBar() {
+    final chats = _selected;
+    final allPinned =
+        chats.isNotEmpty && chats.every((c) => c.peer.pinnedAt != null);
+    final anyUnread = chats.any((c) => c.unreadCount > 0);
+    final all = ref.read(chatListProvider).value ?? const <ChatSummary>[];
+    final everyShown = filterChats(
+      all,
+      _search.text,
+    ).every((c) => _selection.contains(c.peer.id));
+    return AppBar(
+      leading: IconButton(
+        tooltip: 'Cancel selection',
+        icon: const Icon(Icons.close),
+        onPressed: _endSelection,
+      ),
+      title: Text('${_selection.length}'),
+      actions: [
+        IconButton(
+          tooltip: allPinned ? 'Unpin' : 'Pin',
+          icon: Icon(allPinned ? Icons.push_pin : Icons.push_pin_outlined),
+          onPressed: () => unawaited(_pinSelected(pin: !allPinned)),
+        ),
+        IconButton(
+          tooltip: chats.length == 1 ? 'Delete chat' : 'Delete chats',
+          icon: const Icon(Icons.delete_outline),
+          onPressed: () => unawaited(_deleteSelected()),
+        ),
+        PopupMenuButton<String>(
+          tooltip: 'More options',
+          onSelected: (v) => switch (v) {
+            'all' => _selectAll(),
+            'read' => unawaited(_markSelectedRead()),
+            'clear' => unawaited(_clearSelected()),
+            _ => null,
+          },
+          itemBuilder: (_) => [
+            if (!everyShown)
+              const PopupMenuItem(value: 'all', child: Text('Select all')),
+            if (anyUnread)
+              const PopupMenuItem(value: 'read', child: Text('Mark as read')),
+            PopupMenuItem(
+              value: 'clear',
+              child: Text(chats.length == 1 ? 'Clear chat' : 'Clear chats'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
   Future<void> _onBack() async {
+    if (_selecting) {
+      _endSelection();
+      return;
+    }
     if (_tab != HomeTab.chats) {
       _select(HomeTab.chats);
       return;
@@ -144,6 +282,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       selectedPeerId: _openPeerId,
       onOpen: _open,
       onFindDevices: () => _select(HomeTab.nearby),
+      selection: _selection,
+      onSelect: _toggleChat,
     ),
     HomeTab.nearby => NearbyList(
       query: _search.text,
@@ -185,6 +325,15 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   Widget build(BuildContext context) {
     final size = context.windowSize;
     final unread = ref.watch(unreadTotalProvider).value ?? 0;
+    // Keeps the selection to chats that still exist (one may be deleted
+    // from the open chat, or by clearing data).
+    final chatIds = {
+      for (final c in ref.watch(chatListProvider).value ?? <ChatSummary>[])
+        c.peer.id,
+    };
+    if (ref.read(chatListProvider).hasValue) {
+      _selection.retainAll(chatIds);
+    }
 
     Widget icon(HomeTab tab, {required bool selected}) {
       final i = Icon(selected ? tab.selectedIcon : tab.icon);
@@ -203,10 +352,12 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     final Widget body;
     if (!size.usesRail) {
       body = Scaffold(
-        appBar: AppBar(
-          title: const Text('AirChat'),
-          actions: [_settingsButton(context)],
-        ),
+        appBar: _selecting
+            ? _selectionBar()
+            : AppBar(
+                title: const Text('AirChat'),
+                actions: [_settingsButton(context)],
+              ),
         body: listPane,
         bottomNavigationBar: NavigationBar(
           selectedIndex: _tab.index,
@@ -257,6 +408,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                 Expanded(
                   child: _ListWithTitle(
                     title: _tab.label(context),
+                    bar: _selecting ? _selectionBar() : null,
                     child: listPane,
                   ),
                 )
@@ -265,6 +417,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                   width: 360,
                   child: _ListWithTitle(
                     title: _tab.label(context),
+                    bar: _selecting ? _selectionBar() : null,
                     child: listPane,
                   ),
                 ),
@@ -321,6 +474,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       },
       child: CallbackShortcuts(
         bindings: {
+          if (_selecting)
+            const SingleActivator(LogicalKeyboardKey.escape): _endSelection,
           for (final tab in HomeTab.values)
             primaryShortcut(
               LogicalKeyboardKey(LogicalKeyboardKey.digit1.keyId + tab.index),
@@ -347,24 +502,30 @@ class _HomeShellState extends ConsumerState<HomeShell> {
 
 /// The list pane's title on rail layouts (compact layouts use the app bar).
 class _ListWithTitle extends StatelessWidget {
-  const _ListWithTitle({required this.title, required this.child});
+  const _ListWithTitle({required this.title, required this.child, this.bar});
 
   final String title;
   final Widget child;
+
+  /// Shown instead of the title while chats are selected.
+  final PreferredSizeWidget? bar;
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(
-          Spacing.xl,
-          Spacing.l,
-          Spacing.xl,
-          Spacing.s,
+      if (bar case final bar?)
+        SizedBox(height: bar.preferredSize.height, child: bar)
+      else
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            Spacing.xl,
+            Spacing.l,
+            Spacing.xl,
+            Spacing.s,
+          ),
+          child: Text(title, style: Theme.of(context).textTheme.headlineSmall),
         ),
-        child: Text(title, style: Theme.of(context).textTheme.headlineSmall),
-      ),
       Expanded(child: child),
     ],
   );

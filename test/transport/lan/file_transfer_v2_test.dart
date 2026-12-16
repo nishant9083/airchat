@@ -264,10 +264,16 @@ void main() {
         bob.dropConnection('alice');
       }
     };
+    // Bob finishes the chunk he was writing when the connection dropped,
+    // then pauses; only after that do new chunks belong to the new file.
+    final bobPaused = bob.fileTransferProgressStream.firstWhere(
+      (e) => e['id'] == 'm4' && e['status'] == TransferStatus.paused,
+    );
     await expectLater(
       alice.sendFile('m4', bobPeer(), file.path),
       throwsA(isA<TransferInterrupted>()),
     );
+    await bobPaused;
 
     // Same name, new contents (and a new modification time).
     final changed = await randomFile('doc.bin', 10 * 64 * 1024 + 1);

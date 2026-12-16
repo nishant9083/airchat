@@ -42,6 +42,10 @@ class Peers extends Table {
   DateTimeColumn get lastSeenAt => dateTime()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 
+  /// When the chat was pinned to the top of the list; null when it isn't.
+  /// Schema 3.
+  DateTimeColumn get pinnedAt => dateTime().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }

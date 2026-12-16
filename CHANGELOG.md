@@ -37,6 +37,9 @@ calls). Features marked *updated devices* need this version on both sides.
   reactions (your most used ones) right over it, or **+** for the full
   picker. Tap a reaction under a message to take yours back or to join
   theirs.
+- **Select chats in the chat list**: long-press a chat, tap more, and
+  the top bar shows Pin, Delete, and Select all, Mark as read and Clear
+  chat. **Pinned chats** (up to 3) stay on top with a pin.
 - **Typing indicator**: the chat header shows "typing…" while the other
   person writes (updated devices).
 - **Search** in chats, nearby devices and calls, and **search in a chat**,

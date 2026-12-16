@@ -526,14 +526,15 @@ class MessageRepository {
     _db.messages,
   )..where((m) => m.peerId.equals(peerId) & m.id.equals(id))).getSingleOrNull();
 
-  /// Every peer with their latest message and unread count, most recently
-  /// active first.
+  /// Every peer with their latest message and unread count: pinned chats
+  /// first (the latest pinned on top), then the most recently active.
   Stream<List<ChatSummary>> watchChatList() {
     return _db
         .customSelect(
           '''
 SELECT p.id AS p_id, p.display_name AS p_display_name,
        p.last_seen_at AS p_last_seen_at, p.created_at AS p_created_at,
+       p.pinned_at AS p_pinned_at,
        (SELECT COUNT(*) FROM messages u
          WHERE u.peer_id = p.id AND u.outgoing = 0 AND u.is_read = 0) AS unread,
        m.*
@@ -541,7 +542,8 @@ FROM peers p
 LEFT JOIN messages m ON m.rowid = (
   SELECT m2.rowid FROM messages m2 WHERE m2.peer_id = p.id
   ORDER BY m2.created_at DESC, m2.rowid DESC LIMIT 1)
-ORDER BY COALESCE(m.created_at, p.last_seen_at) DESC
+ORDER BY p.pinned_at IS NULL, p.pinned_at DESC,
+         COALESCE(m.created_at, p.last_seen_at) DESC
 ''',
           readsFrom: {_db.peers, _db.messages},
         )
@@ -556,6 +558,7 @@ ORDER BY COALESCE(m.created_at, p.last_seen_at) DESC
       'display_name': data['p_display_name'],
       'last_seen_at': data['p_last_seen_at'],
       'created_at': data['p_created_at'],
+      'pinned_at': data['p_pinned_at'],
     });
     final last = data['id'] == null ? null : _db.messages.map(data);
     return ChatSummary(

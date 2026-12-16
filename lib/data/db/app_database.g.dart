@@ -51,12 +51,24 @@ class $PeersTable extends Peers with TableInfo<$PeersTable, PeerRow> {
     requiredDuringInsert: false,
     defaultValue: currentDateAndTime,
   );
+  static const VerificationMeta _pinnedAtMeta = const VerificationMeta(
+    'pinnedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> pinnedAt = GeneratedColumn<DateTime>(
+    'pinned_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
     displayName,
     lastSeenAt,
     createdAt,
+    pinnedAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -103,6 +115,12 @@ class $PeersTable extends Peers with TableInfo<$PeersTable, PeerRow> {
         createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
       );
     }
+    if (data.containsKey('pinned_at')) {
+      context.handle(
+        _pinnedAtMeta,
+        pinnedAt.isAcceptableOrUnknown(data['pinned_at']!, _pinnedAtMeta),
+      );
+    }
     return context;
   }
 
@@ -128,6 +146,10 @@ class $PeersTable extends Peers with TableInfo<$PeersTable, PeerRow> {
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
       )!,
+      pinnedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}pinned_at'],
+      ),
     );
   }
 
@@ -143,11 +165,16 @@ class PeerRow extends DataClass implements Insertable<PeerRow> {
   final String displayName;
   final DateTime lastSeenAt;
   final DateTime createdAt;
+
+  /// When the chat was pinned to the top of the list; null when it isn't.
+  /// Schema 3.
+  final DateTime? pinnedAt;
   const PeerRow({
     required this.id,
     required this.displayName,
     required this.lastSeenAt,
     required this.createdAt,
+    this.pinnedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -156,6 +183,9 @@ class PeerRow extends DataClass implements Insertable<PeerRow> {
     map['display_name'] = Variable<String>(displayName);
     map['last_seen_at'] = Variable<DateTime>(lastSeenAt);
     map['created_at'] = Variable<DateTime>(createdAt);
+    if (!nullToAbsent || pinnedAt != null) {
+      map['pinned_at'] = Variable<DateTime>(pinnedAt);
+    }
     return map;
   }
 
@@ -165,6 +195,9 @@ class PeerRow extends DataClass implements Insertable<PeerRow> {
       displayName: Value(displayName),
       lastSeenAt: Value(lastSeenAt),
       createdAt: Value(createdAt),
+      pinnedAt: pinnedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(pinnedAt),
     );
   }
 
@@ -178,6 +211,7 @@ class PeerRow extends DataClass implements Insertable<PeerRow> {
       displayName: serializer.fromJson<String>(json['displayName']),
       lastSeenAt: serializer.fromJson<DateTime>(json['lastSeenAt']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      pinnedAt: serializer.fromJson<DateTime?>(json['pinnedAt']),
     );
   }
   @override
@@ -188,6 +222,7 @@ class PeerRow extends DataClass implements Insertable<PeerRow> {
       'displayName': serializer.toJson<String>(displayName),
       'lastSeenAt': serializer.toJson<DateTime>(lastSeenAt),
       'createdAt': serializer.toJson<DateTime>(createdAt),
+      'pinnedAt': serializer.toJson<DateTime?>(pinnedAt),
     };
   }
 
@@ -196,11 +231,13 @@ class PeerRow extends DataClass implements Insertable<PeerRow> {
     String? displayName,
     DateTime? lastSeenAt,
     DateTime? createdAt,
+    Value<DateTime?> pinnedAt = const Value.absent(),
   }) => PeerRow(
     id: id ?? this.id,
     displayName: displayName ?? this.displayName,
     lastSeenAt: lastSeenAt ?? this.lastSeenAt,
     createdAt: createdAt ?? this.createdAt,
+    pinnedAt: pinnedAt.present ? pinnedAt.value : this.pinnedAt,
   );
   PeerRow copyWithCompanion(PeersCompanion data) {
     return PeerRow(
@@ -212,6 +249,7 @@ class PeerRow extends DataClass implements Insertable<PeerRow> {
           ? data.lastSeenAt.value
           : this.lastSeenAt,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      pinnedAt: data.pinnedAt.present ? data.pinnedAt.value : this.pinnedAt,
     );
   }
 
@@ -221,13 +259,15 @@ class PeerRow extends DataClass implements Insertable<PeerRow> {
           ..write('id: $id, ')
           ..write('displayName: $displayName, ')
           ..write('lastSeenAt: $lastSeenAt, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('pinnedAt: $pinnedAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, displayName, lastSeenAt, createdAt);
+  int get hashCode =>
+      Object.hash(id, displayName, lastSeenAt, createdAt, pinnedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -235,7 +275,8 @@ class PeerRow extends DataClass implements Insertable<PeerRow> {
           other.id == this.id &&
           other.displayName == this.displayName &&
           other.lastSeenAt == this.lastSeenAt &&
-          other.createdAt == this.createdAt);
+          other.createdAt == this.createdAt &&
+          other.pinnedAt == this.pinnedAt);
 }
 
 class PeersCompanion extends UpdateCompanion<PeerRow> {
@@ -243,12 +284,14 @@ class PeersCompanion extends UpdateCompanion<PeerRow> {
   final Value<String> displayName;
   final Value<DateTime> lastSeenAt;
   final Value<DateTime> createdAt;
+  final Value<DateTime?> pinnedAt;
   final Value<int> rowid;
   const PeersCompanion({
     this.id = const Value.absent(),
     this.displayName = const Value.absent(),
     this.lastSeenAt = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.pinnedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PeersCompanion.insert({
@@ -256,6 +299,7 @@ class PeersCompanion extends UpdateCompanion<PeerRow> {
     required String displayName,
     required DateTime lastSeenAt,
     this.createdAt = const Value.absent(),
+    this.pinnedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        displayName = Value(displayName),
@@ -265,6 +309,7 @@ class PeersCompanion extends UpdateCompanion<PeerRow> {
     Expression<String>? displayName,
     Expression<DateTime>? lastSeenAt,
     Expression<DateTime>? createdAt,
+    Expression<DateTime>? pinnedAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -272,6 +317,7 @@ class PeersCompanion extends UpdateCompanion<PeerRow> {
       if (displayName != null) 'display_name': displayName,
       if (lastSeenAt != null) 'last_seen_at': lastSeenAt,
       if (createdAt != null) 'created_at': createdAt,
+      if (pinnedAt != null) 'pinned_at': pinnedAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -281,6 +327,7 @@ class PeersCompanion extends UpdateCompanion<PeerRow> {
     Value<String>? displayName,
     Value<DateTime>? lastSeenAt,
     Value<DateTime>? createdAt,
+    Value<DateTime?>? pinnedAt,
     Value<int>? rowid,
   }) {
     return PeersCompanion(
@@ -288,6 +335,7 @@ class PeersCompanion extends UpdateCompanion<PeerRow> {
       displayName: displayName ?? this.displayName,
       lastSeenAt: lastSeenAt ?? this.lastSeenAt,
       createdAt: createdAt ?? this.createdAt,
+      pinnedAt: pinnedAt ?? this.pinnedAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -307,6 +355,9 @@ class PeersCompanion extends UpdateCompanion<PeerRow> {
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
+    if (pinnedAt.present) {
+      map['pinned_at'] = Variable<DateTime>(pinnedAt.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -320,6 +371,7 @@ class PeersCompanion extends UpdateCompanion<PeerRow> {
           ..write('displayName: $displayName, ')
           ..write('lastSeenAt: $lastSeenAt, ')
           ..write('createdAt: $createdAt, ')
+          ..write('pinnedAt: $pinnedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2219,6 +2271,7 @@ typedef $$PeersTableCreateCompanionBuilder =
       required String displayName,
       required DateTime lastSeenAt,
       Value<DateTime> createdAt,
+      Value<DateTime?> pinnedAt,
       Value<int> rowid,
     });
 typedef $$PeersTableUpdateCompanionBuilder =
@@ -2227,6 +2280,7 @@ typedef $$PeersTableUpdateCompanionBuilder =
       Value<String> displayName,
       Value<DateTime> lastSeenAt,
       Value<DateTime> createdAt,
+      Value<DateTime?> pinnedAt,
       Value<int> rowid,
     });
 
@@ -2296,6 +2350,11 @@ class $$PeersTableFilterComposer extends Composer<_$AppDatabase, $PeersTable> {
 
   ColumnFilters<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get pinnedAt => $composableBuilder(
+    column: $table.pinnedAt,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2378,6 +2437,11 @@ class $$PeersTableOrderingComposer
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<DateTime> get pinnedAt => $composableBuilder(
+    column: $table.pinnedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$PeersTableAnnotationComposer
@@ -2404,6 +2468,9 @@ class $$PeersTableAnnotationComposer
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get pinnedAt =>
+      $composableBuilder(column: $table.pinnedAt, builder: (column) => column);
 
   Expression<T> messagesRefs<T extends Object>(
     Expression<T> Function($$MessagesTableAnnotationComposer a) f,
@@ -2488,12 +2555,14 @@ class $$PeersTableTableManager
                 Value<String> displayName = const Value.absent(),
                 Value<DateTime> lastSeenAt = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime?> pinnedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PeersCompanion(
                 id: id,
                 displayName: displayName,
                 lastSeenAt: lastSeenAt,
                 createdAt: createdAt,
+                pinnedAt: pinnedAt,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -2502,12 +2571,14 @@ class $$PeersTableTableManager
                 required String displayName,
                 required DateTime lastSeenAt,
                 Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime?> pinnedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PeersCompanion.insert(
                 id: id,
                 displayName: displayName,
                 lastSeenAt: lastSeenAt,
                 createdAt: createdAt,
+                pinnedAt: pinnedAt,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

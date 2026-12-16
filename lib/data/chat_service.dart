@@ -857,6 +857,26 @@ class ChatService {
     if (deleteMedia) await _deleteFiles(removed);
   }
 
+  /// The most chats that can be pinned, as in WhatsApp.
+  static const maxPinned = 3;
+
+  /// Pins [peerIds] to the top of the chat list, or unpins them. Pinning
+  /// that would make more than [maxPinned] pins nothing and returns false.
+  Future<bool> setPinned(
+    Iterable<String> peerIds, {
+    required bool pinned,
+  }) async {
+    final ids = peerIds.toSet();
+    if (pinned) {
+      final already = await _peers.pinnedIds();
+      if (already.union(ids).length > maxPinned) return false;
+      // Already pinned ones keep their place.
+      ids.removeAll(already);
+    }
+    await _peers.setPinned(ids, pinned: pinned);
+    return true;
+  }
+
   /// Deletes the conversation and the contact; with [deleteMedia] also the
   /// files. The peer reappears if it connects again.
   Future<void> deleteChat(String peerId, {bool deleteMedia = false}) async {

@@ -46,11 +46,27 @@ before closing the app.
 - **Chats** (`chatListProvider`): each contact with an avatar and presence
   dot (green connected, accent colour on the network), the last message
   (with an icon for photos, videos, audio, files and calls, and "You:" for
-  your own), the time and the unread count. Most recently active first.
-  Long-press or right-click a chat for **Delete chat**, which deletes the
-  conversation and the contact, optionally with their media
-  (`ChatService.deleteChat`). The contact reappears if the device connects
-  again.
+  your own), the time and the unread count. **Pinned** chats come first
+  (the latest pinned on top) with a pin icon, then the most recently
+  active.
+
+  **Selecting chats**, like other messengers: long-press (or right-click)
+  a chat to select it; a tick appears on its avatar. While any are
+  selected, tapping a chat selects or unselects it instead of opening it,
+  and the top bar (on wide windows, the bar above the list) shows how many
+  with their actions:
+
+  | Action | What it does |
+  |---|---|
+  | **Pin** / **Unpin** | Pins the selected chats to the top, or unpins them when all are pinned (`ChatService.setPinned`). At most 3 chats are pinned; going over says so and pins none. Pinning one that is pinned already keeps its place |
+  | **Delete** | One confirmation for all ("Delete 2 chats?", optionally with their media); deletes the conversations and contacts (`ChatService.deleteChat`). A contact reappears if the device connects again. Deleting the chat open beside the list closes it |
+  | ⋮ **Select all** | Selects every chat shown (with a search, the matches). Hidden when all are selected |
+  | ⋮ **Mark as read** | Marks the selected chats read (and sends read receipts). Only shown when one has unread messages |
+  | ⋮ **Clear chat(s)** | One confirmation, then removes the messages but keeps the chats |
+
+  **×**, **Back** or **Esc** (desktop) ends the selection; so does
+  switching tabs. Selected chats that disappear (deleted from the open
+  chat) drop out of the selection.
 - **Nearby**: every device announcing itself on the network, plus connected
   devices that don't announce (for example connected by address); connected
   first, then by name. Tapping one adds it as a contact
@@ -104,4 +120,11 @@ not the home screen is showing.
 `test/features/home/home_shell_test.dart` renders the shell at phone, tablet
 and desktop widths over an in-memory database: the navigation used at each
 size, the empty states, opening a chat beside the list (which clears its
-unread count) and search.
+unread count) and search; selecting chats by long-press and tap (taps don't
+open while selecting), the bar's actions and menu (Select all, Mark as
+read, Clear chats), Back ending the selection, pinning moving a chat to the
+top with a pin and unpinning putting it back, and deleting two chats with
+one confirmation on a wide window. `test/data/pinning_test.dart`: pinned
+order (latest pinned on top, re-pinning keeps the place, unpinning) and
+the limit of three. `test/data/migration_test.dart` also upgrades a schema
+2 database to 3.

@@ -48,6 +48,7 @@ anything changes.
 | `display_name` | text | updated whenever the peer sends a name |
 | `last_seen_at` | datetime | last message, file or call |
 | `created_at` | datetime | default now |
+| `pinned_at` | datetime, nullable | when the chat was pinned to the top of the list; null when it isn't (schema 3). At most `ChatService.maxPinned` (3) are pinned |
 
 ### `peer_identities`
 
@@ -122,6 +123,7 @@ The M2 plan listed both. They turned out unnecessary:
 |---|---|
 | 1 | M2: `peers`, `peer_identities`, `messages` |
 | 2 | M3: reply, edit, delete and reaction columns on `messages`; `pending_actions` |
+| 3 | Pinned chats: `peers.pinned_at` |
 
 ### Delivery
 

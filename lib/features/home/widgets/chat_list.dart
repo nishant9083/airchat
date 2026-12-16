@@ -3,7 +3,6 @@ import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/providers.dart';
 import 'package:airchat/data/repositories/message_repository.dart';
-import 'package:airchat/features/chat/widgets/chat_dialogs.dart';
 import 'package:airchat/features/chat/widgets/message_bubble.dart';
 import 'package:airchat/features/home/widgets/empty_state.dart';
 import 'package:airchat/shared/format/time_format.dart';
@@ -11,7 +10,22 @@ import 'package:airchat/shared/widgets/peer_avatar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Conversations, most recent first.
+/// The chats whose name contains [query] (all for an empty query).
+List<ChatSummary> filterChats(List<ChatSummary> all, String query) {
+  final q = query.trim().toLowerCase();
+  return q.isEmpty
+      ? all
+      : [
+          for (final c in all)
+            if (c.peer.displayName.toLowerCase().contains(q)) c,
+        ];
+}
+
+/// Conversations: pinned ones first, then the most recent.
+///
+/// Long-press (or right-click) selects a chat; while any are selected, taps
+/// select more instead of opening. The actions for the selection are in
+/// the home screen's top bar.
 class ChatList extends ConsumerWidget {
   const ChatList({
     super.key,
@@ -19,11 +33,19 @@ class ChatList extends ConsumerWidget {
     required this.onOpen,
     required this.onFindDevices,
     this.selectedPeerId,
+    this.selection = const {},
+    this.onSelect,
   });
 
   /// Filters by name; empty shows all.
   final String query;
   final void Function(String peerId) onOpen;
+
+  /// Chats selected for actions.
+  final Set<String> selection;
+
+  /// Selects or unselects a chat.
+  final void Function(String peerId)? onSelect;
 
   /// Switches to the Nearby tab (from the empty state).
   final VoidCallback onFindDevices;
@@ -43,13 +65,7 @@ class ChatList extends ConsumerWidget {
         message: '$e',
       ),
       data: (all) {
-        final q = query.trim().toLowerCase();
-        final shown = q.isEmpty
-            ? all
-            : [
-                for (final c in all)
-                  if (c.peer.displayName.toLowerCase().contains(q)) c,
-              ];
+        final shown = filterChats(all, query);
         if (all.isEmpty) {
           return EmptyState(
             icon: Icons.forum_outlined,
@@ -74,58 +90,51 @@ class ChatList extends ConsumerWidget {
         return ListView.builder(
           padding: const EdgeInsets.symmetric(vertical: Spacing.s),
           itemCount: shown.length,
-          itemBuilder: (context, i) => ChatTile(
-            key: ValueKey(shown[i].peer.id),
-            summary: shown[i],
-            presence: conn.presenceOf(shown[i].peer.id),
-            selected: shown[i].peer.id == selectedPeerId,
-            onTap: () => onOpen(shown[i].peer.id),
-          ),
+          itemBuilder: (context, i) {
+            final id = shown[i].peer.id;
+            return ChatTile(
+              key: ValueKey(id),
+              summary: shown[i],
+              presence: conn.presenceOf(id),
+              selected: id == selectedPeerId,
+              checked: selection.contains(id),
+              onTap: selection.isNotEmpty && onSelect != null
+                  ? () => onSelect!(id)
+                  : () => onOpen(id),
+              onSelect: onSelect == null ? null : () => onSelect!(id),
+            );
+          },
         );
       },
     );
   }
 }
 
-/// One conversation in [ChatList]. Long-press or right-click for actions.
-class ChatTile extends ConsumerWidget {
+/// One conversation in [ChatList]. Long-press or right-click selects it.
+class ChatTile extends StatelessWidget {
   const ChatTile({
     super.key,
     required this.summary,
     required this.presence,
     required this.onTap,
     this.selected = false,
+    this.checked = false,
+    this.onSelect,
   });
 
   final ChatSummary summary;
   final Presence presence;
   final VoidCallback onTap;
+
+  /// Open beside the list.
   final bool selected;
 
-  Future<void> _menu(BuildContext context, WidgetRef ref, Offset at) async {
-    final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final choice = await showMenu<String>(
-      context: context,
-      position: RelativeRect.fromRect(
-        at & Size.zero,
-        Offset.zero & overlay.size,
-      ),
-      items: const [PopupMenuItem(value: 'delete', child: Text('Delete chat'))],
-    );
-    if (choice != 'delete' || !context.mounted) return;
-    final answer = await confirmDeleteChat(
-      context,
-      name: summary.peer.displayName,
-    );
-    if (answer == null) return;
-    await ref
-        .read(chatServiceProvider)
-        .deleteChat(summary.peer.id, deleteMedia: answer.deleteMedia);
-  }
+  /// Selected for actions: a tick on the avatar.
+  final bool checked;
+  final VoidCallback? onSelect;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final last = summary.lastMessage;
@@ -136,20 +145,44 @@ class ChatTile extends ConsumerWidget {
       fontWeight: unread > 0 ? FontWeight.w600 : null,
     );
 
+    final pinned = summary.peer.pinnedAt != null;
     return GestureDetector(
-      onLongPressStart: (d) => _menu(context, ref, d.globalPosition),
-      onSecondaryTapUp: (d) => _menu(context, ref, d.globalPosition),
+      onSecondaryTap: onSelect,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: Spacing.s),
         child: ListTile(
-          selected: selected,
-          selectedTileColor: scheme.secondaryContainer,
-          selectedColor: scheme.onSecondaryContainer,
+          selected: selected || checked,
+          selectedTileColor: checked
+              ? scheme.primaryContainer
+              : scheme.secondaryContainer,
+          selectedColor: checked
+              ? scheme.onPrimaryContainer
+              : scheme.onSecondaryContainer,
           shape: const RoundedRectangleBorder(borderRadius: Radii.largeAll),
           onTap: onTap,
-          leading: PeerAvatar(
-            name: summary.peer.displayName,
-            presence: presence,
+          onLongPress: onSelect,
+          leading: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              PeerAvatar(name: summary.peer.displayName, presence: presence),
+              PositionedDirectional(
+                end: -2,
+                bottom: -2,
+                child: AnimatedScale(
+                  scale: checked ? 1 : 0,
+                  duration: Durations.short3,
+                  curve: Curves.easeOutBack,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: scheme.primary,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: scheme.surface, width: 2),
+                    ),
+                    child: Icon(Icons.check, size: 14, color: scheme.onPrimary),
+                  ),
+                ),
+              ),
+            ],
           ),
           title: Text(
             summary.peer.displayName,
@@ -194,14 +227,31 @@ class ChatTile extends ConsumerWidget {
                   ),
                 ),
               const SizedBox(height: Spacing.xs),
-              if (unread > 0)
-                Badge(
-                  label: Text(unread > 99 ? '99+' : '$unread'),
-                  backgroundColor: scheme.primary,
-                  textColor: scheme.onPrimary,
-                )
-              else
-                const SizedBox(height: 16),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (pinned)
+                    Padding(
+                      padding: EdgeInsets.only(
+                        right: unread > 0 ? Spacing.xs : 0,
+                      ),
+                      child: Icon(
+                        Icons.push_pin,
+                        size: 16,
+                        color: scheme.onSurfaceVariant,
+                        semanticLabel: 'Pinned',
+                      ),
+                    ),
+                  if (unread > 0)
+                    Badge(
+                      label: Text(unread > 99 ? '99+' : '$unread'),
+                      backgroundColor: scheme.primary,
+                      textColor: scheme.onPrimary,
+                    )
+                  else if (!pinned)
+                    const SizedBox(height: 16),
+                ],
+              ),
             ],
           ),
         ),

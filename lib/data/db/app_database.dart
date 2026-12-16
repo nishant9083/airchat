@@ -27,7 +27,7 @@ class AppDatabase extends _$AppDatabase {
   );
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -41,6 +41,10 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(messages, messages.myReaction);
         await m.addColumn(messages, messages.theirReaction);
         await m.createTable(pendingActions);
+      }
+      if (from < 3) {
+        // Pinned chats.
+        await m.addColumn(peers, peers.pinnedAt);
       }
     },
     beforeOpen: (details) async {

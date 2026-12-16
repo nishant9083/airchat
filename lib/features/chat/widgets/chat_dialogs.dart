@@ -130,15 +130,33 @@ class _ForwardDialogState extends ConsumerState<_ForwardDialog> {
   }
 }
 
-/// Asks before clearing a whole conversation.
-Future<({bool deleteMedia})?> confirmClearChat(BuildContext context) =>
-    _confirmWithMediaOption(
-      context,
-      title: 'Clear this chat?',
-      message: 'Messages are removed from this device only.',
-      action: 'Clear',
-      showMediaOption: true,
-    );
+/// Asks before clearing a whole conversation, or [count] of them.
+Future<({bool deleteMedia})?> confirmClearChat(
+  BuildContext context, {
+  int count = 1,
+}) => _confirmWithMediaOption(
+  context,
+  title: count == 1 ? 'Clear this chat?' : 'Clear $count chats?',
+  message: 'Messages are removed from this device only.',
+  action: 'Clear',
+  showMediaOption: true,
+);
+
+/// Asks before deleting the chats with [names] and their contacts.
+Future<({bool deleteMedia})?> confirmDeleteChats(
+  BuildContext context, {
+  required List<String> names,
+}) => names.length == 1
+    ? confirmDeleteChat(context, name: names.single)
+    : _confirmWithMediaOption(
+        context,
+        title: 'Delete ${names.length} chats?',
+        message:
+            'The conversations with ${names.join(', ')} are removed from '
+            'this device only.',
+        action: 'Delete',
+        showMediaOption: true,
+      );
 
 /// Asks before deleting a whole conversation and its contact.
 Future<({bool deleteMedia})?> confirmDeleteChat(

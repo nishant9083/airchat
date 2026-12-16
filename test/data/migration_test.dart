@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/repositories/message_repository.dart';
+import 'package:airchat/data/repositories/peer_repository.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,8 +23,25 @@ void main() {
 
   tearDown(() => dir.delete(recursive: true));
 
+  /// Writes a schema 2 database with Bob and one message: today's schema
+  /// with the schema 3 additions taken out again.
+  Future<void> writeSchema2() async {
+    final db = AppDatabase(NativeDatabase(file));
+    await db.customStatement(
+      "INSERT INTO peers (id, display_name, last_seen_at) VALUES ('bob', 'Bob', 0)",
+    );
+    await db.customStatement(
+      'INSERT INTO messages (peer_id, id, outgoing, kind, body, created_at, '
+      "delivery, is_read) VALUES ('bob', 'm1', 0, 'text', 'old', 0, "
+      "'received', 1)",
+    );
+    await db.customStatement('ALTER TABLE peers DROP COLUMN pinned_at');
+    await db.customStatement('PRAGMA user_version = 2');
+    await db.close();
+  }
+
   /// Writes a schema 1 database with one message: today's schema with the
-  /// schema 2 additions taken out again.
+  /// schema 2 and 3 additions taken out again.
   Future<void> writeSchema1() async {
     final db = AppDatabase(NativeDatabase(file));
     await db.customStatement(
@@ -44,6 +62,7 @@ void main() {
       await db.customStatement('ALTER TABLE messages DROP COLUMN $column');
     }
     await db.customStatement('DROP TABLE pending_actions');
+    await db.customStatement('ALTER TABLE peers DROP COLUMN pinned_at');
     await db.customStatement('PRAGMA user_version = 1');
     await db.close();
   }
@@ -65,6 +84,20 @@ void main() {
     await repo.queueAction('bob', '{"type":"reaction"}');
     expect((await repo.find('bob', 'm1'))!.theirReaction, '👍');
     expect(await repo.pendingActions('bob'), hasLength(1));
+    final version = await db.customSelect('PRAGMA user_version').getSingle();
+    expect(version.data.values.single, db.schemaVersion);
+  });
+
+  test('schema 2 → 3 keeps chats and adds pinning', () async {
+    await writeSchema2();
+    final db = AppDatabase(NativeDatabase(file));
+    addTearDown(db.close);
+    final peers = PeerRepository(db);
+    expect((await peers.find('bob'))!.pinnedAt, isNull);
+    expect((await MessageRepository(db).find('bob', 'm1'))!.body, 'old');
+
+    await peers.setPinned(['bob'], pinned: true);
+    expect((await peers.find('bob'))!.pinnedAt, isNotNull);
     final version = await db.customSelect('PRAGMA user_version').getSingle();
     expect(version.data.values.single, db.schemaVersion);
   });

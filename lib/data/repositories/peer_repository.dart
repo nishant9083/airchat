@@ -41,6 +41,21 @@ class PeerRepository {
         );
   }
 
+  /// Ids of the pinned chats.
+  Future<Set<String>> pinnedIds() async {
+    final rows = await (_db.select(
+      _db.peers,
+    )..where((p) => p.pinnedAt.isNotNull())).get();
+    return {for (final r in rows) r.id};
+  }
+
+  /// Pins the chats with [ids] to the top of the list (now), or unpins
+  /// them.
+  Future<void> setPinned(Iterable<String> ids, {required bool pinned}) =>
+      (_db.update(_db.peers)..where((p) => p.id.isIn(ids))).write(
+        PeersCompanion(pinnedAt: Value(pinned ? DateTime.now() : null)),
+      );
+
   /// Deletes a peer and, through the foreign key, all their messages.
   Future<void> delete(String id) =>
       (_db.delete(_db.peers)..where((p) => p.id.equals(id))).go();
