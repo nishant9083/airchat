@@ -1,6 +1,7 @@
 import 'package:airchat/app/providers/connection_state_provider.dart';
 import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/data/providers.dart';
+import 'package:airchat/features/calls/call_log_text.dart';
 import 'package:airchat/features/calls/call_peer.dart';
 import 'package:airchat/features/calls/start_call.dart';
 import 'package:airchat/features/home/widgets/empty_state.dart';
@@ -9,8 +10,9 @@ import 'package:airchat/shared/widgets/peer_avatar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Call history, newest first. Tap a row to open the chat, or the phone
-/// button to call back.
+/// Call history, newest first, voice and video. Tap a row to open the
+/// chat, or the button at the end to call back the same way (voice or
+/// video).
 class CallLogList extends ConsumerWidget {
   const CallLogList({super.key, required this.query, required this.onOpen});
 
@@ -41,7 +43,7 @@ class CallLogList extends ConsumerWidget {
             icon: Icons.call_outlined,
             title: all.isEmpty ? 'No calls yet' : 'No matches',
             message: all.isEmpty
-                ? 'Voice calls with connected devices show up here.'
+                ? 'Voice and video calls with connected devices show up here.'
                 : 'No call matches "$query".',
           );
         }
@@ -50,21 +52,9 @@ class CallLogList extends ConsumerWidget {
           itemCount: shown.length,
           itemBuilder: (context, i) {
             final (:call, :peer) = shown[i];
-            final missed =
-                call.callDuration == null || call.callDuration!.isEmpty;
-            final (icon, label) = switch ((call.outgoing, missed)) {
-              (true, true) => (Icons.call_made, 'Not answered'),
-              (true, false) => (
-                Icons.call_made,
-                'Outgoing · ${call.callDuration}',
-              ),
-              (false, true) => (Icons.call_missed, 'Missed'),
-              (false, false) => (
-                Icons.call_received,
-                'Incoming · ${call.callDuration}',
-              ),
-            };
-            final color = missed && !call.outgoing
+            final icon = call.callDirectionIcon;
+            final label = call.callPreview;
+            final color = call.callMissed && !call.outgoing
                 ? scheme.error
                 : scheme.onSurfaceVariant;
             return Padding(
@@ -100,12 +90,13 @@ class CallLogList extends ConsumerWidget {
                   ],
                 ),
                 trailing: IconButton(
-                  tooltip: 'Call ${peer.displayName}',
-                  icon: const Icon(Icons.call_outlined),
+                  tooltip: '${call.callKindLabel} ${peer.displayName}',
+                  icon: Icon(call.callKindIcon),
                   onPressed: () => startCall(
                     context,
                     ref,
                     CallPeer(id: peer.id, name: peer.displayName),
+                    video: call.callVideo,
                   ),
                 ),
               ),

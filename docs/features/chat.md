@@ -32,10 +32,22 @@ network**, or *Last seen …* when offline. While the other person types it
 shows **typing…** (v2 devices; see
 [protocol 4.7](../transport/protocol.md#47-replies-and-message-actions)).
 The composer sends this device's typing state the same way
-(`features/chat/typing.dart`); editing an old message doesn't count. Tapping the name, or the info
-button, shows [contact info](#contact-info). The call button starts a voice
-call; when the peer isn't connected it says so instead. The menu holds
-**Security code** and **Clear chat**.
+(`features/chat/typing.dart`); editing an old message doesn't count. Tapping the name shows
+[contact info](#contact-info). The video and voice call buttons start a
+call; when the peer isn't connected they say so instead. The ⋮ menu holds
+**Contact info**, **Search**, **Media and files**, **Security code** and
+**Clear chat**. There is no info button and no side drawer to swipe in:
+the header and the menu are the two ways in.
+
+### Calls in the chat
+
+Each call shows as an entry like WhatsApp's: its type (**Voice call** /
+**Video call**, or **Missed voice call** / **Missed video call** in red when
+one came in unanswered), a direction arrow, and the length or *No answer* /
+*Missed*. Tapping it calls back the same way, voice or video
+(`features/calls/call_log_text.dart` holds the wording the chat, the chat
+list and the Calls tab share). Long-press selects it like any message; it
+can be deleted but not replied to, forwarded or reacted to.
 
 ## Loading messages
 
@@ -383,10 +395,11 @@ the latest 9 photos and 3 files.
 
 ## Search
 
-The search button in the header searches this chat's text messages (not
+**Search** (⋮ menu, or Ctrl/⌘+F) searches this chat's text messages (not
 deleted ones), case-insensitively. Results show newest first with the match
 highlighted; tapping one closes search and scrolls to the message,
-highlighting it briefly.
+highlighting it briefly. While there is text in the field, a **×** at its
+end clears it (search stays open); the back arrow or Back closes search.
 
 Search is a substring match (`LIKE`), so it also finds text inside words.
 Measured with 100,000 messages: 16–42 ms on a desktop, so even a slow phone
@@ -399,8 +412,9 @@ the speed isn't needed at chat sizes.
 Avatar, name and presence or last seen; the **Security code** row (not
 exchanged yet, not verified, verified, or changed); then the chat's photos
 and videos in a grid and its files in a list, each opening like they do in
-the chat. On large windows it is a third pane beside the chat (the info
-button toggles it); otherwise it slides in from the side.
+the chat. On large windows it is a third pane beside the chat (tapping the
+name or ⋮ → *Contact info* toggles it); otherwise it opens as its own page
+(`/contact/<peerId>`).
 
 ## Notifications
 

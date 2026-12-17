@@ -3,6 +3,7 @@ import 'package:airchat/features/calls/call_peer.dart';
 import 'package:airchat/features/calls/calling_screen.dart';
 import 'package:airchat/features/chat/chat_screen.dart';
 import 'package:airchat/features/chat/gallery/chat_gallery_page.dart';
+import 'package:airchat/features/chat/widgets/contact_info.dart';
 import 'package:airchat/features/home/home_screen.dart';
 import 'package:airchat/features/home/troubleshoot_page.dart';
 import 'package:airchat/features/onboarding/welcome_page.dart';
@@ -37,6 +38,10 @@ abstract final class AppRoutes {
   /// `/gallery/<peerId>`: photos, videos, files and voice notes of a chat.
   static const gallery = '/gallery/:peerId';
 
+  /// `/contact/<peerId>`: contact info as a page (windows too narrow for
+  /// the side panel).
+  static const contact = '/contact/:peerId';
+
   /// First run: what AirChat is, your name, notifications. Every other
   /// route redirects here until a name is saved.
   static const welcome = '/welcome';
@@ -55,6 +60,9 @@ abstract final class AppRoutes {
 
   static String galleryOf(String peerId) =>
       '/gallery/${Uri.encodeComponent(peerId)}';
+
+  static String contactOf(String peerId) =>
+      '/contact/${Uri.encodeComponent(peerId)}';
 
   static String callOf(CallPeer peer) => Uri(
     path: '/call/${Uri.encodeComponent(peer.id)}',
@@ -140,6 +148,11 @@ GoRouter createRouter({
       builder: (_, state) =>
           ChatGalleryPage(peerId: state.pathParameters['peerId']!),
     ),
+    GoRoute(
+      path: AppRoutes.contact,
+      builder: (_, state) =>
+          ContactInfoPage(peerId: state.pathParameters['peerId']!),
+    ),
     GoRoute(path: AppRoutes.scan, builder: (_, _) => const ScanCodePage()),
     GoRoute(
       path: AppRoutes.media,
@@ -196,6 +209,10 @@ extension AppNavigation on BuildContext {
 
   /// Everything shared in the chat with [peerId].
   Future<void> openGallery(String peerId) => push(AppRoutes.galleryOf(peerId));
+
+  /// Contact info as a page.
+  Future<void> openContactInfo(String peerId) =>
+      push(AppRoutes.contactOf(peerId));
 
   /// Opens the scanner; completes with the code scanned, or null.
   Future<ContactCode?> scanCode() => push<ContactCode>(AppRoutes.scan);

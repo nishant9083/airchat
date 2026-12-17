@@ -466,12 +466,96 @@ void main() {
     await unmount(tester);
   });
 
+  /// ⋮ → Search.
+  Future<void> openSearch(WidgetTester tester) async {
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Search'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('the header has calls and ⋮ only; info and search are in ⋮', (
+    tester,
+  ) async {
+    await pumpChat(tester);
+    expect(find.byTooltip('Contact info'), findsNothing);
+    expect(find.byTooltip('Search'), findsNothing);
+    expect(find.byTooltip('Voice call (not connected)'), findsOneWidget);
+
+    // No side drawer to drag in from the right edge any more.
+    await tester.dragFrom(const Offset(495, 400), const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    expect(find.byType(Drawer), findsNothing);
+
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
+    for (final item in [
+      'Contact info',
+      'Search',
+      'Media and files',
+      'Security code',
+      'Clear chat',
+    ]) {
+      expect(find.text(item), findsOneWidget, reason: item);
+    }
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    await unmount(tester);
+  });
+
+  testWidgets('the search field has a clear button, not a menu button', (
+    tester,
+  ) async {
+    await pumpChat(tester);
+    await openSearch(tester);
+    expect(find.byIcon(Icons.menu), findsNothing);
+    expect(find.byTooltip('Clear search'), findsNothing);
+
+    final field = find.byWidgetPredicate(
+      (w) => w is TextField && w.decoration?.hintText == 'Search this chat',
+    );
+    await tester.enterText(field, 'library');
+    await tester.pump(Durations.medium2);
+    await settle(tester);
+    expect(find.byType(ListTile), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Clear search'));
+    await tester.pump(Durations.medium2);
+    await settle(tester);
+    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+    expect(find.byType(ListTile), findsNothing);
+    expect(find.byTooltip('Clear search'), findsNothing);
+    // Still searching: the field stays.
+    expect(find.byTooltip('Close search'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('a call in the chat shows its type and calls back on tap', (
+    tester,
+  ) async {
+    await pumpChat(
+      tester,
+      seed: () => ChatService(
+        peers: PeerRepository(db),
+        messages: repo,
+        transport: transport,
+        filesDir: () async => dir.path,
+      ).recordCall('bob', id: 'c1', outgoing: false, video: true),
+    );
+    expect(find.text('Missed video call'), findsOneWidget);
+    await tester.tap(find.text('Missed video call'));
+    await tester.pump();
+    // Bob isn't connected in this test, so calling back explains why not.
+    expect(find.textContaining("isn't connected"), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await unmount(tester);
+  });
+
   testWidgets('search lists matches and jumps back to the chat', (
     tester,
   ) async {
     await pumpChat(tester);
-    await tester.tap(find.byTooltip('Search'));
-    await tester.pump();
+    await openSearch(tester);
     final searchField = find.byWidgetPredicate(
       (w) => w is TextField && w.decoration?.hintText == 'Search this chat',
     );

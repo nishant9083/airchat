@@ -117,6 +117,9 @@ the system suspends it (a foreground service is planned in M5).
   is no speaker button: audio follows the system output device.
 - In every layout, while a call is active and the call screen is closed, the
   in-call banner (`_CallBannerHost` in `app/app.dart`) is shown at the top.
+  Tapping it reopens the call screen. Leaving the call screen in any way
+  (*Minimise*, the system Back button or gesture, Esc) marks it closed, so
+  the banner always comes back; the call keeps going.
 
 ## Robustness
 
@@ -140,7 +143,9 @@ mute both ways without echo, accept only while ringing.
 `test/features/calls/call_screen_test.dart`: the status line for every
 state, the encrypted and unencrypted badges, the failed-audio card, mute
 and speaker going through the call state, no speaker button on desktop,
-accept/decline while ringing, and the tap-target, label and contrast
+accept/decline while ringing, leaving with the system Back or *Minimise*
+marking the screen closed while the call goes on (so the banner returns),
+and the tap-target, label and contrast
 guidelines. Video: camera controls, the avatar while the other camera is
 off, no camera buttons when answered without a camera, the voice-only
 answer, and the guidelines over the video layout. Native video rendering

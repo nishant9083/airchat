@@ -804,13 +804,14 @@ class ChatService {
   }
 
   /// Adds a call-log entry. [duration] is `mm:ss`, or null if the call was
-  /// not answered.
+  /// not answered; [video] marks a video call.
   Future<void> recordCall(
     String peerId, {
     required String id,
     required bool outgoing,
     String? duration,
     String? peerName,
+    bool video = false,
   }) async {
     await _peers.recordSeen(peerId, displayName: peerName);
     await _messages.insert(
@@ -824,6 +825,7 @@ class ChatService {
         delivery: outgoing ? DeliveryStatus.sent : DeliveryStatus.received,
         isRead: const Value(true),
         callDuration: Value(duration),
+        callVideo: Value(video),
       ),
       mode: InsertMode.insertOrReplace,
     );

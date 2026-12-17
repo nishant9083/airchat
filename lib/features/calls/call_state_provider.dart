@@ -13,15 +13,20 @@ enum CallState { idle, calling, ringing, inCall, ended }
 final callStateProvider = ChangeNotifierProvider<CallStateProvider>(
   (ref) => CallStateProvider(
     connection: ref.watch(connectionServiceProvider),
-    recordCall: (peerId, {required id, required outgoing, duration}) => ref
-        .read(chatServiceProvider)
-        .recordCall(
-          peerId,
-          id: id,
-          outgoing: outgoing,
-          duration: duration,
-          peerName: ref.read(connectionServiceProvider).peerName(peerId),
-        ),
+    recordCall:
+        (peerId, {required id, required outgoing, duration, video = false}) =>
+            ref
+                .read(chatServiceProvider)
+                .recordCall(
+                  peerId,
+                  id: id,
+                  outgoing: outgoing,
+                  duration: duration,
+                  video: video,
+                  peerName: ref
+                      .read(connectionServiceProvider)
+                      .peerName(peerId),
+                ),
   ),
 );
 
@@ -32,6 +37,7 @@ typedef CallRecorder =
       required String id,
       required bool outgoing,
       String? duration,
+      bool video,
     });
 
 class CallStateProvider extends ChangeNotifier {
@@ -49,6 +55,7 @@ class CallStateProvider extends ChangeNotifier {
     required String id,
     required bool outgoing,
     String? duration,
+    bool video = false,
   }) async {}
 
   /// Adds the current call to the call log, with its duration if it was
@@ -63,6 +70,7 @@ class CallStateProvider extends ChangeNotifier {
       id: id,
       outgoing: direction == 'Outgoing',
       duration: callState == CallState.inCall ? formattedCallDuration : null,
+      video: isVideo,
     );
   }
 

@@ -27,7 +27,7 @@ class AppDatabase extends _$AppDatabase {
   );
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -45,6 +45,10 @@ class AppDatabase extends _$AppDatabase {
       if (from < 3) {
         // Pinned chats.
         await m.addColumn(peers, peers.pinnedAt);
+      }
+      if (from < 4) {
+        // Video calls in the call log.
+        await m.addColumn(messages, messages.callVideo);
       }
     },
     beforeOpen: (details) async {

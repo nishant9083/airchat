@@ -5,6 +5,7 @@ import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/providers.dart';
 import 'package:airchat/data/transfer_meter.dart';
+import 'package:airchat/features/calls/call_log_text.dart';
 import 'package:airchat/shared/emoji/emoji_text.dart';
 import 'package:airchat/shared/format/time_format.dart';
 import 'package:airchat/shared/media/audio_player.dart';
@@ -280,7 +281,7 @@ String quoteText(MessageRow? m) => switch (m) {
   MessageRow(kind: MessageKind.sticker) => 'Sticker',
   MessageRow(kind: MessageKind.audio) => 'Voice note',
   MessageRow(kind: MessageKind.file) => m.fileName ?? 'File',
-  MessageRow(kind: MessageKind.call) => 'Call',
+  MessageRow(kind: MessageKind.call) => m.callTitle,
   MessageRow(kind: MessageKind.system) => m.body,
 };
 
@@ -513,37 +514,80 @@ class _Content extends StatelessWidget {
       case MessageKind.file:
         return _FileRow(msg: msg, icon: fileIconFor(msg.fileName));
       case MessageKind.call:
-        final missed = msg.callDuration == null || msg.callDuration!.isEmpty;
-        final label = switch ((msg.outgoing, missed)) {
-          (true, true) => 'Not answered',
-          (true, false) => 'Outgoing call · ${msg.callDuration}',
-          (false, true) => 'Missed call',
-          (false, false) => 'Incoming call · ${msg.callDuration}',
-        };
-        return Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: Spacing.m,
-            vertical: Spacing.s,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                missed
-                    ? Icons.phone_missed_rounded
-                    : (msg.outgoing
-                          ? Icons.call_made_rounded
-                          : Icons.call_received_rounded),
-                size: 18,
-              ),
-              const SizedBox(width: Spacing.s),
-              Text(label),
-            ],
-          ),
-        );
+        return _CallEntry(msg: msg, foreground: foreground);
       case MessageKind.system:
         return const SizedBox.shrink();
     }
+  }
+}
+
+/// A call in the chat, like WhatsApp: its type, whether it was answered and
+/// how long it lasted. Tapping it calls back with the same type (the chat
+/// handles the tap).
+class _CallEntry extends StatelessWidget {
+  const _CallEntry({required this.msg, required this.foreground});
+
+  final MessageRow msg;
+  final Color foreground;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final missedIncoming = msg.callMissed && !msg.outgoing;
+    final accent = missedIncoming ? theme.colorScheme.error : foreground;
+    return Semantics(
+      button: true,
+      hint: 'Call back',
+      child: Padding(
+        padding: const EdgeInsets.all(Spacing.s),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 190),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: foreground.withValues(alpha: 0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(msg.callKindIcon, size: 22, color: accent),
+              ),
+              const SizedBox(width: Spacing.m),
+              Flexible(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      msg.callTitle,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: foreground,
+                      ),
+                    ),
+                    const SizedBox(height: Spacing.xxs),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(msg.callDirectionIcon, size: 14, color: accent),
+                        const SizedBox(width: Spacing.xs),
+                        Text(
+                          msg.callDetail,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: foreground.withValues(alpha: 0.8),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 

@@ -562,6 +562,13 @@ void main() {
     final log = await repo.watchCallLog().first;
     expect(log.single.peer.displayName, 'Carol');
     expect(log.single.call.body, 'Incoming');
+    expect(log.single.call.callVideo, isFalse);
+  });
+
+  test('recordCall keeps whether it was a video call', () async {
+    await service.recordCall('bob', id: 'v1', outgoing: true, video: true);
+    final log = await repo.watchCallLog().first;
+    expect(log.single.call.callVideo, isTrue);
   });
 
   group('cancelling transfers', () {

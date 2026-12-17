@@ -13,9 +13,23 @@ import 'package:airchat/shared/widgets/peer_avatar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// Contact info as its own page: opened from the chat header (or ⋮ →
+/// *Contact info*) when the window is too narrow for the side panel.
+class ContactInfoPage extends StatelessWidget {
+  const ContactInfoPage({super.key, required this.peerId});
+
+  final String peerId;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Contact info')),
+    body: SafeArea(top: false, child: ContactInfo(peerId: peerId)),
+  );
+}
+
 /// Details about one contact: presence, security code and everything
-/// shared in the chat. Shown in a side panel on wide windows and in a
-/// drawer otherwise.
+/// shared in the chat. Shown in a side panel on large windows and as a
+/// page ([ContactInfoPage]) otherwise.
 class ContactInfo extends ConsumerWidget {
   const ContactInfo({super.key, required this.peerId, this.onClose});
 

@@ -122,6 +122,46 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('the Calls tab shows voice and video calls', (tester) async {
+    await tester.runAsync(() async {
+      final chat = ChatService(
+        peers: PeerRepository(db),
+        messages: MessageRepository(db),
+        transport: transport,
+        filesDir: () async => dir.path,
+      );
+      await chat.recordCall(
+        'bob',
+        id: 'c1',
+        outgoing: true,
+        duration: '02:00',
+        video: true,
+        peerName: 'Bob',
+      );
+      await chat.recordCall(
+        'carol',
+        id: 'c2',
+        outgoing: false,
+        peerName: 'Carol',
+      );
+    });
+    await pumpShell(tester, const Size(400, 800));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Calls'),
+      ),
+    );
+    await settle(tester);
+
+    expect(find.textContaining('Video call · 02:00'), findsOneWidget);
+    expect(find.textContaining('Missed voice call'), findsOneWidget);
+    // Calling back uses the same type of call.
+    expect(find.byTooltip('Video call Bob'), findsOneWidget);
+    expect(find.byTooltip('Voice call Carol'), findsOneWidget);
+    await unmount(tester);
+  });
+
   testWidgets('tablets get a rail and one pane', (tester) async {
     await pumpShell(tester, const Size(700, 900));
     expect(find.byType(NavigationRail), findsOneWidget);

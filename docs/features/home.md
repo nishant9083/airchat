@@ -29,7 +29,7 @@ get what fits:
 | Compact (< 600) | Bottom navigation bar; app bar with settings | The list; a chat opens as its own page (`/chat/<peerId>`) |
 | Medium (600–839) | Navigation rail, settings at the bottom | The list; chats open as pages |
 | Expanded (840–1199) | Rail | List (360 wide) and the open chat side by side |
-| Large (≥ 1200) | Rail | As expanded; the info button shows contact info in a third pane |
+| Large (≥ 1200) | Rail | As expanded; tapping the chat's name (or ⋮ → *Contact info*) shows contact info in a third pane |
 
 On two-pane layouts **Esc** closes the open chat. If the window becomes too
 narrow for two panes, the open chat is hidden and the list shows again.
@@ -76,9 +76,10 @@ before closing the app.
   Below the list (or in the empty state): **Scan code** (phones and macOS),
   **My code** and **Connect by address**; see [QR codes](qr.md). **Can't see a device?** opens the
   [troubleshooter](troubleshooter.md).
-- **Calls** (`callLogProvider`): outgoing, incoming, missed (in red) and not
-  answered, with duration and time. Tapping opens the chat; the phone button
-  calls back.
+- **Calls** (`callLogProvider`): voice and video calls, outgoing, incoming,
+  missed (in red) and not answered, with duration and time ("Video call ·
+  02:00", "Missed voice call"). Tapping opens the chat; the button at the
+  end (a phone or a camera) calls back the same way.
 
 Opening a chat with a device that is on the network but not connected
 starts connecting in the background. The chat opens straight away, since

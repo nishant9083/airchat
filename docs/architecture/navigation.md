@@ -15,6 +15,7 @@ routes live in `lib/app/router.dart`.
 | `/welcome` | `WelcomePage` | First run; every route redirects here until a name is saved ([onboarding](../features/onboarding.md)) |
 | `/troubleshoot` | `TroubleshootPage` | "Can't see a device?"; `context.openTroubleshooter()` ([troubleshooter](../features/troubleshooter.md)) |
 | `/gallery/<peerId>` | `ChatGalleryPage` | A chat's media, files and voice notes; `context.openGallery(peerId)` |
+| `/contact/<peerId>` | `ContactInfoPage` | Contact info as a page when the window has no room for the side pane; `context.openContactInfo(peerId)` |
 | `/scan` | `ScanCodePage` | The camera, scanning a QR code; `context.scanCode()` completes with the `ContactCode` or null. See [QR codes](../features/qr.md) |
 | `/media` | `MediaViewer` | Photos and videos together; needs a `MediaViewerArgs` (items, start, chat) as `extra`, without one it redirects home. A see-through page that fades, so the chat shows behind drag-to-close |
 

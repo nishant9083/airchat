@@ -14,6 +14,7 @@ MessageRow msg({
   double? transferProgress,
   String? fileName,
   String? callDuration,
+  bool callVideo = false,
 }) => MessageRow(
   peerId: 'bob',
   id: 'm1',
@@ -27,6 +28,7 @@ MessageRow msg({
   transferState: transferState,
   transferProgress: transferProgress,
   callDuration: callDuration,
+  callVideo: callVideo,
 );
 
 void main() {
@@ -142,11 +144,45 @@ void main() {
     );
     expect(
       previewOf(msg(kind: MessageKind.call, outgoing: false)).$2,
-      'Missed call',
+      'Missed voice call',
     );
     expect(
       previewOf(msg(kind: MessageKind.call, callDuration: '01:02')).$2,
-      'Call · 01:02',
+      'Voice call · 01:02',
     );
+    expect(
+      previewOf(msg(kind: MessageKind.call, callVideo: true)).$2,
+      'Video call · No answer',
+    );
+    expect(
+      previewOf(
+        msg(kind: MessageKind.call, outgoing: false, callVideo: true),
+      ).$1,
+      Icons.videocam_outlined,
+    );
+    expect(
+      quoteText(msg(kind: MessageKind.call, outgoing: false, callVideo: true)),
+      'Missed video call',
+    );
+  });
+
+  testWidgets('a call shows its type and how it went', (tester) async {
+    Future<void> show(MessageRow m) => tester.pumpWidget(
+      MaterialApp(
+        theme: AirChatTheme.light(),
+        home: Scaffold(body: MessageBubble(msg: m)),
+      ),
+    );
+    await show(
+      msg(kind: MessageKind.call, callVideo: true, callDuration: '03:10'),
+    );
+    expect(find.text('Video call'), findsOneWidget);
+    expect(find.text('03:10'), findsOneWidget);
+    expect(find.byIcon(Icons.videocam_outlined), findsOneWidget);
+
+    await show(msg(kind: MessageKind.call, outgoing: false));
+    expect(find.text('Missed voice call'), findsOneWidget);
+    expect(find.text('Missed'), findsOneWidget);
+    expect(find.byIcon(Icons.call_missed), findsOneWidget);
   });
 }

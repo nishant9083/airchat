@@ -155,8 +155,21 @@ class _CallScreenState extends ConsumerState<CallScreen>
     });
   }
 
+  /// However the screen closes (Minimise, the system Back button or
+  /// gesture, Esc), the call goes on in the background: the in-call banner
+  /// (or the floating window) must come back, or there is no way back to
+  /// the call. Only Minimise used to say so.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope(
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) return;
+      final call = ref.read(callStateProvider);
+      if (call.isCallingScreenOpen) call.setCallingScreen(false);
+    },
+    child: _screen(context),
+  );
+
+  Widget _screen(BuildContext context) {
     final call = ref.watch(callStateProvider);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -180,10 +193,8 @@ class _CallScreenState extends ConsumerState<CallScreen>
         leading: IconButton(
           icon: const Icon(Icons.keyboard_arrow_down),
           tooltip: 'Minimise',
-          onPressed: () {
-            call.setCallingScreen(false);
-            Navigator.of(context).maybePop();
-          },
+          // Closing the page shows the banner (see build).
+          onPressed: () => Navigator.of(context).maybePop(),
         ),
       ),
       body: SafeArea(
@@ -304,10 +315,7 @@ extension on _CallScreenState {
                     icon: const Icon(Icons.keyboard_arrow_down),
                     color: onVideo,
                     tooltip: 'Minimise',
-                    onPressed: () {
-                      call.setCallingScreen(false);
-                      Navigator.of(context).maybePop();
-                    },
+                    onPressed: () => Navigator.of(context).maybePop(),
                   ),
                   const SizedBox(width: Spacing.s),
                   Expanded(

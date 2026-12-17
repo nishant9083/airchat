@@ -3,6 +3,7 @@ import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/providers.dart';
 import 'package:airchat/data/repositories/message_repository.dart';
+import 'package:airchat/features/calls/call_log_text.dart';
 import 'package:airchat/features/chat/widgets/message_bubble.dart';
 import 'package:airchat/features/home/widgets/empty_state.dart';
 import 'package:airchat/shared/format/time_format.dart';
@@ -279,11 +280,6 @@ class ChatTile extends StatelessWidget {
     Icons.insert_drive_file_outlined,
     msg.fileName ?? 'File',
   ),
-  MessageRow(kind: MessageKind.call) => (
-    Icons.call_outlined,
-    msg.callDuration == null || msg.callDuration!.isEmpty
-        ? (msg.outgoing ? 'Call not answered' : 'Missed call')
-        : 'Call · ${msg.callDuration}',
-  ),
+  MessageRow(kind: MessageKind.call) => (msg.callKindIcon, msg.callPreview),
   MessageRow(kind: MessageKind.system) => (null, msg.body),
 };

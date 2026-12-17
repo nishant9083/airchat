@@ -546,6 +546,21 @@ class $MessagesTable extends Messages
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _callVideoMeta = const VerificationMeta(
+    'callVideo',
+  );
+  @override
+  late final GeneratedColumn<bool> callVideo = GeneratedColumn<bool>(
+    'call_video',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("call_video" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _replyToIdMeta = const VerificationMeta(
     'replyToId',
   );
@@ -618,6 +633,7 @@ class $MessagesTable extends Messages
     transferState,
     transferProgress,
     callDuration,
+    callVideo,
     replyToId,
     editedAt,
     deletedAt,
@@ -717,6 +733,12 @@ class $MessagesTable extends Messages
           data['call_duration']!,
           _callDurationMeta,
         ),
+      );
+    }
+    if (data.containsKey('call_video')) {
+      context.handle(
+        _callVideoMeta,
+        callVideo.isAcceptableOrUnknown(data['call_video']!, _callVideoMeta),
       );
     }
     if (data.containsKey('reply_to_id')) {
@@ -827,6 +849,10 @@ class $MessagesTable extends Messages
         DriftSqlType.string,
         data['${effectivePrefix}call_duration'],
       ),
+      callVideo: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}call_video'],
+      )!,
       replyToId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}reply_to_id'],
@@ -892,6 +918,10 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
   /// Call length as `mm:ss`, for answered calls.
   final String? callDuration;
 
+  /// A video call (schema 4). False for voice calls, calls logged before
+  /// schema 4 and every other kind of message.
+  final bool callVideo;
+
   /// The message this one replies to (same conversation). It may since have
   /// been deleted.
   final String? replyToId;
@@ -922,6 +952,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
     this.transferState,
     this.transferProgress,
     this.callDuration,
+    required this.callVideo,
     this.replyToId,
     this.editedAt,
     this.deletedAt,
@@ -968,6 +999,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
     if (!nullToAbsent || callDuration != null) {
       map['call_duration'] = Variable<String>(callDuration);
     }
+    map['call_video'] = Variable<bool>(callVideo);
     if (!nullToAbsent || replyToId != null) {
       map['reply_to_id'] = Variable<String>(replyToId);
     }
@@ -1017,6 +1049,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
       callDuration: callDuration == null && nullToAbsent
           ? const Value.absent()
           : Value(callDuration),
+      callVideo: Value(callVideo),
       replyToId: replyToId == null && nullToAbsent
           ? const Value.absent()
           : Value(replyToId),
@@ -1062,6 +1095,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
       ),
       transferProgress: serializer.fromJson<double?>(json['transferProgress']),
       callDuration: serializer.fromJson<String?>(json['callDuration']),
+      callVideo: serializer.fromJson<bool>(json['callVideo']),
       replyToId: serializer.fromJson<String?>(json['replyToId']),
       editedAt: serializer.fromJson<DateTime?>(json['editedAt']),
       deletedAt: serializer.fromJson<DateTime?>(json['deletedAt']),
@@ -1094,6 +1128,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
       ),
       'transferProgress': serializer.toJson<double?>(transferProgress),
       'callDuration': serializer.toJson<String?>(callDuration),
+      'callVideo': serializer.toJson<bool>(callVideo),
       'replyToId': serializer.toJson<String?>(replyToId),
       'editedAt': serializer.toJson<DateTime?>(editedAt),
       'deletedAt': serializer.toJson<DateTime?>(deletedAt),
@@ -1118,6 +1153,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
     Value<TransferState?> transferState = const Value.absent(),
     Value<double?> transferProgress = const Value.absent(),
     Value<String?> callDuration = const Value.absent(),
+    bool? callVideo,
     Value<String?> replyToId = const Value.absent(),
     Value<DateTime?> editedAt = const Value.absent(),
     Value<DateTime?> deletedAt = const Value.absent(),
@@ -1143,6 +1179,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
         ? transferProgress.value
         : this.transferProgress,
     callDuration: callDuration.present ? callDuration.value : this.callDuration,
+    callVideo: callVideo ?? this.callVideo,
     replyToId: replyToId.present ? replyToId.value : this.replyToId,
     editedAt: editedAt.present ? editedAt.value : this.editedAt,
     deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
@@ -1174,6 +1211,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
       callDuration: data.callDuration.present
           ? data.callDuration.value
           : this.callDuration,
+      callVideo: data.callVideo.present ? data.callVideo.value : this.callVideo,
       replyToId: data.replyToId.present ? data.replyToId.value : this.replyToId,
       editedAt: data.editedAt.present ? data.editedAt.value : this.editedAt,
       deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
@@ -1204,6 +1242,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
           ..write('transferState: $transferState, ')
           ..write('transferProgress: $transferProgress, ')
           ..write('callDuration: $callDuration, ')
+          ..write('callVideo: $callVideo, ')
           ..write('replyToId: $replyToId, ')
           ..write('editedAt: $editedAt, ')
           ..write('deletedAt: $deletedAt, ')
@@ -1214,7 +1253,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     peerId,
     id,
     outgoing,
@@ -1230,12 +1269,13 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
     transferState,
     transferProgress,
     callDuration,
+    callVideo,
     replyToId,
     editedAt,
     deletedAt,
     myReaction,
     theirReaction,
-  );
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1255,6 +1295,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
           other.transferState == this.transferState &&
           other.transferProgress == this.transferProgress &&
           other.callDuration == this.callDuration &&
+          other.callVideo == this.callVideo &&
           other.replyToId == this.replyToId &&
           other.editedAt == this.editedAt &&
           other.deletedAt == this.deletedAt &&
@@ -1278,6 +1319,7 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
   final Value<TransferState?> transferState;
   final Value<double?> transferProgress;
   final Value<String?> callDuration;
+  final Value<bool> callVideo;
   final Value<String?> replyToId;
   final Value<DateTime?> editedAt;
   final Value<DateTime?> deletedAt;
@@ -1300,6 +1342,7 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
     this.transferState = const Value.absent(),
     this.transferProgress = const Value.absent(),
     this.callDuration = const Value.absent(),
+    this.callVideo = const Value.absent(),
     this.replyToId = const Value.absent(),
     this.editedAt = const Value.absent(),
     this.deletedAt = const Value.absent(),
@@ -1323,6 +1366,7 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
     this.transferState = const Value.absent(),
     this.transferProgress = const Value.absent(),
     this.callDuration = const Value.absent(),
+    this.callVideo = const Value.absent(),
     this.replyToId = const Value.absent(),
     this.editedAt = const Value.absent(),
     this.deletedAt = const Value.absent(),
@@ -1351,6 +1395,7 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
     Expression<String>? transferState,
     Expression<double>? transferProgress,
     Expression<String>? callDuration,
+    Expression<bool>? callVideo,
     Expression<String>? replyToId,
     Expression<DateTime>? editedAt,
     Expression<DateTime>? deletedAt,
@@ -1374,6 +1419,7 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
       if (transferState != null) 'transfer_state': transferState,
       if (transferProgress != null) 'transfer_progress': transferProgress,
       if (callDuration != null) 'call_duration': callDuration,
+      if (callVideo != null) 'call_video': callVideo,
       if (replyToId != null) 'reply_to_id': replyToId,
       if (editedAt != null) 'edited_at': editedAt,
       if (deletedAt != null) 'deleted_at': deletedAt,
@@ -1399,6 +1445,7 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
     Value<TransferState?>? transferState,
     Value<double?>? transferProgress,
     Value<String?>? callDuration,
+    Value<bool>? callVideo,
     Value<String?>? replyToId,
     Value<DateTime?>? editedAt,
     Value<DateTime?>? deletedAt,
@@ -1422,6 +1469,7 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
       transferState: transferState ?? this.transferState,
       transferProgress: transferProgress ?? this.transferProgress,
       callDuration: callDuration ?? this.callDuration,
+      callVideo: callVideo ?? this.callVideo,
       replyToId: replyToId ?? this.replyToId,
       editedAt: editedAt ?? this.editedAt,
       deletedAt: deletedAt ?? this.deletedAt,
@@ -1485,6 +1533,9 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
     if (callDuration.present) {
       map['call_duration'] = Variable<String>(callDuration.value);
     }
+    if (callVideo.present) {
+      map['call_video'] = Variable<bool>(callVideo.value);
+    }
     if (replyToId.present) {
       map['reply_to_id'] = Variable<String>(replyToId.value);
     }
@@ -1524,6 +1575,7 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
           ..write('transferState: $transferState, ')
           ..write('transferProgress: $transferProgress, ')
           ..write('callDuration: $callDuration, ')
+          ..write('callVideo: $callVideo, ')
           ..write('replyToId: $replyToId, ')
           ..write('editedAt: $editedAt, ')
           ..write('deletedAt: $deletedAt, ')
@@ -2679,6 +2731,7 @@ typedef $$MessagesTableCreateCompanionBuilder =
       Value<TransferState?> transferState,
       Value<double?> transferProgress,
       Value<String?> callDuration,
+      Value<bool> callVideo,
       Value<String?> replyToId,
       Value<DateTime?> editedAt,
       Value<DateTime?> deletedAt,
@@ -2703,6 +2756,7 @@ typedef $$MessagesTableUpdateCompanionBuilder =
       Value<TransferState?> transferState,
       Value<double?> transferProgress,
       Value<String?> callDuration,
+      Value<bool> callVideo,
       Value<String?> replyToId,
       Value<DateTime?> editedAt,
       Value<DateTime?> deletedAt,
@@ -2812,6 +2866,11 @@ class $$MessagesTableFilterComposer
 
   ColumnFilters<String> get callDuration => $composableBuilder(
     column: $table.callDuration,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get callVideo => $composableBuilder(
+    column: $table.callVideo,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2943,6 +3002,11 @@ class $$MessagesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get callVideo => $composableBuilder(
+    column: $table.callVideo,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get replyToId => $composableBuilder(
     column: $table.replyToId,
     builder: (column) => ColumnOrderings(column),
@@ -3050,6 +3114,9 @@ class $$MessagesTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<bool> get callVideo =>
+      $composableBuilder(column: $table.callVideo, builder: (column) => column);
+
   GeneratedColumn<String> get replyToId =>
       $composableBuilder(column: $table.replyToId, builder: (column) => column);
 
@@ -3136,6 +3203,7 @@ class $$MessagesTableTableManager
                 Value<TransferState?> transferState = const Value.absent(),
                 Value<double?> transferProgress = const Value.absent(),
                 Value<String?> callDuration = const Value.absent(),
+                Value<bool> callVideo = const Value.absent(),
                 Value<String?> replyToId = const Value.absent(),
                 Value<DateTime?> editedAt = const Value.absent(),
                 Value<DateTime?> deletedAt = const Value.absent(),
@@ -3158,6 +3226,7 @@ class $$MessagesTableTableManager
                 transferState: transferState,
                 transferProgress: transferProgress,
                 callDuration: callDuration,
+                callVideo: callVideo,
                 replyToId: replyToId,
                 editedAt: editedAt,
                 deletedAt: deletedAt,
@@ -3182,6 +3251,7 @@ class $$MessagesTableTableManager
                 Value<TransferState?> transferState = const Value.absent(),
                 Value<double?> transferProgress = const Value.absent(),
                 Value<String?> callDuration = const Value.absent(),
+                Value<bool> callVideo = const Value.absent(),
                 Value<String?> replyToId = const Value.absent(),
                 Value<DateTime?> editedAt = const Value.absent(),
                 Value<DateTime?> deletedAt = const Value.absent(),
@@ -3204,6 +3274,7 @@ class $$MessagesTableTableManager
                 transferState: transferState,
                 transferProgress: transferProgress,
                 callDuration: callDuration,
+                callVideo: callVideo,
                 replyToId: replyToId,
                 editedAt: editedAt,
                 deletedAt: deletedAt,

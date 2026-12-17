@@ -71,6 +71,39 @@ Future<_Control> _pump(
   return control;
 }
 
+/// Opens the screen as a page over a home page, as the app does, with the
+/// call marked as on screen.
+Future<void> _pumpAsPage(WidgetTester tester, CallStateProvider call) async {
+  call.setCallingScreen(true);
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        callStateProvider.overrideWith((ref) => call),
+        callActionsProvider.overrideWithValue(_Control(call)),
+        callStreamsProvider.overrideWithValue(
+          CallStreams(local: () => null, remote: () => null),
+        ),
+      ],
+      child: MaterialApp(
+        theme: AirChatTheme.light(),
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const CallScreen(user: _peer),
+              ),
+            ),
+            child: const Text('home'),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('home'));
+  await tester.pumpAndSettle();
+  expect(find.byType(CallScreen), findsOneWidget);
+}
+
 /// Removes the screen so its once-a-second timer stops.
 Future<void> _unmount(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox.shrink());
@@ -178,6 +211,33 @@ void main() {
       await _pump(tester, _inCall(), showSpeaker: false);
       expect(find.text('Speaker off'), findsNothing);
       expect(find.text('Mute'), findsOneWidget);
+      await _unmount(tester);
+    });
+
+    // The in-call banner shows while the call screen isn't open; it's the
+    // way back to the call.
+    testWidgets('leaving with the system Back keeps a way back to the call', (
+      tester,
+    ) async {
+      final call = _inCall();
+      await _pumpAsPage(tester, call);
+      final dynamic app = tester.state(find.byType(WidgetsApp));
+      // ignore: avoid_dynamic_calls
+      await app.didPopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(CallScreen), findsNothing);
+      expect(call.isCallingScreenOpen, isFalse);
+      expect(call.callState, CallState.inCall);
+      await _unmount(tester);
+    });
+
+    testWidgets('Minimise does the same', (tester) async {
+      final call = _inCall();
+      await _pumpAsPage(tester, call);
+      await tester.tap(find.byTooltip('Minimise'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CallScreen), findsNothing);
+      expect(call.isCallingScreenOpen, isFalse);
       await _unmount(tester);
     });
 

@@ -24,7 +24,7 @@ void main() {
   tearDown(() => dir.delete(recursive: true));
 
   /// Writes a schema 2 database with Bob and one message: today's schema
-  /// with the schema 3 additions taken out again.
+  /// with the schema 3 and 4 additions taken out again.
   Future<void> writeSchema2() async {
     final db = AppDatabase(NativeDatabase(file));
     await db.customStatement(
@@ -36,12 +36,13 @@ void main() {
       "'received', 1)",
     );
     await db.customStatement('ALTER TABLE peers DROP COLUMN pinned_at');
+    await db.customStatement('ALTER TABLE messages DROP COLUMN call_video');
     await db.customStatement('PRAGMA user_version = 2');
     await db.close();
   }
 
   /// Writes a schema 1 database with one message: today's schema with the
-  /// schema 2 and 3 additions taken out again.
+  /// schema 2–4 additions taken out again.
   Future<void> writeSchema1() async {
     final db = AppDatabase(NativeDatabase(file));
     await db.customStatement(
@@ -63,6 +64,7 @@ void main() {
     }
     await db.customStatement('DROP TABLE pending_actions');
     await db.customStatement('ALTER TABLE peers DROP COLUMN pinned_at');
+    await db.customStatement('ALTER TABLE messages DROP COLUMN call_video');
     await db.customStatement('PRAGMA user_version = 1');
     await db.close();
   }
@@ -98,6 +100,34 @@ void main() {
 
     await peers.setPinned(['bob'], pinned: true);
     expect((await peers.find('bob'))!.pinnedAt, isNotNull);
+    final version = await db.customSelect('PRAGMA user_version').getSingle();
+    expect(version.data.values.single, db.schemaVersion);
+  });
+
+  /// Writes a schema 3 database with Bob and a voice call logged before
+  /// call types were stored.
+  Future<void> writeSchema3() async {
+    final db = AppDatabase(NativeDatabase(file));
+    await db.customStatement(
+      "INSERT INTO peers (id, display_name, last_seen_at) VALUES ('bob', 'Bob', 0)",
+    );
+    await db.customStatement(
+      'INSERT INTO messages (peer_id, id, outgoing, kind, body, created_at, '
+      "delivery, is_read, call_duration) VALUES ('bob', 'c1', 1, 'call', "
+      "'Outgoing', 0, 'sent', 1, '01:05')",
+    );
+    await db.customStatement('ALTER TABLE messages DROP COLUMN call_video');
+    await db.customStatement('PRAGMA user_version = 3');
+    await db.close();
+  }
+
+  test('schema 3 → 4 keeps the call log, older calls count as voice', () async {
+    await writeSchema3();
+    final db = AppDatabase(NativeDatabase(file));
+    addTearDown(db.close);
+    final old = (await MessageRepository(db).find('bob', 'c1'))!;
+    expect(old.callDuration, '01:05');
+    expect(old.callVideo, isFalse);
     final version = await db.customSelect('PRAGMA user_version').getSingle();
     expect(version.data.values.single, db.schemaVersion);
   });

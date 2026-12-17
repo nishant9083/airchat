@@ -16,7 +16,6 @@ import 'package:airchat/features/chat/typing.dart';
 import 'package:airchat/features/chat/widgets/album_bubble.dart';
 import 'package:airchat/features/chat/widgets/chat_dialogs.dart';
 import 'package:airchat/features/chat/widgets/composer.dart';
-import 'package:airchat/features/chat/widgets/contact_info.dart';
 import 'package:airchat/features/chat/widgets/message_bubble.dart';
 import 'package:airchat/features/chat/widgets/reaction_bar.dart';
 import 'package:airchat/features/chat/widgets/security_code_dialog.dart';
@@ -60,7 +59,6 @@ class _ChatViewState extends ConsumerState<ChatView> {
   static const _pageSize = 100;
 
   final _scroll = ScrollController();
-  final _scaffold = GlobalKey<ScaffoldState>();
 
   /// Selected messages by id.
   final _selected = <String, MessageRow>{};
@@ -80,6 +78,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
   bool _dragging = false;
   List<MessageRow> _results = const [];
   Timer? _searchDebounce;
+  final _searchText = TextEditingController();
 
   /// A message briefly highlighted after jumping to it.
   String? _highlight;
@@ -132,6 +131,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
   void dispose() {
     if (_conn.inChatUserId == _peerId) _conn.setInChatUserId(null);
     _searchDebounce?.cancel();
+    _searchText.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -287,9 +287,16 @@ class _ChatViewState extends ConsumerState<ChatView> {
 
   void _startSearch() => setState(() {
     _selected.clear();
+    _searchText.clear();
     _query = '';
     _results = const [];
   });
+
+  /// Empties the search field and keeps searching.
+  void _clearQuery() {
+    _searchText.clear();
+    _onQuery('');
+  }
 
   void _endSearch() => setState(() {
     _searchDebounce?.cancel();
@@ -348,6 +355,14 @@ class _ChatViewState extends ConsumerState<ChatView> {
     if (mounted && _highlight == id) setState(() => _highlight = null);
   }
 
+  /// Tapping a call in the chat calls back the same way (voice or video).
+  void _callBack(MessageRow call, String name) => startCall(
+    context,
+    ref,
+    CallPeer(id: _peerId, name: name),
+    video: call.callVideo,
+  );
+
   Future<void> _clearChat() async {
     final answer = await confirmClearChat(context);
     if (answer == null || !mounted) return;
@@ -360,7 +375,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
     if (widget.onToggleInfo case final toggle?) {
       toggle();
     } else {
-      _scaffold.currentState?.openEndDrawer();
+      context.openContactInfo(_peerId);
     }
   }
 
@@ -391,18 +406,11 @@ class _ChatViewState extends ConsumerState<ChatView> {
         }
       },
       child: Scaffold(
-        key: _scaffold,
         appBar: _selecting
             ? _selectionBar()
             : searching
             ? _searchBar()
             : _header(name: name, presence: presence, peer: peer),
-        endDrawer: widget.onToggleInfo == null
-            ? Drawer(
-                width: 360,
-                child: SafeArea(child: ContactInfo(peerId: _peerId)),
-              )
-            : null,
         body: Column(
           children: [
             Expanded(
@@ -426,6 +434,8 @@ class _ChatViewState extends ConsumerState<ChatView> {
                           highlightKey: _highlightKey,
                           onTap: (msg) => _selecting
                               ? _toggle(msg)
+                              : msg.kind == MessageKind.call
+                              ? _callBack(msg, name)
                               : openAttachment(context, msg, messages),
                           onLongPress: _longPress,
                           onReactionTap: _onReactionChip,
@@ -578,6 +588,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
       onPressed: _endSearch,
     ),
     title: TextField(
+      controller: _searchText,
       autofocus: true,
       decoration: const InputDecoration(
         hintText: 'Search this chat',
@@ -589,6 +600,14 @@ class _ChatViewState extends ConsumerState<ChatView> {
       textInputAction: TextInputAction.search,
       onChanged: _onQuery,
     ),
+    actions: [
+      if (_query?.isNotEmpty ?? false)
+        IconButton(
+          tooltip: 'Clear search',
+          icon: const Icon(Icons.close),
+          onPressed: _clearQuery,
+        ),
+    ],
   );
 
   PreferredSizeWidget _header({
@@ -671,21 +690,11 @@ class _ChatViewState extends ConsumerState<ChatView> {
           onPressed: () =>
               startCall(context, ref, CallPeer(id: _peerId, name: name)),
         ),
-        IconButton(
-          tooltip: 'Contact info',
-          isSelected: widget.infoOpen,
-          icon: const Icon(Icons.info_outline),
-          selectedIcon: const Icon(Icons.info),
-          onPressed: _showInfo,
-        ),
-        IconButton(
-          tooltip: 'Search',
-          icon: const Icon(Icons.search),
-          onPressed: _startSearch,
-        ),
         PopupMenuButton<String>(
           tooltip: 'More',
           onSelected: (value) => switch (value) {
+            'info' => _showInfo(),
+            'search' => _startSearch(),
             'security' => showSecurityCodeDialog(
               context,
               peerId: _peerId,
@@ -695,10 +704,23 @@ class _ChatViewState extends ConsumerState<ChatView> {
             'clear' => _clearChat(),
             _ => null,
           },
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: 'gallery', child: Text('Media and files')),
-            PopupMenuItem(value: 'security', child: Text('Security code')),
-            PopupMenuItem(value: 'clear', child: Text('Clear chat')),
+          itemBuilder: (_) => [
+            PopupMenuItem(
+              value: 'info',
+              child: Text(
+                widget.infoOpen ? 'Hide contact info' : 'Contact info',
+              ),
+            ),
+            const PopupMenuItem(value: 'search', child: Text('Search')),
+            const PopupMenuItem(
+              value: 'gallery',
+              child: Text('Media and files'),
+            ),
+            const PopupMenuItem(
+              value: 'security',
+              child: Text('Security code'),
+            ),
+            const PopupMenuItem(value: 'clear', child: Text('Clear chat')),
           ],
         ),
       ],

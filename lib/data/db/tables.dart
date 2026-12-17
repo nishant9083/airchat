@@ -106,6 +106,10 @@ class Messages extends Table {
   /// Call length as `mm:ss`, for answered calls.
   TextColumn get callDuration => text().nullable()();
 
+  /// A video call (schema 4). False for voice calls, calls logged before
+  /// schema 4 and every other kind of message.
+  BoolColumn get callVideo => boolean().withDefault(const Constant(false))();
+
   // Added in schema 2 (M3 step 4).
 
   /// The message this one replies to (same conversation). It may since have

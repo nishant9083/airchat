@@ -24,6 +24,7 @@ void main() {
     isRead: true,
     replyToId: replyTo,
     deletedAt: deletedAt,
+    callVideo: false,
   );
 
   /// The list shows newest first; tests write them oldest first.

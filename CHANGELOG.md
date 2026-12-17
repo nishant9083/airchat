@@ -43,9 +43,11 @@ calls). Features marked *updated devices* need this version on both sides.
 - **Typing indicator**: the chat header shows "typing…" while the other
   person writes (updated devices).
 - **Search** in chats, nearby devices and calls, and **search in a chat**,
-  with the match highlighted and a jump to the message.
+  with the match highlighted, a jump to the message, and a × to clear the
+  field.
 - **Contact info**: presence or last seen, security code status, and
-  everything shared in the chat.
+  everything shared in the chat. Tap the name in the chat header, or use
+  the ⋮ menu (which also holds Search).
 - **Day separators** in chats, avatars with a presence dot, and an unread
   badge on Chats.
 - Long chats open quickly: 100 messages load at a time, and more as you
@@ -74,6 +76,10 @@ calls). Features marked *updated devices* need this version on both sides.
   the lock screen) on Android. Can be turned off in Settings.
 - The floating call window starts at the bottom right and stays on screen
   when the app window shrinks.
+- **Call log knows voice from video.** The Calls tab, the chat list and the
+  chat show *Video call* or *Voice call*, and calling back uses the same
+  type. Calls in a chat are tappable entries, like WhatsApp: tap one to
+  call back.
 
 ### Files and media
 - **Large files stream instead of loading into memory**, and an
