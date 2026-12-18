@@ -67,25 +67,23 @@ class NearbyList extends ConsumerWidget {
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Spacing.s),
-            child: SwitchListTile(
-              shape: const RoundedRectangleBorder(borderRadius: Radii.largeAll),
-              secondary: conn.discovering
-                  ? const SizedBox.square(
-                      dimension: 24,
-                      child: CircularProgressIndicator(strokeWidth: 2.5),
-                    )
-                  : const Icon(Icons.wifi_tethering_off),
-              title: const Text('Find devices'),
-              subtitle: Text(
-                conn.discovering
-                    ? 'Looking for AirChat on this network'
-                    : 'Off: others can still connect to you',
-              ),
-              value: conn.discovering,
-              onChanged: (on) => on ? onStartDiscovery() : onStopDiscovery(),
+          child: SwitchListTile(
+            // Edge to edge with square corners, like the chat list.
+            shape: const RoundedRectangleBorder(),
+            secondary: conn.discovering
+                ? const SizedBox.square(
+                    dimension: 24,
+                    child: CircularProgressIndicator(strokeWidth: 2.5),
+                  )
+                : const Icon(Icons.wifi_tethering_off),
+            title: const Text('Find devices'),
+            subtitle: Text(
+              conn.discovering
+                  ? 'Looking for AirChat on this network'
+                  : 'Off: others can still connect to you',
             ),
+            value: conn.discovering,
+            onChanged: (on) => on ? onStartDiscovery() : onStopDiscovery(),
           ),
         ),
         if (error != null)
@@ -142,23 +140,14 @@ class NearbyList extends ConsumerWidget {
             itemBuilder: (context, i) {
               final MapEntry(key: id, value: name) = shown[i];
               final presence = conn.presenceOf(id);
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: Spacing.s),
-                child: ListTile(
-                  key: ValueKey(id),
-                  shape: const RoundedRectangleBorder(
-                    borderRadius: Radii.largeAll,
-                  ),
-                  leading: PeerAvatar(name: name, presence: presence),
-                  title: Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text(presence.label),
-                  trailing: const Icon(Icons.chat_bubble_outline),
-                  onTap: () => onOpen(id, name),
-                ),
+              return ListTile(
+                key: ValueKey(id),
+                shape: const RoundedRectangleBorder(),
+                leading: PeerAvatar(name: name, presence: presence),
+                title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text(presence.label),
+                trailing: const Icon(Icons.chat_bubble_outline),
+                onTap: () => onOpen(id, name),
               );
             },
           ),

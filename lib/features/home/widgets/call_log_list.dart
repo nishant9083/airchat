@@ -57,47 +57,41 @@ class CallLogList extends ConsumerWidget {
             final color = call.callMissed && !call.outgoing
                 ? scheme.error
                 : scheme.onSurfaceVariant;
-            return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: Spacing.s),
-              child: ListTile(
-                shape: const RoundedRectangleBorder(
-                  borderRadius: Radii.largeAll,
-                ),
-                onTap: () => onOpen(peer.id),
-                leading: PeerAvatar(
-                  name: peer.displayName,
-                  presence: conn.presenceOf(peer.id),
-                ),
-                title: Text(
-                  peer.displayName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                subtitle: Row(
-                  children: [
-                    Icon(icon, size: 16, color: color),
-                    const SizedBox(width: Spacing.xs),
-                    Flexible(
-                      child: Text(
-                        '$label · ${formatListTime(call.createdAt)}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: color,
-                        ),
-                      ),
+            return ListTile(
+              // Edge to edge with square corners, like the chat list.
+              shape: const RoundedRectangleBorder(),
+              onTap: () => onOpen(peer.id),
+              leading: PeerAvatar(
+                name: peer.displayName,
+                presence: conn.presenceOf(peer.id),
+              ),
+              title: Text(
+                peer.displayName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Row(
+                children: [
+                  Icon(icon, size: 16, color: color),
+                  const SizedBox(width: Spacing.xs),
+                  Flexible(
+                    child: Text(
+                      '$label · ${formatListTime(call.createdAt)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(color: color),
                     ),
-                  ],
-                ),
-                trailing: IconButton(
-                  tooltip: '${call.callKindLabel} ${peer.displayName}',
-                  icon: Icon(call.callKindIcon),
-                  onPressed: () => startCall(
-                    context,
-                    ref,
-                    CallPeer(id: peer.id, name: peer.displayName),
-                    video: call.callVideo,
                   ),
+                ],
+              ),
+              trailing: IconButton(
+                tooltip: '${call.callKindLabel} ${peer.displayName}',
+                icon: Icon(call.callKindIcon),
+                onPressed: () => startCall(
+                  context,
+                  ref,
+                  CallPeer(id: peer.id, name: peer.displayName),
+                  video: call.callVideo,
                 ),
               ),
             );

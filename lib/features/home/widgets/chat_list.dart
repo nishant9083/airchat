@@ -149,112 +149,107 @@ class ChatTile extends StatelessWidget {
     final pinned = summary.peer.pinnedAt != null;
     return GestureDetector(
       onSecondaryTap: onSelect,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: Spacing.s),
-        child: ListTile(
-          selected: selected || checked,
-          selectedTileColor: checked
-              ? scheme.primaryContainer
-              : scheme.secondaryContainer,
-          selectedColor: checked
-              ? scheme.onPrimaryContainer
-              : scheme.onSecondaryContainer,
-          shape: const RoundedRectangleBorder(borderRadius: Radii.largeAll),
-          onTap: onTap,
-          onLongPress: onSelect,
-          leading: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              PeerAvatar(name: summary.peer.displayName, presence: presence),
-              PositionedDirectional(
-                end: -2,
-                bottom: -2,
-                child: AnimatedScale(
-                  scale: checked ? 1 : 0,
-                  duration: Durations.short3,
-                  curve: Curves.easeOutBack,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: scheme.primary,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: scheme.surface, width: 2),
-                    ),
-                    child: Icon(Icons.check, size: 14, color: scheme.onPrimary),
+      child: ListTile(
+        selected: selected || checked,
+        selectedTileColor: checked
+            ? scheme.primaryContainer
+            : scheme.secondaryContainer,
+        selectedColor: checked
+            ? scheme.onPrimaryContainer
+            : scheme.onSecondaryContainer,
+        // Edge to edge with square corners (the theme's list rows are
+        // rounded).
+        shape: const RoundedRectangleBorder(),
+        onTap: onTap,
+        onLongPress: onSelect,
+        leading: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            PeerAvatar(name: summary.peer.displayName, presence: presence),
+            PositionedDirectional(
+              end: -2,
+              bottom: -2,
+              child: AnimatedScale(
+                scale: checked ? 1 : 0,
+                duration: Durations.short3,
+                curve: Curves.easeOutBack,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: scheme.primary,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: scheme.surface, width: 2),
                   ),
+                  child: Icon(Icons.check, size: 14, color: scheme.onPrimary),
                 ),
               ),
-            ],
-          ),
-          title: Text(
-            summary.peer.displayName,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          subtitle: Row(
-            children: [
-              if (last != null &&
-                  last.outgoing &&
-                  last.kind != MessageKind.call)
-                Padding(
-                  padding: const EdgeInsets.only(right: Spacing.xs),
-                  child: Text('You:', style: muted),
-                ),
-              if (icon != null)
-                Padding(
-                  padding: const EdgeInsets.only(right: Spacing.xs),
-                  child: Icon(icon, size: 16, color: muted?.color),
-                ),
-              Expanded(
-                child: Text(
-                  preview,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: muted,
+            ),
+          ],
+        ),
+        title: Text(
+          summary.peer.displayName,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        subtitle: Row(
+          children: [
+            if (last != null && last.outgoing && last.kind != MessageKind.call)
+              Padding(
+                padding: const EdgeInsets.only(right: Spacing.xs),
+                child: Text('You:', style: muted),
+              ),
+            if (icon != null)
+              Padding(
+                padding: const EdgeInsets.only(right: Spacing.xs),
+                child: Icon(icon, size: 16, color: muted?.color),
+              ),
+            Expanded(
+              child: Text(
+                preview,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: muted,
+              ),
+            ),
+          ],
+        ),
+        trailing: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            if (last != null)
+              Text(
+                formatListTime(last.createdAt),
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: unread > 0 ? scheme.primary : scheme.onSurfaceVariant,
                 ),
               ),
-            ],
-          ),
-          trailing: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              if (last != null)
-                Text(
-                  formatListTime(last.createdAt),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: unread > 0
-                        ? scheme.primary
-                        : scheme.onSurfaceVariant,
-                  ),
-                ),
-              const SizedBox(height: Spacing.xs),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (pinned)
-                    Padding(
-                      padding: EdgeInsets.only(
-                        right: unread > 0 ? Spacing.xs : 0,
-                      ),
-                      child: Icon(
-                        Icons.push_pin,
-                        size: 16,
-                        color: scheme.onSurfaceVariant,
-                        semanticLabel: 'Pinned',
-                      ),
+            const SizedBox(height: Spacing.xs),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (pinned)
+                  Padding(
+                    padding: EdgeInsets.only(
+                      right: unread > 0 ? Spacing.xs : 0,
                     ),
-                  if (unread > 0)
-                    Badge(
-                      label: Text(unread > 99 ? '99+' : '$unread'),
-                      backgroundColor: scheme.primary,
-                      textColor: scheme.onPrimary,
-                    )
-                  else if (!pinned)
-                    const SizedBox(height: 16),
-                ],
-              ),
-            ],
-          ),
+                    child: Icon(
+                      Icons.push_pin,
+                      size: 16,
+                      color: scheme.onSurfaceVariant,
+                      semanticLabel: 'Pinned',
+                    ),
+                  ),
+                if (unread > 0)
+                  Badge(
+                    label: Text(unread > 99 ? '99+' : '$unread'),
+                    backgroundColor: scheme.primary,
+                    textColor: scheme.onPrimary,
+                  )
+                else if (!pinned)
+                  const SizedBox(height: 16),
+              ],
+            ),
+          ],
         ),
       ),
     );
