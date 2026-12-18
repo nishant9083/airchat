@@ -13,6 +13,7 @@ void main() {
   Future<void> open(
     WidgetTester tester,
     void Function(List<String>?) result, {
+    void Function(List<String?>)? captions,
     List<String> paths = photos,
     Future<List<String>> Function()? addMore,
   }) async {
@@ -21,14 +22,18 @@ void main() {
         theme: AirChatTheme.light(),
         home: Builder(
           builder: (context) => TextButton(
-            onPressed: () async => result(
-              await showMediaSendPreview(
+            onPressed: () async {
+              final sent = await showMediaSendPreview(
                 context,
                 paths: paths,
                 recipient: 'Bob',
                 addMore: addMore,
-              ),
-            ),
+              );
+              result(sent?.map((m) => m.path).toList());
+              if (sent != null) {
+                captions?.call([for (final m in sent) m.caption]);
+              }
+            },
             child: const Text('open'),
           ),
         ),
@@ -126,5 +131,30 @@ void main() {
     await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
     await expectLater(tester, meetsGuideline(textContrastGuideline));
     handle.dispose();
+  });
+
+  testWidgets('each item keeps its own caption', (tester) async {
+    List<String?>? captions;
+    await open(tester, (_) {}, captions: (c) => captions = c);
+    final field = find.widgetWithText(TextField, 'Add a caption…');
+    expect(field, findsOneWidget);
+
+    await tester.enterText(field, '  Sunset  ');
+    // To the third item: the field is empty again for it.
+    final thumbs = find.byWidgetPredicate(
+      (w) => w is Semantics && w.properties.label == 'Photo',
+    );
+    await tester.tap(thumbs.at(2));
+    await tester.pumpAndSettle();
+    expect(find.text('Sunset'), findsNothing);
+    await tester.enterText(find.byType(TextField), 'Beach');
+    // Back to the first: its caption comes back.
+    await tester.tap(thumbs.at(0));
+    await tester.pumpAndSettle();
+    expect(find.text('  Sunset  '), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Send 3'));
+    await tester.pumpAndSettle();
+    expect(captions, ['Sunset', null, 'Beach']);
   });
 }

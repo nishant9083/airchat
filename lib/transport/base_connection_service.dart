@@ -25,5 +25,6 @@ abstract class BaseConnectionService {
     String filePath, {
     String? fileName,
     String? fileType,
+    String? caption,
   });
 }

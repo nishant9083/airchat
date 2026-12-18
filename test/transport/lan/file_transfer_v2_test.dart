@@ -97,6 +97,24 @@ void main() {
     );
   });
 
+  test('a caption travels with the file', () async {
+    final file = await randomFile('beach.jpg', 1000);
+    final offered = bob.fileEventStream.first;
+    final done = bobFinishes('cap');
+    await alice.sendFile('cap', bobPeer(), file.path, caption: 'At the beach');
+    expect((await offered)['caption'], 'At the beach');
+    expect((await done)['status'], TransferStatus.success);
+  });
+
+  test('without a caption the offer has none', () async {
+    final file = await randomFile('plain.jpg', 10);
+    final offered = bob.fileEventStream.first;
+    final done = bobFinishes('nocap');
+    await alice.sendFile('nocap', bobPeer(), file.path);
+    expect((await offered).containsKey('caption'), isFalse);
+    await done;
+  });
+
   test('a file streams in chunks and arrives intact', () async {
     const size = 20 * 64 * 1024 + 123;
     final file = await randomFile('report.pdf', size);

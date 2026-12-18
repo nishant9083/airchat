@@ -45,19 +45,22 @@ Future<List<String>> pickFiles({
 }
 
 /// Sends [paths] to [peerId] in order, each as its own message, its kind
-/// taken from the file's extension. Photos and videos sent together show
-/// as an album (see albums.dart).
+/// taken from the file's extension, with its caption from [captions] (by
+/// path) if any. Photos and videos sent together show as an album (see
+/// albums.dart); captioned ones stand on their own.
 Future<void> sendFiles(
   ChatService chat,
   String peerId,
-  Iterable<String> paths,
-) async {
+  Iterable<String> paths, {
+  Map<String, String?> captions = const {},
+}) async {
   for (final path in paths) {
     await chat.sendAttachment(
       peerId,
       sourcePath: path,
       name: p.basename(path),
       kind: messageKindForPath(path),
+      caption: captions[path],
     );
   }
 }

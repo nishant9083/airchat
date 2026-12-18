@@ -779,6 +779,7 @@ class LanConnectionService implements BaseConnectionService {
     String filePath, {
     String? fileName,
     String? fileType,
+    String? caption,
   }) {
     final conn = _connectionFor(peer);
     // A retry of a file cancelled earlier.
@@ -790,6 +791,7 @@ class LanConnectionService implements BaseConnectionService {
         filePath,
         fileName: fileName,
         fileType: fileType,
+        caption: caption,
       ),
     );
     // Keep the queue going even if this transfer fails.
@@ -803,6 +805,7 @@ class LanConnectionService implements BaseConnectionService {
     String filePath, {
     String? fileName,
     String? fileType,
+    String? caption,
   }) async {
     if (conn.protocol >= 2) {
       return _transmitFileV2(
@@ -811,6 +814,7 @@ class LanConnectionService implements BaseConnectionService {
         filePath,
         fileName: fileName,
         fileType: fileType ?? fileKindFromPath(filePath).wireName,
+        caption: caption,
       );
     }
     final key = '${conn.hashCode}:out:$id';
@@ -967,6 +971,7 @@ class LanConnectionService implements BaseConnectionService {
     String filePath, {
     String? fileName,
     String? fileType,
+    String? caption,
   }) {
     if (peer is! LanPeer) {
       throw ArgumentError.value(peer, 'peer', 'Not a LanPeer');
@@ -977,6 +982,7 @@ class LanConnectionService implements BaseConnectionService {
       filePath,
       fileName: fileName,
       fileType: fileType,
+      caption: caption,
     );
   }
 

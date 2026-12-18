@@ -459,7 +459,12 @@ class MessageRepository {
     final q = _db.select(_db.messages)
       ..where(
         (m) =>
-            m.kind.equalsValue(MessageKind.text) &
+            // Text messages and the captions of photos and videos.
+            m.kind.isInValues(const [
+              MessageKind.text,
+              MessageKind.image,
+              MessageKind.video,
+            ]) &
             m.deletedAt.isNull() &
             m.body.like(pattern) &
             (peerId == null ? const Constant(true) : m.peerId.equals(peerId)),

@@ -22,6 +22,9 @@ calls). Features marked *updated devices* need this version on both sides.
   quote the original (tap to jump to it); edited messages say so; deleted ones leave a placeholder on both
   devices. Changes made while the other device is away are sent when it
   is back.
+- **Captions on photos and videos.** Add one per item in the send
+  preview; it shows under the picture, in the viewer, in the chat list,
+  and search finds it. Older (1.x) devices get the photo without it.
 - **Emoji everywhere.** An emoji panel in the composer with categories,
   search, recently used and skin tones; it takes the keyboard's place on
   phones. Messages of only one to three emoji are shown large.

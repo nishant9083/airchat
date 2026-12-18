@@ -269,4 +269,19 @@ void main() {
     expect([for (final h in hits) h.id], ['s1']);
     expect(await repo.search('100%'), isEmpty);
   });
+
+  test('search finds photo captions too', () async {
+    transport.files.add({
+      'from': 'bob',
+      'fileName': 'a.jpg',
+      'filePath': '/r/a.jpg',
+      'fileType': 'image',
+      'timestamp': 'p1',
+      'caption': 'Library steps',
+    });
+    await Future<void>.delayed(Duration.zero);
+    await service.idle;
+    final hits = await repo.search('library', peerId: 'bob');
+    expect([for (final h in hits) h.id], ['p1']);
+  });
 }

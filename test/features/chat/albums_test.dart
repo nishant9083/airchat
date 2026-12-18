@@ -13,12 +13,13 @@ void main() {
     String? replyTo,
     DateTime? deletedAt,
     DateTime? at,
+    String caption = '',
   }) => MessageRow(
     peerId: 'bob',
     id: 'm${n++}',
     outgoing: outgoing,
     kind: kind,
-    body: '',
+    body: caption,
     createdAt: at ?? t0.add(Duration(seconds: seconds)),
     delivery: outgoing ? DeliveryStatus.sent : DeliveryStatus.received,
     isRead: true,
@@ -110,6 +111,13 @@ void main() {
         ]),
       ),
       'S S S S S S S S',
+    );
+  });
+
+  test('a photo with a caption stands on its own, like WhatsApp', () {
+    expect(
+      describe(group([msg(0), msg(1), msg(2, caption: 'Look'), msg(3)])),
+      'A2 S S',
     );
   });
 

@@ -170,12 +170,14 @@ class ConnectionService {
     String filePath,
     String fileName, {
     String? fileType,
+    String? caption,
   }) async => lan.sendFile(
     id,
     _connected(userId),
     filePath,
     fileName: fileName,
     fileType: fileType,
+    caption: caption,
   );
 
   /// Stops a file transfer in either direction (see

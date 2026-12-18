@@ -270,6 +270,13 @@ class _MediaViewerState extends ConsumerState<MediaViewer>
                     },
                   ),
                 ),
+                if (_current.caption case final caption?)
+                  _CaptionBar(
+                    caption: caption,
+                    visible: _chrome && drag == Offset.zero,
+                    // Above a video's own controls.
+                    lift: _current.video ? 96 : 0,
+                  ),
                 _TopBar(
                   visible: _chrome && drag == Offset.zero,
                   title: _current.outgoing ? 'You' : (peerName ?? 'Photo'),
@@ -290,6 +297,57 @@ class _MediaViewerState extends ConsumerState<MediaViewer>
       ),
     );
   }
+}
+
+/// The caption at the bottom, hidden with the bars.
+class _CaptionBar extends StatelessWidget {
+  const _CaptionBar({
+    required this.caption,
+    required this.visible,
+    required this.lift,
+  });
+
+  final String caption;
+  final bool visible;
+  final double lift;
+
+  @override
+  Widget build(BuildContext context) => Positioned(
+    left: 0,
+    right: 0,
+    bottom: lift,
+    child: IgnorePointer(
+      child: AnimatedOpacity(
+        opacity: visible ? 1 : 0,
+        duration: const Duration(milliseconds: 180),
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.bottomCenter,
+              end: Alignment.topCenter,
+              colors: [Color(0x99000000), Color(0x00000000)],
+            ),
+          ),
+          child: SafeArea(
+            top: false,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 160),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
+                child: Text(
+                  caption,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyLarge?.copyWith(color: Colors.white),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// What flies between the bubble and the viewer: the picture only.

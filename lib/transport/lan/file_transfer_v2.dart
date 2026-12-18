@@ -44,6 +44,7 @@ extension _FileTransferV2 on LanConnectionService {
     String filePath, {
     String? fileName,
     required String fileType,
+    String? caption,
   }) async {
     final key = '${conn.hashCode}:out:$id';
     final file = File(filePath);
@@ -69,6 +70,7 @@ extension _FileTransferV2 on LanConnectionService {
         'fileType': fileType,
         'chunkSize': chunkSize,
         'fingerprint': '$size:${stat.modified.millisecondsSinceEpoch}',
+        'caption': ?caption,
       });
       final (:offset, :done) = await accepted.future.timeout(acceptTimeout);
       if (done) {
@@ -249,6 +251,8 @@ extension _FileTransferV2 on LanConnectionService {
       'fileSize': size,
       'fileType': type,
       'timestamp': id,
+      // Optional text sent with the file; checked by ChatService.
+      if (offer['caption'] case final String caption) 'caption': caption,
     });
     _emitProgress(
       incoming.progressKey,

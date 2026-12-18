@@ -268,9 +268,12 @@ class ChatTile extends StatelessWidget {
   MessageRow(kind: MessageKind.text) => (null, msg.body),
   MessageRow(kind: MessageKind.image) =>
     isGif(msg)
-        ? (Icons.gif_box_outlined, 'GIF')
-        : (Icons.image_outlined, 'Photo'),
-  MessageRow(kind: MessageKind.video) => (Icons.videocam_outlined, 'Video'),
+        ? (Icons.gif_box_outlined, captionOf(msg) ?? 'GIF')
+        : (Icons.image_outlined, captionOf(msg) ?? 'Photo'),
+  MessageRow(kind: MessageKind.video) => (
+    Icons.videocam_outlined,
+    captionOf(msg) ?? 'Video',
+  ),
   MessageRow(kind: MessageKind.sticker) => (
     Icons.sticky_note_2_outlined,
     'Sticker',

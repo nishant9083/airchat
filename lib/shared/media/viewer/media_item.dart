@@ -6,6 +6,7 @@ class MediaItem {
     this.video = false,
     this.outgoing = false,
     this.sentAt,
+    this.caption,
   });
 
   final String path;
@@ -17,6 +18,9 @@ class MediaItem {
   /// Sent by this device ("You") rather than the peer.
   final bool outgoing;
   final DateTime? sentAt;
+
+  /// Text sent with it, shown at the bottom of the viewer.
+  final String? caption;
 
   String get heroTag => mediaHeroTag(id);
 }

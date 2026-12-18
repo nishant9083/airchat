@@ -276,8 +276,9 @@ String quoteText(MessageRow? m) => switch (m) {
   null => 'Original message not available',
   MessageRow(deletedAt: _?) => 'This message was deleted',
   MessageRow(kind: MessageKind.text) => m.body,
-  MessageRow(kind: MessageKind.image) => isGif(m) ? 'GIF' : 'Photo',
-  MessageRow(kind: MessageKind.video) => 'Video',
+  MessageRow(kind: MessageKind.image) =>
+    captionOf(m) ?? (isGif(m) ? 'GIF' : 'Photo'),
+  MessageRow(kind: MessageKind.video) => captionOf(m) ?? 'Video',
   MessageRow(kind: MessageKind.sticker) => 'Sticker',
   MessageRow(kind: MessageKind.audio) => 'Voice note',
   MessageRow(kind: MessageKind.file) => m.fileName ?? 'File',
@@ -591,7 +592,16 @@ class _CallEntry extends StatelessWidget {
   }
 }
 
-/// An image or video: fixed size, rounded, with transfer progress on top.
+/// The text sent with a photo or video, or null.
+String? captionOf(MessageRow m) =>
+    (m.kind == MessageKind.image || m.kind == MessageKind.video) &&
+        m.deletedAt == null &&
+        m.body.isNotEmpty
+    ? m.body
+    : null;
+
+/// An image or video: fixed size, rounded, with transfer progress on top,
+/// and its caption below.
 class _Media extends StatelessWidget {
   const _Media({required this.msg, required this.child});
 
@@ -599,7 +609,36 @@ class _Media extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) {
+    final caption = captionOf(msg);
+    if (caption == null) return _frame();
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _frame(),
+        SizedBox(
+          width: 248,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              Spacing.s,
+              0,
+              Spacing.s,
+              Spacing.s,
+            ),
+            child: Text(
+              caption,
+              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                color: DefaultTextStyle.of(context).style.color,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _frame() => Padding(
     padding: const EdgeInsets.all(Spacing.xs),
     child: ClipRRect(
       borderRadius: Radii.mediumAll,

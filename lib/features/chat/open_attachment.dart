@@ -60,4 +60,5 @@ MediaItem mediaItemOf(MessageRow m) => MediaItem(
   video: m.kind == MessageKind.video,
   outgoing: m.outgoing,
   sentAt: m.createdAt,
+  caption: m.body.isEmpty ? null : m.body,
 );

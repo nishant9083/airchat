@@ -17,6 +17,20 @@ import 'package:uuid/uuid.dart';
 
 /// What [ChatService] needs from the network. [ConnectionServiceTransport]
 /// is the real one; tests use a fake.
+/// The longest caption kept, in characters; longer ones are cut.
+const maxCaptionLength = 1024;
+
+/// A caption as stored: trimmed, at most [maxCaptionLength] characters,
+/// null when empty or not text (it may come from another device).
+String? cleanCaption(Object? caption) {
+  if (caption is! String) return null;
+  final text = caption.trim();
+  if (text.isEmpty) return null;
+  return text.length > maxCaptionLength
+      ? text.substring(0, maxCaptionLength)
+      : text;
+}
+
 abstract interface class ChatTransport {
   /// Decrypted chat messages: `from`, `name`, `message`, `type`, `timestamp`.
   Stream<Map<String, dynamic>> get messageEvents;
@@ -41,13 +55,15 @@ abstract interface class ChatTransport {
   Future<void> sendAction(String peerId, Map<String, dynamic> action);
 
   /// [fileType] overrides the kind the receiver is told (by default taken
-  /// from the file's extension), e.g. `sticker`.
+  /// from the file's extension), e.g. `sticker`. [caption] is text sent with
+  /// the file (v2 peers only; older ones get the file alone).
   Future<void> sendFile(
     String id,
     String peerId,
     String filePath,
     String fileName, {
     String? fileType,
+    String? caption,
   });
 
   /// Stops sending or receiving file [id] and drops its partial data. Safe
@@ -357,6 +373,7 @@ class ChatService {
         id: '${event['timestamp'] ?? newMessageId()}',
         outgoing: false,
         kind: kind,
+        body: Value(cleanCaption(event['caption']) ?? ''),
         createdAt: DateTime.now(),
         delivery: DeliveryStatus.received,
         isRead: Value(_isSeen(peerId)),
@@ -369,7 +386,10 @@ class ChatService {
       mode: InsertMode.insertOrIgnore,
     );
     if (!hooks.isInForeground()) {
-      await hooks.notifyMessage(name ?? 'New file', fileName ?? 'File');
+      await hooks.notifyMessage(
+        name ?? 'New file',
+        cleanCaption(event['caption']) ?? fileName ?? 'File',
+      );
     }
   }
 
@@ -605,6 +625,7 @@ class ChatService {
     required String name,
     required MessageKind kind,
     bool copy = true,
+    String? caption,
   }) async {
     final path = copy ? await _copyToSent(sourcePath, name, kind) : sourcePath;
     final fileName = p.basename(path);
@@ -616,6 +637,7 @@ class ChatService {
         id: newMessageId(),
         outgoing: true,
         kind: kind,
+        body: Value(cleanCaption(caption) ?? ''),
         createdAt: DateTime.now(),
         delivery: DeliveryStatus.queued,
         isRead: const Value(true),
@@ -741,6 +763,7 @@ class ChatService {
         fileType: m.kind == MessageKind.sticker
             ? MessageKind.sticker.name
             : null,
+        caption: m.body.isEmpty ? null : m.body,
       );
     } on TransferInterrupted catch (e) {
       // The connection dropped: keep it queued. v2 continues where it

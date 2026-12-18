@@ -3,22 +3,26 @@ import 'dart:io';
 
 import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/core/utils/file_names.dart';
+import 'package:airchat/data/chat_service.dart' show maxCaptionLength;
 import 'package:airchat/shared/media/video_thumbnail.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// One photo or video to send, with its caption (null for none).
+typedef MediaToSend = ({String path, String? caption});
+
 /// Shows [paths] (photos and videos) full screen before sending them to
 /// [recipient], like other messengers: swipe through them, remove some,
-/// add more, then send. Completes with the paths to send, in order, or
-/// null if cancelled.
+/// add more, give each a caption, then send. Completes with what to send,
+/// in order, or null if cancelled.
 ///
 /// [addMore] picks more to add (the gallery); left out, there's no add
 /// button.
-Future<List<String>?> showMediaSendPreview(
+Future<List<MediaToSend>?> showMediaSendPreview(
   BuildContext context, {
   required List<String> paths,
   required String recipient,
   Future<List<String>> Function()? addMore,
-}) => Navigator.of(context).push<List<String>>(
+}) => Navigator.of(context).push<List<MediaToSend>>(
   MaterialPageRoute(
     fullscreenDialog: true,
     builder: (_) =>
@@ -47,14 +51,36 @@ class _MediaSendPreviewState extends State<MediaSendPreview> {
   final _pages = PageController();
   int _index = 0;
 
+  /// Captions typed so far, by path; the field shows the current item's.
+  final _captions = <String, String>{};
+  final _caption = TextEditingController();
+
   @override
   void dispose() {
     _pages.dispose();
+    _caption.dispose();
     super.dispose();
   }
 
+  /// Makes item [i] current, showing its caption in the field.
+  void _select(int i) {
+    _index = i;
+    _caption.text = _captions[_paths[i]] ?? '';
+  }
+
+  void _send() => Navigator.pop(context, [
+    for (final path in _paths)
+      (
+        path: path,
+        caption: switch (_captions[path]?.trim()) {
+          final c? when c.isNotEmpty => c,
+          _ => null,
+        },
+      ),
+  ]);
+
   void _show(int i) {
-    setState(() => _index = i);
+    setState(() => _select(i));
     if (_pages.hasClients) {
       unawaited(
         _pages.animateToPage(
@@ -72,8 +98,8 @@ class _MediaSendPreviewState extends State<MediaSendPreview> {
       return;
     }
     setState(() {
-      _paths.removeAt(_index);
-      if (_index >= _paths.length) _index = _paths.length - 1;
+      _captions.remove(_paths.removeAt(_index));
+      _select(_index >= _paths.length ? _paths.length - 1 : _index);
     });
     _pages.jumpToPage(_index);
   }
@@ -139,8 +165,48 @@ class _MediaSendPreviewState extends State<MediaSendPreview> {
               child: PageView.builder(
                 controller: _pages,
                 itemCount: count,
-                onPageChanged: (i) => setState(() => _index = i),
+                onPageChanged: (i) => setState(() => _select(i)),
                 itemBuilder: (_, i) => _Large(path: _paths[i]),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                Spacing.m,
+                Spacing.s,
+                Spacing.m,
+                0,
+              ),
+              child: TextField(
+                controller: _caption,
+                minLines: 1,
+                maxLines: 4,
+                maxLength: maxCaptionLength,
+                // The counter only shows near the limit.
+                buildCounter:
+                    (
+                      _, {
+                      required currentLength,
+                      required isFocused,
+                      maxLength,
+                    }) => currentLength > maxCaptionLength - 100
+                    ? Text('$currentLength / $maxLength')
+                    : null,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: InputDecoration(
+                  hintText: 'Add a caption…',
+                  filled: true,
+                  fillColor: Colors.white12,
+                  border: const OutlineInputBorder(
+                    borderRadius: Radii.largeAll,
+                    borderSide: BorderSide.none,
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: Spacing.l,
+                    vertical: Spacing.m,
+                  ),
+                  prefixIcon: const Icon(Icons.short_text_rounded),
+                ),
+                onChanged: (text) => _captions[_paths[_index]] = text,
               ),
             ),
             SafeArea(
@@ -183,7 +249,7 @@ class _MediaSendPreviewState extends State<MediaSendPreview> {
                           fixedSize: const Size.square(56),
                         ),
                         icon: const Icon(Icons.send_rounded),
-                        onPressed: () => Navigator.pop(context, [..._paths]),
+                        onPressed: _send,
                       ),
                     ),
                   ],

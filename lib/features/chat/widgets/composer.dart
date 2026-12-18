@@ -316,7 +316,12 @@ class _ComposerState extends ConsumerState<Composer> {
     );
     if (chosen == null || chosen.isEmpty || !mounted) return;
     widget.onSent?.call();
-    await sendFiles(ref.read(chatServiceProvider), widget.peerId, chosen);
+    await sendFiles(
+      ref.read(chatServiceProvider),
+      widget.peerId,
+      [for (final m in chosen) m.path],
+      captions: {for (final m in chosen) m.path: m.caption},
+    );
   }
 
   /// Documents and audio: listed with their sizes to confirm, then sent.

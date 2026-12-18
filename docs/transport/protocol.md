@@ -338,7 +338,8 @@ Like v1, one file is in flight per connection; transfers are queued.
   "fileSize": 1572857,
   "fileType": "video",
   "chunkSize": 65536,
-  "fingerprint": "1572857:1765584000000"
+  "fingerprint": "1572857:1765584000000",
+  "caption": "At the beach"
 }
 ```
 
@@ -350,6 +351,7 @@ Like v1, one file is in flight per connection; transfers are queued.
 | `fileType` | `image`, `video`, `audio`, `file` or `sticker` (by extension, or `sticker` when the sender marks it so). The receiver accepts only these; anything else is stored as `file` |
 | `chunkSize` | Must be `65536`; any other value is a protocol error |
 | `fingerprint` | Opaque to the receiver. AirChat sends `size:modifiedMillis`. A different value on a resume means the source changed, so the receiver starts over |
+| `caption` | Optional text shown with a photo or video; left out when there is none. **Untrusted**: the receiver keeps it only if it is a string, trims it, drops it when empty and cuts it to 1,024 characters. Not part of the v1 file header, so 1.x devices never see it |
 
 A malformed offer closes the connection. A new offer replaces (pauses) any
 unfinished incoming file on that connection.

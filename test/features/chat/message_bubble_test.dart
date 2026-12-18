@@ -9,7 +9,7 @@ MessageRow msg({
   bool outgoing = true,
   MessageKind kind = MessageKind.text,
   DeliveryStatus delivery = DeliveryStatus.sent,
-  String body = 'hi',
+  String? body,
   TransferState? transferState,
   double? transferProgress,
   String? fileName,
@@ -20,7 +20,8 @@ MessageRow msg({
   id: 'm1',
   outgoing: outgoing,
   kind: kind,
-  body: body,
+  // Only text has a body by default; on a photo it would be a caption.
+  body: body ?? (kind == MessageKind.text ? 'hi' : ''),
   createdAt: DateTime(2026, 12, 13, 14, 5),
   delivery: delivery,
   isRead: false,
@@ -164,6 +165,39 @@ void main() {
       quoteText(msg(kind: MessageKind.call, outgoing: false, callVideo: true)),
       'Missed video call',
     );
+  });
+
+  test('a photo or video with a caption is quoted and previewed by it', () {
+    final captioned = msg(kind: MessageKind.image, body: 'Sunset');
+    expect(captionOf(captioned), 'Sunset');
+    expect(quoteText(captioned), 'Sunset');
+    expect(previewOf(captioned), (Icons.image_outlined, 'Sunset'));
+    expect(previewOf(msg(kind: MessageKind.video, body: 'Clip')).$2, 'Clip');
+    expect(captionOf(msg(kind: MessageKind.image, body: '')), isNull);
+    // Text messages have a body, not a caption.
+    expect(captionOf(msg()), isNull);
+  });
+
+  testWidgets('a caption shows under the photo', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AirChatTheme.light(),
+        home: Scaffold(
+          body: MessageBubble(
+            msg: msg(
+              kind: MessageKind.image,
+              body: 'Sunset at the lake',
+              fileName: 'a.jpg',
+            ),
+          ),
+        ),
+      ),
+    );
+    final caption = find.text('Sunset at the lake');
+    expect(caption, findsOneWidget);
+    // Below the 240-pixel picture.
+    final top = tester.getTopLeft(find.byType(MessageBubble)).dy;
+    expect(tester.getTopLeft(caption).dy, greaterThan(top + 240));
   });
 
   testWidgets('a call shows its type and how it went', (tester) async {

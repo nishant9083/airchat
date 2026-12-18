@@ -69,7 +69,9 @@ const maxAlbumSize = 10;
 bool albumable(MessageRow msg) =>
     (msg.kind == MessageKind.image || msg.kind == MessageKind.video) &&
     msg.deletedAt == null &&
-    msg.replyToId == null;
+    msg.replyToId == null &&
+    // Like WhatsApp, a photo with a caption stands on its own.
+    msg.body.isEmpty;
 
 /// Groups [newestFirst] (the order the list shows them, bottom up) into
 /// entries, also newest first.

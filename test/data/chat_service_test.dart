@@ -18,6 +18,7 @@ class FakeTransport implements ChatTransport {
   final sentTexts = <(String, String, String)>[];
   final sentFiles = <(String, String, String)>[];
   final sentFileTypes = <String?>[];
+  final sentCaptions = <String?>[];
   final receiptEvents = StreamController<Map<String, dynamic>>.broadcast();
   final connected = StreamController<String>.broadcast();
   final sentReceipts = <(String, String, List<String>)>[];
@@ -95,9 +96,11 @@ class FakeTransport implements ChatTransport {
     String filePath,
     String fileName, {
     String? fileType,
+    String? caption,
   }) async {
     if (fail) throw const SocketException('down');
     sentFileTypes.add(fileType);
+    sentCaptions.add(caption);
     if (interrupt) {
       online.remove(peerId);
       throw const TransferInterrupted('connection closed');
@@ -511,6 +514,50 @@ void main() {
       kind: MessageKind.image,
     );
     expect(transport.sentFileTypes, ['sticker', null]);
+  });
+
+  test('a caption is stored with the photo and sent with it', () async {
+    final photo = File(p.join(tmp.path, 'p.jpg'))..writeAsBytesSync([1]);
+    await service.sendAttachment(
+      'bob',
+      sourcePath: photo.path,
+      name: 'p.jpg',
+      kind: MessageKind.image,
+      caption: '  Look at this  ',
+    );
+    await service.sendAttachment(
+      'bob',
+      sourcePath: photo.path,
+      name: 'p.jpg',
+      kind: MessageKind.image,
+    );
+    expect(transport.sentCaptions, ['Look at this', null]);
+    final rows = await repo.watchConversation('bob').first;
+    expect(rows.map((m) => m.body), containsAll(['Look at this', '']));
+  });
+
+  test('incoming captions are kept, cleaned and capped', () async {
+    for (final (id, caption) in <(String, Object?)>[
+      ('c1', '  hello  '),
+      ('c2', 42),
+      ('c3', '   '),
+      ('c4', 'x' * (maxCaptionLength + 50)),
+    ]) {
+      transport.files.add({
+        'from': 'bob',
+        'fileName': '$id.jpg',
+        'filePath': '/r/$id.jpg',
+        'fileType': 'image',
+        'timestamp': id,
+        'caption': caption,
+      });
+    }
+    await Future<void>.delayed(Duration.zero);
+    await service.idle;
+    expect((await repo.find('bob', 'c1'))!.body, 'hello');
+    expect((await repo.find('bob', 'c2'))!.body, '');
+    expect((await repo.find('bob', 'c3'))!.body, '');
+    expect((await repo.find('bob', 'c4'))!.body, hasLength(maxCaptionLength));
   });
 
   test('incoming files: stickers kept, other kinds become files', () async {

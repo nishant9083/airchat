@@ -135,6 +135,26 @@ after the thumbnails) opens the gallery again and appends what wasn't
 picked yet. The send button shows the count. Videos show their first
 frame; they aren't played here.
 
+### Captions
+
+Under the preview, **Add a caption…** gives the current photo or video a
+caption; each item keeps its own (swipe to another and the field shows
+that one's). Captions are trimmed and kept to 1,024 characters
+(`maxCaptionLength`, `cleanCaption` in `chat_service.dart`); an empty one
+means none. The caption is the message's `body`, so it shows:
+
+- **in the chat** under the picture, in the same bubble;
+- **in the viewer** at the bottom (above a video's controls), hidden with
+  the top bar when you tap;
+- **in the chat list and reply quotes** instead of "Photo" / "Video";
+- **in search**, which looks through captions as well as text.
+
+A captioned photo or video stands on its own instead of joining an album,
+like WhatsApp. Captions travel in the file offer (`caption`, see
+[protocol 4.6](../transport/protocol.md#46-file-transfer-v2)), so 1.x
+devices get the photo without it. Documents, audio, drag and drop and paste
+send without captions.
+
 Files go out in the order shown, each as its own message through
 `ChatService.sendAttachment` (so each has its own progress, retry and
 cancel), and photos and videos show as an **album**. If the platform
@@ -154,7 +174,8 @@ so they work with every version, 1.x devices included. Messages form an
 album when they are, in a row:
 
 - photos or videos (GIFs included; not stickers, files or voice notes),
-- from the same side, not replies and not deleted,
+- from the same side, not replies, not deleted and without a
+  [caption](#captions),
 - each at most **2 minutes** after the one before (on the receiving side
   each arrives after the one before it finished, so the gap allows for
   transfers), and on the same day.
