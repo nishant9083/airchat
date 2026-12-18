@@ -10,6 +10,7 @@ import 'package:airchat/data/repositories/message_repository.dart';
 import 'package:airchat/data/repositories/peer_repository.dart';
 import 'package:airchat/data/transfer_meter.dart';
 import 'package:airchat/shared/emoji/emoji_text.dart';
+import 'package:airchat/shared/format/message_format.dart';
 import 'package:airchat/transport/transfer_progress.dart';
 import 'package:drift/drift.dart';
 import 'package:path/path.dart' as p;
@@ -269,7 +270,7 @@ class ChatService {
         ),
       );
       if (!hooks.isInForeground()) {
-        await hooks.notifyMessage(name ?? 'New message', text);
+        await hooks.notifyMessage(name ?? 'New message', plainMessage(text));
       }
     }
     // Acknowledge duplicates too: the sender resends until it gets a receipt.
@@ -386,10 +387,12 @@ class ChatService {
       mode: InsertMode.insertOrIgnore,
     );
     if (!hooks.isInForeground()) {
-      await hooks.notifyMessage(
-        name ?? 'New file',
-        cleanCaption(event['caption']) ?? fileName ?? 'File',
-      );
+      await hooks.notifyMessage(name ?? 'New file', switch (cleanCaption(
+        event['caption'],
+      )) {
+        final c? => plainMessage(c),
+        _ => fileName ?? 'File',
+      });
     }
   }
 

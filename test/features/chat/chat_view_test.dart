@@ -147,6 +147,53 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('formatted text shows styled, without its markers', (
+    tester,
+  ) async {
+    await pumpChat(
+      tester,
+      seed: () => repo.insert(
+        textMessage(
+          'bob',
+          'f1',
+          at: DateTime(2026, 12, 13, 10, 3),
+          body: 'Bring *snacks* please',
+        ),
+      ),
+    );
+    final bubble = find.byWidgetPredicate(
+      (w) => w is RichText && w.text.toPlainText() == 'Bring snacks please',
+    );
+    expect(bubble, findsOneWidget);
+    final span = tester.widget<RichText>(bubble).text as TextSpan;
+    final bold = [
+      for (final s
+          in span.children!.first is TextSpan
+              ? (span.children!.first as TextSpan).children ?? const []
+              : const <InlineSpan>[])
+        s,
+    ].cast<TextSpan>().firstWhere((s) => s.text == 'snacks');
+    expect(bold.style!.fontWeight, FontWeight.w700);
+    await unmount(tester);
+  });
+
+  testWidgets('Ctrl+B bolds the selected text in the field (desktop)', (
+    tester,
+  ) async {
+    await pumpChat(tester);
+    final field = find.byType(TextField);
+    await tester.enterText(field, 'say hello');
+    final controller = tester.widget<TextField>(field).controller!;
+    controller.selection = const TextSelection(baseOffset: 4, extentOffset: 9);
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(controller.text, 'say *hello*');
+    await unmount(tester);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
   testWidgets('the first message of a day sits at its side, not centred', (
     tester,
   ) async {
@@ -319,10 +366,9 @@ void main() {
     );
     await settle(tester);
     expect(tester.widget<Text>(find.text('🔥')).style?.fontSize, 52);
-    expect(
-      tester.widget<Text>(find.text('helo')).style?.fontSize,
-      lessThan(20),
-    );
+    // Normal text is drawn as a formatted span.
+    final helo = tester.widget<Text>(find.text('helo'));
+    expect((helo.style ?? helo.textSpan!.style)?.fontSize, lessThan(20));
     await unmount(tester);
   });
 

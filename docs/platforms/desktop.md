@@ -54,6 +54,8 @@ Settings → Help → Keyboard shortcuts).
 | Ctrl+K | Search the list |
 | Ctrl+F | Search in the open chat |
 | Ctrl+V | Paste text, an image or copied files |
+| Ctrl+B / Ctrl+I | Bold / italic for the selected text ([formatting](../features/chat.md#formatting)) |
+| Ctrl+Shift+X / Ctrl+Shift+M | Strikethrough / monospace |
 | Enter | Send |
 | Shift+Enter | New line |
 | Esc | Cancel reply or edit, close search, close the chat |

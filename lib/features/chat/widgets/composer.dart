@@ -15,6 +15,7 @@ import 'package:airchat/features/chat/widgets/composer_button.dart';
 import 'package:airchat/features/chat/widgets/media_send_preview.dart';
 import 'package:airchat/features/chat/widgets/message_bubble.dart';
 import 'package:airchat/shared/emoji/emoji_panel.dart';
+import 'package:airchat/shared/format/message_format.dart';
 import 'package:airchat/shared/widgets/snackbar_util.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:flutter/services.dart';
@@ -64,7 +65,8 @@ class Composer extends ConsumerStatefulWidget {
 }
 
 class _ComposerState extends ConsumerState<Composer> {
-  final _controller = TextEditingController();
+  // Shows *bold*, _italic_ and the rest while typing.
+  final _controller = FormattingTextController();
   final _focus = FocusNode();
   // The connection is kept from the start: leaving the chat while typing
   // sends a last "stopped typing" from dispose, when ref can't be used.
@@ -360,6 +362,24 @@ class _ComposerState extends ConsumerState<Composer> {
       textCapitalization: TextCapitalization.sentences,
       keyboardType: TextInputType.multiline,
       textInputAction: TextInputAction.newline,
+      // Select text for Bold, Italic, Strikethrough and Monospace, as in
+      // WhatsApp.
+      contextMenuBuilder: (context, state) =>
+          AdaptiveTextSelectionToolbar.buttonItems(
+            anchors: state.contextMenuAnchors,
+            buttonItems: [
+              ...state.contextMenuButtonItems,
+              if (!state.textEditingValue.selection.isCollapsed)
+                for (final (label, marker) in formatActions)
+                  ContextMenuButtonItem(
+                    label: label,
+                    onPressed: () {
+                      toggleFormat(_controller, marker);
+                      state.hideToolbar();
+                    },
+                  ),
+            ],
+          ),
       contentInsertionConfiguration: ContentInsertionConfiguration(
         allowedMimeTypes: keyboardImageTypes.keys.toList(),
         onContentInserted: (content) => unawaited(_insertFromKeyboard(content)),
@@ -389,6 +409,15 @@ class _ComposerState extends ConsumerState<Composer> {
           const SingleActivator(LogicalKeyboardKey.numpadEnter): () =>
               unawaited(_sendText()),
           primaryShortcut(LogicalKeyboardKey.keyV): () => unawaited(_paste()),
+          // Formatting, with WhatsApp Desktop's keys.
+          primaryShortcut(LogicalKeyboardKey.keyB): () =>
+              toggleFormat(_controller, '*'),
+          primaryShortcut(LogicalKeyboardKey.keyI): () =>
+              toggleFormat(_controller, '_'),
+          primaryShortcut(LogicalKeyboardKey.keyX, shift: true): () =>
+              toggleFormat(_controller, '~'),
+          primaryShortcut(LogicalKeyboardKey.keyM, shift: true): () =>
+              toggleFormat(_controller, '```'),
         },
         child: field,
       );

@@ -22,6 +22,10 @@ calls). Features marked *updated devices* need this version on both sides.
   quote the original (tap to jump to it); edited messages say so; deleted ones leave a placeholder on both
   devices. Changes made while the other device is away are sent when it
   is back.
+- **Text formatting like WhatsApp:** `*bold*`, `_italic_`, `~strike~`,
+  `` `code` `` and ```` ``` ```` blocks, `-` lists and `>` quotes. The
+  message field shows it as you type; select text to pick Bold, Italic,
+  Strikethrough or Monospace (Ctrl+B / Ctrl+I on desktop).
 - **Captions on photos and videos.** Add one per item in the send
   preview; it shows under the picture, in the viewer, in the chat list,
   and search finds it. Older (1.x) devices get the photo without it.

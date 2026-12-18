@@ -216,6 +216,39 @@ connected. Everything goes through the **outbox**: messages are stored as
 reconnects to the peer by itself when it shows up on the network. Details
 in [storage](../data/storage.md#writing-chatservice).
 
+## Formatting
+
+Messages and captions support WhatsApp's formatting
+(`shared/format/message_format.dart`):
+
+| Type | Shows |
+|---|---|
+| `*bold*` | **bold** |
+| `_italic_` | *italic* |
+| `~strike~` | ~~strikethrough~~ |
+| `` `code` `` | inline monospace |
+| ```` ```block``` ```` | monospace, may span lines; nothing inside is formatted |
+| `- item` or `* item` at a line start | • item |
+| `> text` at a line start | a quote bar before the line |
+
+A marker counts only at a word boundary, as in WhatsApp: it opens after a
+space, punctuation or the start and before a non-space, and closes after a
+non-space and before a space, punctuation or the end, on the same line.
+So `snake_case_names`, `2*3*4` and `* not this *` stay as typed. Bold,
+italic and strikethrough nest (`*_both_*`).
+
+**Typing:** the message field (and the caption field in the send preview)
+shows the formatting live, with the markers faded. Select text for
+**Bold**, **Italic**, **Strikethrough** and **Monospace** in the selection
+menu; on desktop also Ctrl/⌘+B, +I, +Shift+X and +Shift+M. Choosing one
+again on the same selection takes the markers away, and spaces at the ends
+of a selection stay outside them.
+
+**Showing:** bubbles hide the markers. One-line places (the chat list,
+reply quotes, notifications, search results) show the text without
+markers. Copy and edit keep the markers, so the text round-trips. The text
+is sent exactly as typed, so 1.x devices show the markers.
+
 ## Sending a text
 
 `ChatService.sendText`:

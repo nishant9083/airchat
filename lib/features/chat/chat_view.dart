@@ -21,6 +21,7 @@ import 'package:airchat/features/chat/widgets/reaction_bar.dart';
 import 'package:airchat/features/chat/widgets/security_code_dialog.dart';
 import 'package:airchat/features/chat/widgets/swipe_to_reply.dart';
 import 'package:airchat/shared/emoji/emoji_panel.dart';
+import 'package:airchat/shared/format/message_format.dart';
 import 'package:airchat/shared/format/time_format.dart';
 import 'package:airchat/shared/media/voice_playback.dart';
 import 'package:airchat/shared/widgets/peer_avatar.dart';
@@ -968,7 +969,7 @@ class _SearchResults extends StatelessWidget {
         return ListTile(
           title: Text(m.outgoing ? 'You' : name),
           subtitle: Text.rich(
-            _highlightMatch(m.body, query, theme),
+            _highlightMatch(plainMessage(m.body), query, theme),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),

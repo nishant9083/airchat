@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/core/utils/file_names.dart';
 import 'package:airchat/data/chat_service.dart' show maxCaptionLength;
+import 'package:airchat/shared/format/message_format.dart';
 import 'package:airchat/shared/media/video_thumbnail.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -53,7 +54,7 @@ class _MediaSendPreviewState extends State<MediaSendPreview> {
 
   /// Captions typed so far, by path; the field shows the current item's.
   final _captions = <String, String>{};
-  final _caption = TextEditingController();
+  final _caption = FormattingTextController();
 
   @override
   void dispose() {

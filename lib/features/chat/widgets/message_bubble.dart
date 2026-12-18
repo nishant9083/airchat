@@ -7,6 +7,7 @@ import 'package:airchat/data/providers.dart';
 import 'package:airchat/data/transfer_meter.dart';
 import 'package:airchat/features/calls/call_log_text.dart';
 import 'package:airchat/shared/emoji/emoji_text.dart';
+import 'package:airchat/shared/format/message_format.dart';
 import 'package:airchat/shared/format/time_format.dart';
 import 'package:airchat/shared/media/audio_player.dart';
 import 'package:airchat/shared/media/video_thumbnail.dart';
@@ -275,10 +276,10 @@ class ReplyQuote extends ConsumerWidget {
 String quoteText(MessageRow? m) => switch (m) {
   null => 'Original message not available',
   MessageRow(deletedAt: _?) => 'This message was deleted',
-  MessageRow(kind: MessageKind.text) => m.body,
+  MessageRow(kind: MessageKind.text) => plainMessage(m.body),
   MessageRow(kind: MessageKind.image) =>
-    captionOf(m) ?? (isGif(m) ? 'GIF' : 'Photo'),
-  MessageRow(kind: MessageKind.video) => captionOf(m) ?? 'Video',
+    plainCaptionOf(m) ?? (isGif(m) ? 'GIF' : 'Photo'),
+  MessageRow(kind: MessageKind.video) => plainCaptionOf(m) ?? 'Video',
   MessageRow(kind: MessageKind.sticker) => 'Sticker',
   MessageRow(kind: MessageKind.audio) => 'Voice note',
   MessageRow(kind: MessageKind.file) => m.fileName ?? 'File',
@@ -446,9 +447,12 @@ class _Content extends StatelessWidget {
             horizontal: Spacing.m,
             vertical: Spacing.s,
           ),
-          child: Text(
-            msg.body,
-            style: text.bodyLarge?.copyWith(color: foreground),
+          child: Text.rich(
+            formattedMessage(
+              msg.body,
+              style: text.bodyLarge!.copyWith(color: foreground),
+              accent: Theme.of(context).colorScheme.primary,
+            ),
           ),
         );
       // Only inside a bubble when it's a reply (a v1 peer can't send one,
@@ -600,6 +604,10 @@ String? captionOf(MessageRow m) =>
     ? m.body
     : null;
 
+/// [captionOf] without formatting markers, for one-line previews.
+String? plainCaptionOf(MessageRow m) =>
+    captionOf(m) == null ? null : plainMessage(m.body);
+
 /// An image or video: fixed size, rounded, with transfer progress on top,
 /// and its caption below.
 class _Media extends StatelessWidget {
@@ -626,10 +634,13 @@ class _Media extends StatelessWidget {
               Spacing.s,
               Spacing.s,
             ),
-            child: Text(
-              caption,
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                color: DefaultTextStyle.of(context).style.color,
+            child: Text.rich(
+              formattedMessage(
+                caption,
+                style: Theme.of(context).textTheme.bodyLarge!.copyWith(
+                  color: DefaultTextStyle.of(context).style.color,
+                ),
+                accent: Theme.of(context).colorScheme.primary,
               ),
             ),
           ),

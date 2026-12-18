@@ -111,6 +111,7 @@ airchat/
 |---|---|
 | `shared/emoji/` | `emoji_panel.dart` (the themed emoji picker, inline or as a sheet), `emoji_text.dart` (what counts as one emoji; emoji-only messages) |
 | `shared/format/time_format.dart` | Times, dates, last seen and file sizes as shown in the UI |
+| `shared/format/message_format.dart` | WhatsApp-style text formatting: parsing, showing in bubbles, the live-formatting message field, toggling markers on a selection |
 | `shared/layout/window_size.dart` | Material 3 window size classes and `context.windowSize` |
 | `shared/media/audio_player.dart` | Voice-note player bubble |
 | `shared/media/voice_playback.dart` | The chat's voice-note player: one note at a time, survives scrolling |

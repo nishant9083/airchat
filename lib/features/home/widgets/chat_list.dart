@@ -6,6 +6,7 @@ import 'package:airchat/data/repositories/message_repository.dart';
 import 'package:airchat/features/calls/call_log_text.dart';
 import 'package:airchat/features/chat/widgets/message_bubble.dart';
 import 'package:airchat/features/home/widgets/empty_state.dart';
+import 'package:airchat/shared/format/message_format.dart';
 import 'package:airchat/shared/format/time_format.dart';
 import 'package:airchat/shared/widgets/peer_avatar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -260,14 +261,14 @@ class ChatTile extends StatelessWidget {
 (IconData?, String) previewOf(MessageRow? msg) => switch (msg) {
   null => (null, 'No messages yet'),
   MessageRow(deletedAt: _?) => (Icons.block, 'This message was deleted'),
-  MessageRow(kind: MessageKind.text) => (null, msg.body),
+  MessageRow(kind: MessageKind.text) => (null, plainMessage(msg.body)),
   MessageRow(kind: MessageKind.image) =>
     isGif(msg)
-        ? (Icons.gif_box_outlined, captionOf(msg) ?? 'GIF')
-        : (Icons.image_outlined, captionOf(msg) ?? 'Photo'),
+        ? (Icons.gif_box_outlined, plainCaptionOf(msg) ?? 'GIF')
+        : (Icons.image_outlined, plainCaptionOf(msg) ?? 'Photo'),
   MessageRow(kind: MessageKind.video) => (
     Icons.videocam_outlined,
-    captionOf(msg) ?? 'Video',
+    plainCaptionOf(msg) ?? 'Video',
   ),
   MessageRow(kind: MessageKind.sticker) => (
     Icons.sticky_note_2_outlined,
