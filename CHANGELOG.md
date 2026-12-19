@@ -181,6 +181,11 @@ calls). Features marked *updated devices* need this version on both sides.
   with a fake frame length (16 MiB cap).
 
 ### Design
+- **Times on the 12-hour clock** (`2:05 PM`) everywhere, always in the
+  time zone the device is in. Lengths of time read naturally: call lengths
+  as "1 min 5 sec", time left on a transfer as "3 min left", and running
+  times like a clock (`1:02:05` past an hour, for calls, voice notes and
+  videos).
 - **One adaptive layout on every platform.** Phones get a bottom bar,
   tablets a navigation rail, and wide windows the chat list and the open
   chat side by side, with contact info as a third pane on large screens.

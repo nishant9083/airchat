@@ -417,7 +417,7 @@ field, are sent after a confirmation. See
 ## File transfers
 
 While a file is sent or received its status line shows progress, speed and
-time left ("45% · 1.2 MB/s · 12 s left"; speed is a moving average, time
+time left ("45% · 1.2 MB/s · 12 sec left"; speed is a moving average, time
 left appears after a second). The **×** button cancels it, running, paused
 or still waiting to be sent:
 
@@ -546,6 +546,7 @@ Before the first v2 connection there is no key yet, and the dialog says so.
 - `test/features/chat/message_bubble_test.dart`: the status line for each
   delivery state (ticks, waiting, failed with retry, paused at N%),
   bubble taps and long presses, and the chat-list previews.
-- `test/shared/format/time_format_test.dart`: list times, day separators,
-  last seen and sizes.
+- `test/shared/format/time_format_test.dart`: the 12-hour clock, local
+  time zone, list times, day separators, last seen, lengths of time (as a
+  clock and in words, reading stored call lengths) and sizes.
 - `test/features/home/home_shell_test.dart` opens a chat beside the list.

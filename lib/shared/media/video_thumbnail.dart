@@ -1,3 +1,4 @@
+import 'package:airchat/shared/format/time_format.dart';
 import 'package:airchat/shared/media/video_thumbnails.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -71,16 +72,6 @@ class VideoThumbnail extends ConsumerWidget {
       ],
     );
   }
-}
-
-/// `m:ss`, or `h:mm:ss` from an hour.
-String formatDuration(Duration d) {
-  final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
-  if (d.inHours > 0) {
-    final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
-    return '${d.inHours}:$m:$s';
-  }
-  return '${d.inMinutes}:$s';
 }
 
 class _Placeholder extends StatelessWidget {

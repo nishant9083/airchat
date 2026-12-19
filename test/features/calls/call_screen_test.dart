@@ -154,7 +154,7 @@ void main() {
       call.setMedia(
         const CallMediaStatus(link: CallLink.connected, encrypted: true),
       );
-      expect(callStatusLabel(call), matches(RegExp(r'^01:0\d$')));
+      expect(callStatusLabel(call), matches(RegExp(r'^1:0\d$')));
       call.callState = CallState.ringing;
       expect(callStatusLabel(call), 'Incoming call');
       call.callState = CallState.calling;
@@ -177,7 +177,7 @@ void main() {
       expect(find.text('Asha'), findsOneWidget);
       expect(find.text('End-to-end encrypted'), findsOneWidget);
       expect(find.text('Good connection'), findsOneWidget);
-      expect(find.textContaining(RegExp(r'^01:0\d$')), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^1:0\d$')), findsOneWidget);
       expect(find.text('Mute'), findsOneWidget);
       expect(find.text('Speaker off'), findsOneWidget);
       expect(find.text('Hang up'), findsOneWidget);

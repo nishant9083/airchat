@@ -43,7 +43,7 @@ void main() {
   group('status line', () {
     testWidgets('sent, delivered and read ticks', (tester) async {
       await pump(tester, MessageStatusLine(msg: msg()));
-      expect(find.text('14:05'), findsOneWidget);
+      expect(find.text('2:05 PM'), findsOneWidget);
       expect(find.byIcon(Icons.done), findsOneWidget);
 
       await pump(
@@ -66,7 +66,7 @@ void main() {
         MessageStatusLine(msg: msg(delivery: DeliveryStatus.queued)),
       );
       expect(find.text('Waiting for connection'), findsOneWidget);
-      expect(find.text('14:05'), findsNothing);
+      expect(find.text('2:05 PM'), findsNothing);
     });
 
     testWidgets('failed messages offer a retry', (tester) async {
@@ -106,7 +106,7 @@ void main() {
           msg: msg(outgoing: false, delivery: DeliveryStatus.received),
         ),
       );
-      expect(find.text('14:05'), findsOneWidget);
+      expect(find.text('2:05 PM'), findsOneWidget);
       expect(find.byIcon(Icons.done), findsNothing);
     });
   });
@@ -149,7 +149,7 @@ void main() {
     );
     expect(
       previewOf(msg(kind: MessageKind.call, callDuration: '01:02')).$2,
-      'Voice call · 01:02',
+      'Voice call · 1 min 2 sec',
     );
     expect(
       previewOf(msg(kind: MessageKind.call, callVideo: true)).$2,
@@ -211,7 +211,7 @@ void main() {
       msg(kind: MessageKind.call, callVideo: true, callDuration: '03:10'),
     );
     expect(find.text('Video call'), findsOneWidget);
-    expect(find.text('03:10'), findsOneWidget);
+    expect(find.text('3 min 10 sec'), findsOneWidget);
     expect(find.byIcon(Icons.videocam_outlined), findsOneWidget);
 
     await show(msg(kind: MessageKind.call, outgoing: false));

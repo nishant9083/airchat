@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:airchat/core/logging/log.dart';
-import 'package:airchat/shared/media/video_thumbnail.dart';
+import 'package:airchat/shared/format/time_format.dart';
 import 'package:airchat/shared/media/video_thumbnails.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

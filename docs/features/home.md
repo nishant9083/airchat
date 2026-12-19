@@ -78,7 +78,7 @@ before closing the app.
   [troubleshooter](troubleshooter.md).
 - **Calls** (`callLogProvider`): voice and video calls, outgoing, incoming,
   missed (in red) and not answered, with duration and time ("Video call ·
-  02:00", "Missed voice call"). Tapping opens the chat; the button at the
+  2 min", "Voice call · 1 min 5 sec", "Missed voice call"). Tapping opens the chat; the button at the
   end (a phone or a camera) calls back the same way.
 
 Opening a chat with a device that is on the network but not connected

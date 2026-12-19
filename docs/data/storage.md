@@ -78,7 +78,7 @@ One row per peer that has connected with protocol v2.
 | `file_size` | int, nullable | bytes |
 | `transfer_state` | text enum `TransferState`, nullable | `inProgress`, `completed`, `failed`, `canceled`, `paused` (connection dropped; continues on reconnect) |
 | `transfer_progress` | real, nullable | 0.0–1.0 |
-| `call_duration` | text, nullable | `mm:ss` for answered calls |
+| `call_duration` | text, nullable | For answered calls: `m:ss` or `h:mm:ss` (older rows `mm:ss`); shown in words, e.g. "1 min 5 sec" |
 | `call_video` | bool, default false | a video call (schema 4); calls logged before schema 4 count as voice |
 | `reply_to_id` | text, nullable | the message this one answers (schema 2) |
 | `edited_at` | datetime, nullable | when the author last edited the text (schema 2) |

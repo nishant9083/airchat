@@ -154,7 +154,7 @@ void main() {
     );
     await settle(tester);
 
-    expect(find.textContaining('Video call · 02:00'), findsOneWidget);
+    expect(find.textContaining('Video call · 2 min'), findsOneWidget);
     expect(find.textContaining('Missed voice call'), findsOneWidget);
     // Calling back uses the same type of call.
     expect(find.byTooltip('Video call Bob'), findsOneWidget);

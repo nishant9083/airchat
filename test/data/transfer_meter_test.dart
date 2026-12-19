@@ -83,7 +83,7 @@ void main() {
           remaining: Duration(seconds: 12),
         ),
       ),
-      '2.0 MB/s · 12 s left',
+      '2.0 MB/s · 12 sec left',
     );
     expect(
       describeRate(
@@ -92,7 +92,7 @@ void main() {
           remaining: Duration(minutes: 75),
         ),
       ),
-      '1.0 KB/s · 1 h 15 min left',
+      '1.0 KB/s · 1 hr 15 min left',
     );
   });
 }

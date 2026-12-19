@@ -5,6 +5,7 @@ import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/core/storage/media_folders.dart';
 import 'package:airchat/core/storage/storage_paths.dart';
 import 'package:airchat/features/chat/widgets/composer_button.dart';
+import 'package:airchat/shared/format/time_format.dart';
 import 'package:airchat/shared/widgets/snackbar_util.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -194,12 +195,7 @@ class _AudioRecorderWidgetState extends State<AudioRecorderWidget>
     if (mounted) SnackbarUtil.show(context, message: message);
   }
 
-  String _formatDuration(Duration duration) {
-    String twoDigits(int n) => n.toString().padLeft(2, '0');
-    final minutes = twoDigits(duration.inMinutes.remainder(60));
-    final seconds = twoDigits(duration.inSeconds.remainder(60));
-    return '$minutes:$seconds';
-  }
+  String _formatDuration(Duration duration) => formatDuration(duration);
 
   void _showRecordingBottomSheet() {
     showModalBottomSheet<void>(

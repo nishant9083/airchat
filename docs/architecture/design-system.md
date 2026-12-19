@@ -90,6 +90,25 @@ if (context.windowSize.showsTwoPanes) { ... }
 
 So a narrow desktop window gets the phone layout and a tablet the wide one.
 
+## Times and lengths of time
+
+All in `shared/format/time_format.dart`, so every screen says it the same
+way:
+
+- **Time of day:** 12-hour clock, `2:05 PM`, always in the device's
+  current time zone (times are stored as instants and converted to local
+  time when shown).
+- **Dates:** `Today`, `Yesterday`, the weekday this week, `3 December` this
+  year, else `3 December 2025` (day separators); `3/12/2026` in lists.
+- **A running time or a media length** (call timer, voice notes, video
+  length and seek bar): like a clock, `0:42`, `12:05`, `1:02:05`.
+- **An amount of time in words** (call lengths in the log, time left on a
+  transfer): `45 sec`, `3 min 20 sec`, `1 hr 5 min`; estimates drop the
+  seconds once over a minute (`3 min left`).
+
+File names made from a time (photos, voice notes) keep a sortable 24-hour
+stamp; they aren't shown as times.
+
 ## Accessibility
 
 - Every screen keeps to Flutter's accessibility guidelines, checked in

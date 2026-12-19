@@ -42,7 +42,7 @@ call is answered (`callStatusLabel`):
 | calling | Calling…, or Video calling… |
 | ringing | Incoming call, or Incoming video call |
 | inCall, media starting | Connecting… |
-| inCall, media connected | the duration (mm:ss, from when the call was answered) |
+| inCall, media connected | the running time (`0:42`, `12:05`, `1:02:05`, from when the call was answered) |
 | inCall, link lost | Reconnecting… (keeps trying; see [When the network drops](#when-the-network-drops)) |
 | inCall, audio never started | No audio, plus the reason in a card (e.g. microphone permission off) |
 | ended | Call ended, or why: No answer, Missed call, Call ended: connection lost, … is no longer reachable (for 2 s, then the screen closes) |

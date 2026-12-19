@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:airchat/app/theme/chat_colors.dart';
 import 'package:airchat/app/theme/tokens.dart';
+import 'package:airchat/shared/format/time_format.dart';
 import 'package:airchat/shared/media/voice_playback.dart';
 import 'package:airchat/shared/media/waveform.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -120,11 +121,7 @@ class AudioPlayerWidget extends ConsumerWidget {
   }
 }
 
-String _format(Duration d) {
-  final m = d.inMinutes.toString().padLeft(1, '0');
-  final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
-  return '$m:$s';
-}
+String _format(Duration d) => formatDuration(d);
 
 /// Bars of a voice note; those already played are drawn solid.
 ///

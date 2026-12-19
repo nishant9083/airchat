@@ -89,11 +89,5 @@ String describeRate(TransferRate rate) {
   final speed = '${formatBytes(rate.bytesPerSecond.round())}/s';
   final left = rate.remaining;
   if (left == null) return speed;
-  return '$speed · ${_formatLeft(left)} left';
-}
-
-String _formatLeft(Duration d) {
-  if (d.inHours >= 1) return '${d.inHours} h ${d.inMinutes.remainder(60)} min';
-  if (d.inMinutes >= 1) return '${d.inMinutes} min';
-  return '${d.inSeconds < 1 ? 1 : d.inSeconds} s';
+  return '$speed · ${formatSpan(left, seconds: false)} left';
 }

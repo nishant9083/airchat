@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:developer';
 
 import 'package:airchat/data/providers.dart';
+import 'package:airchat/shared/format/time_format.dart';
 import 'package:airchat/transport/calls/call_media.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:flutter_riverpod/legacy.dart';
@@ -320,11 +321,9 @@ class CallStateProvider extends ChangeNotifier {
   }
 
   /// Utility to get the call duration as a formatted string (mm:ss).
-  String get formattedCallDuration {
-    final duration = callDuration;
-    String twoDigits(int n) => n.toString().padLeft(2, '0');
-    return '${twoDigits(duration.inMinutes)}:${twoDigits(duration.inSeconds % 60)}';
-  }
+  /// The running call time: `0:42`, `12:05`, `1:02:05` (also how it is
+  /// stored in the call log).
+  String get formattedCallDuration => formatDuration(callDuration);
 
   /// Nobody answered: ends the call here and tells the other side (later,
   /// if it is unreachable now). The microphone is released either way.
