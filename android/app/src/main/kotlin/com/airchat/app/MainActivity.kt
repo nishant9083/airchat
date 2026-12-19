@@ -23,7 +23,8 @@ import java.io.FileOutputStream
  * (lib/core/storage/media_library.dart), picture-in-picture for video
  * calls (lib/features/calls/picture_in_picture.dart), and content shared
  * to AirChat from other apps (ShareReceiverActivity,
- * lib/features/share/share_inbox.dart).
+ * lib/features/share/share_inbox.dart), and Back on the home screen sending
+ * the app to the background (lib/app/android/background.dart).
  */
 class MainActivity : FlutterActivity() {
     private var pipChannel: MethodChannel? = null
@@ -65,6 +66,18 @@ class MainActivity : FlutterActivity() {
                     "enter" -> result.success(enterPip())
                     else -> result.notImplemented()
                 }
+            }
+        }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "airchat/app",
+        ).setMethodCallHandler { call, result ->
+            if (call.method == "moveToBack") {
+                // Like the Home button: the app keeps running (and stays
+                // reachable) instead of closing.
+                result.success(moveTaskToBack(true))
+            } else {
+                result.notImplemented()
             }
         }
         MethodChannel(

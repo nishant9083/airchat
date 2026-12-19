@@ -56,6 +56,9 @@ service** with an ongoing notification:
   ("Ready for messages and calls on this network", "Connected to 2 devices").
   Its channel, *Staying reachable*, is silent and low importance, so users
   can hide it in the system settings without stopping the service.
+- **Back doesn't close it.** Back on the home screen moves AirChat to the
+  background like the Home button (`airchat/app` channel, `moveToBack`),
+  so it stays reachable.
 - **Stops when the app is swiped away** (`android:stopWithTask` on the
   service). The network code runs in the app's main isolate, which ends
   with the task, so a service left running would promise reachability it

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:airchat/app/android/background.dart';
 import 'package:airchat/app/providers/connection_state_provider.dart';
 import 'package:airchat/app/router.dart';
 import 'package:airchat/app/shortcuts.dart';
@@ -14,7 +15,6 @@ import 'package:airchat/features/chat/widgets/contact_info.dart';
 import 'package:airchat/features/home/widgets/call_log_list.dart';
 import 'package:airchat/features/home/widgets/chat_list.dart';
 import 'package:airchat/features/home/widgets/empty_state.dart';
-import 'package:airchat/features/home/widgets/exit_popup.dart';
 import 'package:airchat/features/home/widgets/nearby_list.dart';
 import 'package:airchat/features/whats_new/whats_new.dart';
 import 'package:airchat/l10n/l10n.dart';
@@ -272,8 +272,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       _select(HomeTab.chats);
       return;
     }
-    final exit = await showExitDialog(context) ?? false;
-    if (exit) unawaited(SystemNavigator.pop());
+    // Like the Home button: AirChat keeps running and stays reachable.
+    await moveAppToBackground();
   }
 
   Widget _list() => switch (_tab) {

@@ -219,6 +219,9 @@ calls). Features marked *updated devices* need this version on both sides.
   **Shift+Enter** adds a line; **Esc** closes the open chat.
 
 ### Android
+- **Back on the home screen** sends AirChat to the background like the
+  Home button, so it stays reachable (no more "Exit App?" dialog). Swipe it
+  away from recent apps to quit.
 - **Stays reachable in the background.** A foreground service with an
   ongoing notification ("Connected to 2 devices") keeps AirChat running so
   messages and calls arrive while it's in the background. It stops when

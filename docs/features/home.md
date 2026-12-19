@@ -14,7 +14,6 @@ follows the app lifecycle.
 | `features/home/widgets/nearby_list.dart` | **Nearby**: devices on the network, the discovery switch, connect by address |
 | `features/home/widgets/call_log_list.dart` | **Calls**: call history with call-back buttons |
 | `features/home/widgets/empty_state.dart` | Icon, title, explanation and action for empty lists |
-| `features/home/widgets/exit_popup.dart` | "Exit App?" confirmation (closing ends all connections) |
 | `features/home/widgets/connect_by_address_dialog.dart` | **Connect by address**: IP and port of another device, and this device's own addresses to read out |
 
 ## Layout
@@ -38,8 +37,11 @@ The **Chats** destination carries a badge with the total unread count
 (`unreadTotalProvider`). A search bar above each list filters it by name;
 switching destination clears it.
 
-On Android, **Back** on the home screen first returns to Chats, then asks
-before closing the app.
+On Android, **Back** on the home screen first ends a selection, then
+returns to Chats, then sends AirChat to the background like the Home
+button (`lib/app/android/background.dart`, `moveTaskToBack` over the
+`airchat/app` channel). It keeps running and stays reachable; swiping it
+away from recent apps quits.
 
 ## Lists
 
