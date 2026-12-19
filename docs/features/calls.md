@@ -121,6 +121,11 @@ incoming call (over the lock screen) on Android. In the foreground the
 in-app banner rings instead, so it never rings twice. Turned off with
 **Settings → Notifications and calls → Use the phone's call screen**.
 
+Elsewhere (desktop, or with the setting off) a call that rings while
+AirChat is in the background shows a notification. Tapping it brings
+AirChat to the front and, while the call still rings, opens it (the call
+screen or the floating window). See [chat](chat.md#notifications).
+
 `SystemCallBridge` keeps the two in step:
 
 - **Shown** when the call starts ringing, if the setting is on and the

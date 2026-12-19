@@ -14,6 +14,28 @@ struct _MyApplication {
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
+// Gives AirChat's windows its icon (taskbar, dock, Alt-Tab). Desktops
+// otherwise look for an installed .desktop file, which running the AppImage
+// or the tarball doesn't install. Read from the Flutter assets next to the
+// executable; scaled down, since X11 passes window icons as raw pixels.
+// GNOME on Wayland ignores window icons. See docs/platforms/linux.md.
+static void set_window_icon(GtkWindow* window) {
+  g_autofree gchar* exe = g_file_read_link("/proc/self/exe", nullptr);
+  if (exe == nullptr) return;
+  g_autofree gchar* dir = g_path_get_dirname(exe);
+  g_autofree gchar* path = g_build_filename(
+      dir, "data", "flutter_assets", "assets", "icon", "icon.png", nullptr);
+  g_autoptr(GError) error = nullptr;
+  g_autoptr(GdkPixbuf) icon =
+      gdk_pixbuf_new_from_file_at_size(path, 256, 256, &error);
+  if (icon == nullptr) {
+    g_warning("No window icon: %s", error->message);
+    return;
+  }
+  gtk_window_set_default_icon(icon);
+  gtk_window_set_icon(window, icon);
+}
+
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
@@ -48,6 +70,7 @@ static void my_application_activate(GApplication* application) {
   }
 
   gtk_window_set_default_size(window, 1280, 720);
+  set_window_icon(window);
   gtk_widget_show(GTK_WIDGET(window));
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();

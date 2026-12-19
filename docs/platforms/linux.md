@@ -52,6 +52,21 @@ Not done: Flatpak. It needs a manifest with every native dependency
 (`libmpv`, WebRTC) built in the sandbox, plus the network and device
 permissions; worth doing for Flathub.
 
+## Icons
+
+- **Window** (taskbar, dock, Alt-Tab): the runner sets it at start from
+  `data/flutter_assets/assets/icon/icon.png` next to the executable, scaled
+  to 256 px (`set_window_icon` in `linux/runner/my_application.cc`).
+  Desktops otherwise look for an installed `.desktop` file, and running the
+  AppImage or the tarball installs none. GNOME on Wayland ignores window
+  icons and only goes by an installed `.desktop` file: integrate the
+  AppImage (AppImageLauncher, Gear Lever) to get the icon and a menu entry
+  there.
+- **Notifications**: `defaultIcon: AssetsLinuxIcon('assets/icon/icon.png')`
+  in `NotificationUtil`; the plugin resolves it inside `data/flutter_assets`
+  through `/proc/self/exe`, so it works from the AppImage mount too.
+- **Tray**: `tray_manager` is given the same PNG.
+
 ## App identity
 
 GTK application id `com.airchat.app` (`linux/CMakeLists.txt`), matching

@@ -104,8 +104,14 @@ class ChatHooks {
   /// Whether the conversation with this peer is on screen.
   final bool Function(String peerId) isChatOpen;
   final bool Function() isInForeground;
-  final Future<void> Function(String title, String body) notifyMessage;
-  final Future<void> Function(String callerName) notifyIncomingCall;
+
+  /// A message or file from [peerId] arrived while in the background.
+  final Future<void> Function(String peerId, String title, String body)
+  notifyMessage;
+
+  /// [peerId] is calling while AirChat is in the background.
+  final Future<void> Function(String peerId, String callerName)
+  notifyIncomingCall;
 
   /// A received file finished arriving at [path] (to show photos and videos
   /// in the gallery).
@@ -113,8 +119,8 @@ class ChatHooks {
 
   static bool _never(String _) => false;
   static bool _always() => true;
-  static Future<void> _noNotify(String _, String _) async {}
-  static Future<void> _noCall(String _) async {}
+  static Future<void> _noNotify(String _, String _, String _) async {}
+  static Future<void> _noCall(String _, String _) async {}
   static Future<void> _noMedia(String _, MessageKind _) async {}
 }
 
@@ -246,7 +252,7 @@ class ChatService {
       // Signalling only; ConnectionService turns it into call events and the
       // call log is written when the call ends.
       if (text == '__CALL_INVITE__' && !hooks.isInForeground()) {
-        await hooks.notifyIncomingCall(name ?? 'Unknown');
+        await hooks.notifyIncomingCall(peerId, name ?? 'Unknown');
       }
       return;
     }
@@ -270,7 +276,11 @@ class ChatService {
         ),
       );
       if (!hooks.isInForeground()) {
-        await hooks.notifyMessage(name ?? 'New message', plainMessage(text));
+        await hooks.notifyMessage(
+          peerId,
+          name ?? 'New message',
+          plainMessage(text),
+        );
       }
     }
     // Acknowledge duplicates too: the sender resends until it gets a receipt.
@@ -387,12 +397,14 @@ class ChatService {
       mode: InsertMode.insertOrIgnore,
     );
     if (!hooks.isInForeground()) {
-      await hooks.notifyMessage(name ?? 'New file', switch (cleanCaption(
-        event['caption'],
-      )) {
-        final c? => plainMessage(c),
-        _ => fileName ?? 'File',
-      });
+      await hooks.notifyMessage(
+        peerId,
+        name ?? 'New file',
+        switch (cleanCaption(event['caption'])) {
+          final c? => plainMessage(c),
+          _ => fileName ?? 'File',
+        },
+      );
     }
   }
 

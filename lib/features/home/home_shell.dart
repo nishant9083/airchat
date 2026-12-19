@@ -12,6 +12,7 @@ import 'package:airchat/data/repositories/message_repository.dart';
 import 'package:airchat/features/chat/chat_view.dart';
 import 'package:airchat/features/chat/widgets/chat_dialogs.dart';
 import 'package:airchat/features/chat/widgets/contact_info.dart';
+import 'package:airchat/features/home/open_chat_requests.dart';
 import 'package:airchat/features/home/widgets/call_log_list.dart';
 import 'package:airchat/features/home/widgets/chat_list.dart';
 import 'package:airchat/features/home/widgets/empty_state.dart';
@@ -97,6 +98,23 @@ class _HomeShellState extends ConsumerState<HomeShell> {
         (_) => unawaited(maybeShowWhatsNew(context)),
       );
     }
+    // Chats asked for from outside (a tapped notification), including one
+    // asked for before this screen was built.
+    ref.listenManual(
+      openChatRequestsProvider,
+      (_, _) => _openRequested(),
+      fireImmediately: true,
+    );
+  }
+
+  void _openRequested() {
+    final peerId = ref.read(openChatRequestsProvider).take();
+    if (peerId == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _select(HomeTab.chats);
+      unawaited(_open(peerId));
+    });
   }
 
   @override

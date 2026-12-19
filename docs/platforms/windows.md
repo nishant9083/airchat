@@ -21,8 +21,27 @@ Switch it to Private in the network settings.
 ## Notifications
 
 Toast notifications use the app user model id `com.airchat.app` and a fixed
-GUID (`NotificationUtil._windowsGuid`). Don't change the GUID: Windows uses it
+GUID (`NotificationUtil.windowsGuid`). Don't change the GUID: Windows uses it
 to recognise the app, and v1.0 generated a new one on every launch.
+
+- **Icon.** The zip build registers the icon as an absolute path to
+  `data\flutter_assets\assets\icon\icon.png` next to `airchat.exe`; Windows
+  shows no icon for a relative path. MSIX installs use the package logo
+  (`msix_config.logo_path`).
+- **Clicks.** Windows hands a click to the COM class named by the GUID. While
+  AirChat runs, the notifications plugin registers that class itself. To
+  start AirChat when it isn't running, the MSIX manifest declares it
+  (`msix_config.toast_activator`) and the zip build writes
+  `HKCU\Software\Classes\CLSID\{GUID}\LocalServer32` on every start
+  (`WindowsToastActivator`). Either way Windows starts `airchat.exe` with
+  `----AppNotificationActivationServer`, which the app ignores; the click
+  arrives through the plugin. What a click opens is in
+  [chat](../features/chat.md#notifications).
+- **Clearing.** AirChat clears its notifications when it comes back to the
+  foreground, but only if it showed one since the last clear. The plugin's
+  native clear can throw a C++ exception it doesn't catch, which ends the
+  process (seen with the zip build, during calls, when the window regained
+  focus again and again).
 
 ## Build requirements
 

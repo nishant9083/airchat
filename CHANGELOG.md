@@ -63,6 +63,9 @@ calls). Features marked *updated devices* need this version on both sides.
 - **Delete chat** offers to delete the chat's media from the device.
 - **Message notifications** switch in Settings, honoured on every
   platform.
+- **Tapping a notification opens the chat**, or the call while it still
+  rings. On desktop it also brings AirChat back from the tray, and on
+  Windows a click starts AirChat if it isn't running.
 
 ### Calls
 - **Encrypted voice calls (WebRTC).** Calls between updated devices use
@@ -271,6 +274,11 @@ calls). Features marked *updated devices* need this version on both sides.
   missing its camera, microphone, photo library and local network
   descriptions; Windows treated the app as new on every launch for
   notifications.
+- On Linux, notifications and the app window (taskbar, Alt-Tab) had no
+  AirChat icon.
+- On Windows, notifications had no AirChat icon, clicking one did nothing,
+  and AirChat could close by itself when its window came back to the
+  front (often during calls).
 
 ### Under the hood
 - Flutter 3.50 and Dart 3.14; all dependencies on current major versions.

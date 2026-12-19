@@ -144,8 +144,10 @@ void main() {
       hooks: ChatHooks(
         isInForeground: () => foreground,
         isChatOpen: (id) => id == openChat,
-        notifyMessage: (title, body) async => notified.add('$title: $body'),
-        notifyIncomingCall: (name) async => notified.add('call: $name'),
+        notifyMessage: (peerId, title, body) async =>
+            notified.add('$peerId $title: $body'),
+        notifyIncomingCall: (peerId, name) async =>
+            notified.add('call $peerId: $name'),
       ),
     )..start();
   });
@@ -194,7 +196,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       await service.idle;
       expect((await repo.find('bob', '2'))!.isRead, isFalse);
-      expect(notified, ['Bob: b']);
+      expect(notified, ['bob Bob: b']);
     },
   );
 
@@ -212,7 +214,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       await service.idle;
       expect(await repo.watchChatList().first, isEmpty);
-      expect(notified, ['call: Bob']);
+      expect(notified, ['call bob: Bob']);
     },
   );
 

@@ -478,6 +478,26 @@ the background, and only if **Message notifications** is on in
 `connectionStateProvider.inChatUserId`; messages arriving there while the
 app is in the foreground are marked read straight away.
 
+**Tapping a notification** brings AirChat to the front (on desktop, also
+out of the tray) and opens what it is about. The payload says what:
+`chat=<peerId>` for messages and files, `call=<peerId>` for incoming calls
+(`NotificationTarget`).
+
+- A message notification opens that chat: beside the list on wide windows,
+  as a page otherwise. Other pages close first, except the full calling
+  screen, which stays.
+- A call notification opens the call while it is still ringing.
+- A tap that launched the app is handled once the first frame is up
+  (`getNotificationAppLaunchDetails` on Android, iOS and macOS; on Windows
+  the plugin reports it like any tap). Nothing opens while the first-run
+  welcome is still due.
+
+`NotificationUtil` queues taps (`tapped`, `nextTap`) because they can come
+before the UI exists. `NotificationTapListener` (in `AirChatRoot`) handles
+them, and asks the home screen to open a chat through
+`openChatRequestsProvider`. Starting AirChat from a click when it isn't
+running needs extra setup on Windows; see [Windows](../platforms/windows.md#notifications).
+
 ## Security notices and the security code
 
 If a known contact connects with a different identity key, or tries to

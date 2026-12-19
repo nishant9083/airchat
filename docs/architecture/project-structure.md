@@ -26,6 +26,7 @@ airchat/
 | `main.dart` (in `lib/`) | Entry point: `bootstrap()`, then `runApp` inside the Riverpod container |
 | `app/bootstrap.dart` | Initialises media, settings, database (with the one-time v1 import), the transport, notifications and `ChatService`; returns the `ProviderContainer` |
 | `app/app.dart` | `AirChatRoot`, `AirChatApp` (`MaterialApp.router`), in-call banner host |
+| `app/notification_tap_listener.dart` | `NotificationTapListener`: brings AirChat to the front and opens the chat or call of a tapped notification ([chat](../features/chat.md#notifications)) |
 | `app/router.dart` | go_router routes, `routerProvider`, `AppRoutes`, typed `context.open…` helpers ([docs](navigation.md)) |
 | `app/shortcuts.dart` | `primaryShortcut` (Ctrl or ⌘), the shortcut list and its dialog ([desktop](../platforms/desktop.md)) |
 | `app/android/keep_alive.dart`, `keep_alive_host.dart` | Android foreground service that keeps AirChat reachable in the background ([android](../platforms/android.md#staying-reachable-in-the-background)) |
@@ -46,7 +47,8 @@ airchat/
 | `core/logging/log.dart` | `log()`: DevTools log, plus console (so `adb logcat` / `flutter logs`) in debug builds |
 | `core/crypto/device_identity.dart` | This install's Ed25519 identity key, and `safetyNumber` ([docs](../security/encryption.md#identity-keys)) |
 | `core/crypto/identity_store.dart` | `IdentityStore`: loads the identity key from the keystore, moves it out of the settings file, falls back when no keystore works |
-| `core/notifications/notification_util.dart` | Local notifications for messages and incoming calls |
+| `core/notifications/notification_util.dart` | Local notifications for messages and incoming calls; `NotificationTarget` (what a tap opens) and the queue of taps |
+| `core/notifications/windows_toast_activator.dart` | `WindowsToastActivator`: registers the zip build so a notification click can start it ([windows](../platforms/windows.md#notifications)) |
 | `core/storage/hive_boxes.dart` | Settings box and keys; opening the v1 history box for the import |
 | `core/storage/secret_store.dart` | `SecretStore`: `PlatformSecretStore` (flutter_secure_storage) and `BoxSecretStore` (Hive fallback) |
 | `core/storage/storage_paths.dart` | The app's files folder on each platform |
@@ -99,7 +101,7 @@ airchat/
 
 | Folder | Contents |
 |---|---|
-| `features/home/` | `home_screen.dart` (discovery, lifecycle), `home_shell.dart` (adaptive layout), `troubleshoot_page.dart` ("can't see a device?"), `widgets/` (chat list, nearby list, call log, empty state, exit and connect-by-address dialogs) |
+| `features/home/` | `home_screen.dart` (discovery, lifecycle), `home_shell.dart` (adaptive layout), `open_chat_requests.dart` (chats asked for from outside, such as a tapped notification), `troubleshoot_page.dart` ("can't see a device?"), `widgets/` (chat list, nearby list, call log, empty state, exit and connect-by-address dialogs) |
 | `features/chat/` | `chat_view.dart` (the conversation, page or pane), `chat_screen.dart` (as a page), `open_attachment.dart`, `media_selection.dart` (pickers, several at once, and `sendFiles`), `albums.dart` (photos sent together grouped into albums), `send_files.dart` (drop and paste: confirm and send), `typing.dart` (typing indicator), `reaction_usage.dart` (the quick-reaction bar's most used emoji), `gallery/` (per-chat media gallery), `widgets/` (message bubble, album bubble, composer and its button, attach sheet, send preview, reaction bar, swipe to reply, contact info (side pane or `ContactInfoPage`), dialogs, audio recorder, security code dialog) |
 | `features/calls/` | `calling_screen.dart`, `call_state_provider.dart`, `call_event_listener.dart`, `call_peer.dart` (who a call is with), `call_log_text.dart` (how a logged call is described: voice or video, missed, length), `call_actions.dart` (accept, reject, hang up, mute), `system_call_ui.dart` and `system_call_bridge.dart` (the phone's call screen), `start_call.dart` (start a call from any screen), `call_window.dart` (desktop floating call window and `presentCall`), `picture_in_picture.dart` (Android picture-in-picture for video calls), `widgets/video_call_stage.dart` (the video layout: swap, drag, fit/fill), `widgets/call_overlay_widget.dart` (in-call banner), `widgets/call_media_badges.dart` (status line, encryption and quality badges), `widgets/call_video_view.dart` (video renderer) |
 | `features/qr/` | `contact_code.dart` (what a QR code carries), `use_contact_code.dart` (verify and connect), `qr_flow.dart` (show and scan), `scan_page.dart` (camera) |
