@@ -74,8 +74,10 @@ same database.
 
 `lib/app/desktop/single_instance.dart`, first thing in `bootstrap()`: the
 first instance listens on loopback TCP **40403**. A later one sends
-`airchat:show:<user>`; the first shows its window and answers `ok`, and the
-later one exits before opening any storage.
+`airchat:show:<user>`, plus a tab and a payload when it has something to
+hand over (`share=<file>` for a [share](../features/share.md#windows)); the
+first shows its window, takes the payload and answers `ok`, and the later
+one exits before opening any storage.
 
 - Another user's AirChat on the same machine answers `busy`, and both keep
   running (their LAN ports still clash: one machine, one AirChat user).

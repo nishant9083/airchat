@@ -20,8 +20,10 @@ import java.io.FileOutputStream
  * Hosts the Flutter UI. Networking is all Dart (lib/transport). Small
  * platform channels: video thumbnails (lib/shared/media/video_thumbnails.dart),
  * telling the gallery about received media
- * (lib/core/storage/media_library.dart), and picture-in-picture for video
- * calls (lib/features/calls/picture_in_picture.dart).
+ * (lib/core/storage/media_library.dart), picture-in-picture for video
+ * calls (lib/features/calls/picture_in_picture.dart), and content shared
+ * to AirChat from other apps (ShareReceiverActivity,
+ * lib/features/share/share_inbox.dart).
  */
 class MainActivity : FlutterActivity() {
     private var pipChannel: MethodChannel? = null
@@ -35,6 +37,20 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        val share = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "airchat/share",
+        )
+        share.setMethodCallHandler { call, result ->
+            if (call.method == "takePending") {
+                result.success(SharedInbox.take())
+            } else {
+                result.notImplemented()
+            }
+        }
+        SharedInbox.listener = {
+            Handler(Looper.getMainLooper()).post { share.invokeMethod("available", null) }
+        }
         pipChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "airchat/pip",
@@ -189,5 +205,10 @@ class MainActivity : FlutterActivity() {
         } finally {
             retriever.release()
         }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        SharedInbox.listener = null
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 }

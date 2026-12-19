@@ -23,6 +23,7 @@ import 'package:airchat/data/providers.dart';
 import 'package:airchat/data/repositories/identity_repository.dart';
 import 'package:airchat/data/repositories/message_repository.dart';
 import 'package:airchat/data/repositories/peer_repository.dart';
+import 'package:airchat/features/share/share_inbox.dart';
 import 'package:airchat/features/whats_new/whats_new.dart';
 import 'package:airchat/hive_registrar.g.dart';
 import 'package:airchat/transport/connection_service.dart';
@@ -44,12 +45,31 @@ import 'package:uuid/uuid.dart';
 /// Order matters: storage must be ready before any widget reads it, and the
 /// chat service must be listening before the first message can arrive.
 /// See `docs/architecture/overview.md`.
-Future<ProviderContainer> bootstrap() async {
+///
+/// [args] are the launch arguments: on Windows, `--share=<file>` when
+/// started by "Share → AirChat" (see `ShareInbox`).
+Future<ProviderContainer> bootstrap([List<String> args = const []]) async {
   WidgetsFlutterBinding.ensureInitialized();
+  final shared = ShareInbox.shareArgument(args);
+  // Shares handed over by later instances before the app is up.
+  final early = <String>[];
+  ProviderContainer? ready;
   // Before any storage opens: a second copy must not touch the same files.
   if (DesktopTray.supported) {
     final instance = await SingleInstance.claim(
-      onActivate: () => unawaited(DesktopTray.instance?.show()),
+      payload: shared == null ? null : 'share=$shared',
+      onActivate: (payload) {
+        unawaited(DesktopTray.instance?.show());
+        if (payload != null && payload.startsWith('share=')) {
+          final path = payload.substring('share='.length);
+          final app = ready;
+          if (app == null) {
+            early.add(path);
+          } else {
+            unawaited(app.read(shareInboxProvider).addFromFile(path));
+          }
+        }
+      },
     );
     if (instance == null) exit(0);
   }
@@ -133,6 +153,11 @@ Future<ProviderContainer> bootstrap() async {
     ],
   );
   chat.start();
+  final inbox = container.read(shareInboxProvider);
+  for (final path in [?shared, ...early]) {
+    await inbox.addFromFile(path);
+  }
+  ready = container;
   await DesktopTray.init();
   DesktopTray.instance?.onQuit = () async {
     await chat.stop();

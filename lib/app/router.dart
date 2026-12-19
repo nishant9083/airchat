@@ -10,6 +10,8 @@ import 'package:airchat/features/onboarding/welcome_page.dart';
 import 'package:airchat/features/qr/contact_code.dart';
 import 'package:airchat/features/qr/scan_page.dart';
 import 'package:airchat/features/settings/settings_screen.dart';
+import 'package:airchat/features/share/share_page.dart';
+import 'package:airchat/features/share/shared_content.dart';
 import 'package:airchat/shared/media/viewer/media_item.dart';
 import 'package:airchat/shared/media/viewer/media_viewer.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -55,6 +57,10 @@ abstract final class AppRoutes {
 
   /// Full-screen images or videos; needs [MediaViewerArgs] as `extra`.
   static const media = '/media';
+
+  /// "Send to…" for something another app shared; needs [SharedContent]
+  /// as `extra`.
+  static const share = '/share';
 
   static String chatOf(String peerId) => '/chat/${Uri.encodeComponent(peerId)}';
 
@@ -154,6 +160,12 @@ GoRouter createRouter({
           ContactInfoPage(peerId: state.pathParameters['peerId']!),
     ),
     GoRoute(path: AppRoutes.scan, builder: (_, _) => const ScanCodePage()),
+    GoRoute(
+      path: AppRoutes.share,
+      redirect: (_, state) =>
+          state.extra is SharedContent ? null : AppRoutes.home,
+      builder: (_, state) => SharePage(content: state.extra! as SharedContent),
+    ),
     GoRoute(
       path: AppRoutes.media,
       redirect: (_, state) =>

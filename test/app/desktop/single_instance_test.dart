@@ -17,7 +17,7 @@ void main() {
     final port = await _freePort();
     var activated = 0;
     final first = await SingleInstance.claim(
-      onActivate: () => activated++,
+      onActivate: (_) => activated++,
       port: port,
       user: 'asha',
     );
@@ -25,7 +25,7 @@ void main() {
     expect(first!.isPrimary, isTrue);
 
     final second = await SingleInstance.claim(
-      onActivate: () => fail('the second instance must not activate'),
+      onActivate: (_) => fail('the second instance must not activate'),
       port: port,
       user: 'asha',
     );
@@ -34,7 +34,7 @@ void main() {
 
     // And again: the first keeps answering.
     expect(
-      await SingleInstance.claim(onActivate: () {}, port: port, user: 'asha'),
+      await SingleInstance.claim(onActivate: (_) {}, port: port, user: 'asha'),
       isNull,
     );
     expect(activated, 2);
@@ -47,12 +47,12 @@ void main() {
       final port = await _freePort();
       var activated = 0;
       final asha = await SingleInstance.claim(
-        onActivate: () => activated++,
+        onActivate: (_) => activated++,
         port: port,
         user: 'asha',
       );
       final ravi = await SingleInstance.claim(
-        onActivate: () {},
+        onActivate: (_) {},
         port: port,
         user: 'ravi',
       );
@@ -68,7 +68,7 @@ void main() {
     // Accepts and says nothing.
     squatter.listen((_) {});
     final instance = await SingleInstance.claim(
-      onActivate: () {},
+      onActivate: (_) {},
       port: squatter.port,
       user: 'asha',
     );
@@ -77,11 +77,31 @@ void main() {
     await squatter.close();
   });
 
+  test('a later instance hands its payload over (a share)', () async {
+    final port = await _freePort();
+    final got = <String?>[];
+    final first = await SingleInstance.claim(
+      onActivate: got.add,
+      port: port,
+      user: 'asha',
+    );
+    final second = await SingleInstance.claim(
+      onActivate: (_) => fail('the second instance must not activate'),
+      payload: r'share=C:\Temp\AirChat-share-1.json',
+      port: port,
+      user: 'asha',
+    );
+    expect(second, isNull);
+    await SingleInstance.claim(onActivate: (_) {}, port: port, user: 'asha');
+    expect(got, [r'share=C:\Temp\AirChat-share-1.json', null]);
+    await first!.close();
+  });
+
   test('a stray line on the port does not activate', () async {
     final port = await _freePort();
     var activated = 0;
     final first = await SingleInstance.claim(
-      onActivate: () => activated++,
+      onActivate: (_) => activated++,
       port: port,
       user: 'asha',
     );
@@ -98,13 +118,13 @@ void main() {
   test('after the first instance quits, the next one claims', () async {
     final port = await _freePort();
     final first = await SingleInstance.claim(
-      onActivate: () {},
+      onActivate: (_) {},
       port: port,
       user: 'asha',
     );
     await first!.close();
     final next = await SingleInstance.claim(
-      onActivate: () {},
+      onActivate: (_) {},
       port: port,
       user: 'asha',
     );

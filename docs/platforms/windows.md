@@ -34,7 +34,7 @@ CI builds two, from `flutter build windows --release`:
 
 | File | What |
 |---|---|
-| `AirChat-<version>-windows-x64.msix` | Installer, made by `dart run msix:create` from `msix_config` in `pubspec.yaml` (identity `com.airchat.app`) |
+| `AirChat-<version>-windows-x64.msix` | Installer, made from `msix_config` in `pubspec.yaml` (identity `com.airchat.app`): `dart run msix:build`, then `windows/packaging/add_share_target.ps1`, then `dart run msix:pack` |
 | `AirChat-<version>-windows-x64.zip` | Portable: unzip and run `airchat.exe` |
 
 **Signing.** Without a certificate the MSIX is signed with a test
@@ -48,6 +48,17 @@ its `%LOCALAPPDATA%` writes in a per-package folder. So the MSIX and the zip
 
 Not done: a firewall rule from the installer (Windows still asks on first
 run; MSIX can't add one), launch at startup.
+
+## Share target
+
+The MSIX registers AirChat as a share target, so it shows in the Windows
+share window (any files, text and links). The `msix` package can't declare
+one, so CI patches the built `AppxManifest.xml` with
+`windows/packaging/add_share_target.ps1` between `msix:build` and
+`msix:pack`. The runner (`windows/runner/share_activation.cpp`, C++/WinRT,
+linked with `windowsapp.lib`, C++20) reads the share at start-up. The
+portable zip isn't packaged, so it can't be a share target. See
+[sharing](../features/share.md#windows).
 
 ## App identity
 

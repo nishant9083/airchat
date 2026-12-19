@@ -105,7 +105,8 @@ flutter:
         - asset: assets/fonts/poppins/Poppins-Bold.ttf
           weight: 700
 
-# Windows installer (MSIX), built in CI with `dart run msix:create`.
+# Windows installer (MSIX), built in CI with `dart run msix:build`, then
+# windows/packaging/add_share_target.ps1 (share target), then `msix:pack`.
 # The version comes from `version:` above. Without a certificate it is
 # signed with a test certificate; see docs/platforms/windows.md.
 msix_config:

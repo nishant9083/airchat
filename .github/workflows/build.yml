@@ -172,11 +172,17 @@ jobs:
           if ($env:SIGN -eq 'true' -and $env:CERT_BASE64) {
             $pfx = Join-Path $env:RUNNER_TEMP 'airchat.pfx'
             [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT_BASE64))
-            dart run msix:create --certificate-path $pfx --certificate-password $env:CERT_PASSWORD
+            # The publisher goes into the manifest at build time, so both
+            # steps get the certificate.
+            dart run msix:build --certificate-path $pfx --certificate-password $env:CERT_PASSWORD
+            ./windows/packaging/add_share_target.ps1
+            dart run msix:pack --certificate-path $pfx --certificate-password $env:CERT_PASSWORD
             Remove-Item $pfx
           } else {
             # Test certificate: Windows installs it only once that is trusted.
-            dart run msix:create
+            dart run msix:build
+            ./windows/packaging/add_share_target.ps1
+            dart run msix:pack
           }
           New-Item -ItemType Directory -Force dist | Out-Null
           Move-Item build/windows/x64/runner/Release/AirChat.msix "dist/AirChat-$version-windows-x64.msix"

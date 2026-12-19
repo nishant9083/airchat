@@ -36,7 +36,7 @@ to work on it.
 **Features**
 - [Home](features/home.md) · [Chat](features/chat.md) · [Calls](features/calls.md) ·
   [Settings](features/settings.md) · [QR codes](features/qr.md) ·
-  [Onboarding](features/onboarding.md) ·
+  [Onboarding](features/onboarding.md) · [Sharing to AirChat](features/share.md) ·
   [Troubleshooter](features/troubleshooter.md)
 
 **Platforms**

@@ -132,6 +132,15 @@ button). `onPictureInPictureModeChanged` tells Dart (`changed`), and the
 call screen then shows only the big picture. The window is 9:16, like a
 phone camera. See [calls](../features/calls.md#video-calls).
 
+## Share target
+
+`ShareReceiverActivity` puts AirChat in the share sheet of other apps
+(`ACTION_SEND` / `ACTION_SEND_MULTIPLE`, any type). It's exported,
+translucent and kept out of recents; it copies what was shared into
+`cache/shared/<uuid>/`, queues it and brings AirChat forward. Dart collects
+it over the `airchat/share` channel. See
+[sharing](../features/share.md#android).
+
 ## Known issues / planned
 
 - `MainActivity` stays `singleTop`. The call screen plugin suggests

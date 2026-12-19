@@ -6,6 +6,7 @@ import 'package:airchat/features/calls/call_event_listener.dart';
 import 'package:airchat/features/calls/call_state_provider.dart';
 import 'package:airchat/features/calls/call_window.dart';
 import 'package:airchat/features/calls/widgets/call_overlay_widget.dart';
+import 'package:airchat/features/share/share_listener.dart';
 import 'package:airchat/l10n/l10n.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,8 +16,9 @@ class AirChatRoot extends StatelessWidget {
   const AirChatRoot({super.key});
 
   @override
-  Widget build(BuildContext context) =>
-      const KeepAliveHost(child: CallEventListener(child: AirChatApp()));
+  Widget build(BuildContext context) => const KeepAliveHost(
+    child: CallEventListener(child: ShareListener(child: AirChatApp())),
+  );
 }
 
 class AirChatApp extends ConsumerWidget {

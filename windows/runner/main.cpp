@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include "flutter_window.h"
+#include "share_activation.h"
 #include "utils.h"
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
@@ -21,6 +22,14 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   std::vector<std::string> command_line_arguments =
       GetCommandLineArguments();
+
+  // Started by "Share → AirChat": tell the Dart side where the shared
+  // content is (lib/app/bootstrap.dart).
+  const std::wstring share = ReadShareActivation();
+  if (!share.empty()) {
+    command_line_arguments.push_back("--share=" +
+                                     Utf8FromUtf16(share.c_str()));
+  }
 
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 

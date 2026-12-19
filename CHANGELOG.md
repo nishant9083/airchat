@@ -205,6 +205,11 @@ calls). Features marked *updated devices* need this version on both sides.
 - Accessibility checks (tap targets, labels, contrast) on the main
   screens; app strings are ready for translation.
 
+### Sharing
+- **Share → AirChat** from any app on Android and Windows (MSIX): photos,
+  videos, files, links and text. Choose one or more chats on **Send to…**,
+  edit the message, add captions to photos and videos, send.
+
 ### Desktop
 - Closing the window keeps AirChat running in the **system tray**.
 - **One instance**: opening AirChat again shows the running window.

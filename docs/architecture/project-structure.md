@@ -103,6 +103,7 @@ airchat/
 | `features/qr/` | `contact_code.dart` (what a QR code carries), `use_contact_code.dart` (verify and connect), `qr_flow.dart` (show and scan), `scan_page.dart` (camera) |
 | `features/settings/` | `settings_screen.dart` (`SettingsSection`, the profile card and section list, two panes on wide windows), `settings_sections.dart` (each section's options), `widgets/theme_mode_picker.dart`, `widgets/battery_optimization_tile.dart` |
 | `features/onboarding/` | `welcome_page.dart` (first-run flow) |
+| `features/share/` | Share → AirChat from other apps: `shared_content.dart`, `share_inbox.dart`, `share_listener.dart`, `share_page.dart` ("Send to…") |
 | `l10n/` | ARB strings and generated `AppLocalizations`; `l10n.dart` for `context.l10n` ([localisation](localisation.md)) |
 
 ### Shared UI: `lib/shared/`

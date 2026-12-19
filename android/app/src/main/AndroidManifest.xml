@@ -63,6 +63,29 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- "Share → AirChat" from any app: photos, videos, files, links
+             and text. No UI of its own; it copies what was shared and opens
+             the app, which asks which chats to send it to. Its own empty
+             task affinity keeps it out of the sharing app's task. -->
+        <activity
+            android:name=".ShareReceiverActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="AirChat"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
         <!-- flutter_foreground_task's service; the name must not change.
              stopWithTask: the network code runs in the app's main isolate,
              which ends when the app is swiped away, so the service (and its
