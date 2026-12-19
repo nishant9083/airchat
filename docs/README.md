@@ -17,6 +17,7 @@ to work on it.
 - [Overview](architecture/overview.md): layers, startup sequence, rules between layers
 - [Project structure](architecture/project-structure.md): every folder and file
 - [Navigation](architecture/navigation.md): pages, routes and how to open them
+- [Branding](architecture/branding.md): the logo, app icons and launch screens, and how to regenerate them
 - [Design system](architecture/design-system.md): colours, type, spacing, breakpoints, accessibility
 - [Localisation](architecture/localisation.md): ARB strings, adding a language
 

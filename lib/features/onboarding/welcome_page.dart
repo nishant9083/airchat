@@ -4,6 +4,7 @@ import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/core/notifications/notification_util.dart';
 import 'package:airchat/core/storage/hive_boxes.dart';
 import 'package:airchat/l10n/l10n.dart';
+import 'package:airchat/shared/widgets/airchat_logo.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -102,6 +103,7 @@ class _WelcomePageState extends State<WelcomePage> {
     final Widget content = switch (_step) {
       0 => _Step(
         icon: Icons.wifi_tethering,
+        hero: const AirChatLogo(size: 88),
         title: l10n.welcomeTitle,
         body: l10n.welcomeBody,
         extra: Column(
@@ -219,9 +221,13 @@ class _Step extends StatelessWidget {
     required this.body,
     required this.actions,
     this.extra,
+    this.hero,
   });
 
   final IconData icon;
+
+  /// Shown instead of [icon] (the logo on the first step).
+  final Widget? hero;
   final String title;
   final String body;
   final Widget? extra;
@@ -234,15 +240,17 @@ class _Step extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Center(
-          child: CircleAvatar(
-            radius: 40,
-            backgroundColor: theme.colorScheme.primaryContainer,
-            child: Icon(
-              icon,
-              size: 40,
-              color: theme.colorScheme.onPrimaryContainer,
-            ),
-          ),
+          child:
+              hero ??
+              CircleAvatar(
+                radius: 40,
+                backgroundColor: theme.colorScheme.primaryContainer,
+                child: Icon(
+                  icon,
+                  size: 40,
+                  color: theme.colorScheme.onPrimaryContainer,
+                ),
+              ),
         ),
         const SizedBox(height: Spacing.xl),
         Semantics(

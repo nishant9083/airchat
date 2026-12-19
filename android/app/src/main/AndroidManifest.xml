@@ -40,6 +40,12 @@
     <application
         android:icon="@mipmap/ic_launcher"
         android:label="AirChat">
+        <!-- Status-bar icon of the "staying reachable" notification
+             (flutter_foreground_task); also keeps the drawable in release
+             builds, where message notifications name it from Dart. -->
+        <meta-data
+            android:name="com.airchat.app.NOTIFICATION_ICON"
+            android:resource="@drawable/ic_stat_airchat" />
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"

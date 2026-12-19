@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:airchat/core/logging/log.dart';
+import 'package:airchat/shared/widgets/airchat_logo.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 
@@ -140,6 +141,11 @@ class AndroidKeepAlive implements KeepAlive {
       serviceTypes: [ForegroundServiceTypes.remoteMessaging],
       notificationTitle: _title,
       notificationText: text,
+      // The white silhouette (meta-data in AndroidManifest.xml).
+      notificationIcon: const NotificationIcon(
+        metaDataName: 'com.airchat.app.NOTIFICATION_ICON',
+        backgroundColor: Brand.blue,
+      ),
     );
     if (result is ServiceRequestFailure) throw result.error;
   }

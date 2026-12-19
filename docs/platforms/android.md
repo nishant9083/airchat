@@ -135,6 +135,17 @@ button). `onPictureInPictureModeChanged` tells Dart (`changed`), and the
 call screen then shows only the big picture. The window is 9:16, like a
 phone camera. See [calls](../features/calls.md#video-calls).
 
+## Icons and launch screen
+
+Adaptive launcher icon (`mipmap-anydpi-v26/ic_launcher.xml`): brand blue
+background, white bubble foreground, and a monochrome layer for themed
+icons on Android 13+. Notifications (messages, calls, the "staying
+reachable" one) use `ic_stat_airchat`, a white silhouette Android tints
+blue; the foreground service finds it through the
+`com.airchat.app.NOTIFICATION_ICON` meta-data. The launch screen is the
+white mark on blue, the same in dark mode. All generated; see
+[branding](../architecture/branding.md).
+
 ## Share target
 
 `ShareReceiverActivity` puts AirChat in the share sheet of other apps

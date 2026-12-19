@@ -181,6 +181,12 @@ calls). Features marked *updated devices* need this version on both sides.
   with a fake frame length (16 MiB cap).
 
 ### Design
+- **New logo, icons and launch screens** on every platform, drawn from
+  one source in the brand blue: an Android adaptive icon with a themed
+  (monochrome) version, a white status-bar notification icon, a sharp
+  Windows icon at every size, a macOS-shaped icon, and a blue launch
+  screen that looks the same in dark mode. The logo also shows on the
+  welcome screen and in About.
 - **Times on the 12-hour clock** (`2:05 PM`) everywhere, always in the
   time zone the device is in. Lengths of time read naturally: call lengths
   as "1 min 5 sec", time left on a transfer as "3 min left", and running

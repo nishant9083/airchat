@@ -32,6 +32,8 @@ void main() {
     );
     expect(find.text('Step 1 of 3'), findsOneWidget);
     expect(find.text('No internet or account needed'), findsOneWidget);
+    await tester.ensureVisible(find.text('Get started'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Get started'));
     await tester.pumpAndSettle();
 
@@ -66,6 +68,8 @@ void main() {
       ),
     );
     expect(find.text('Step 1 of 2'), findsOneWidget);
+    await tester.ensureVisible(find.text('Get started'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Get started'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField), 'Bo');
@@ -81,6 +85,8 @@ void main() {
     await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
     await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
     await expectLater(tester, meetsGuideline(textContrastGuideline));
+    await tester.ensureVisible(find.text('Get started'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Get started'));
     await tester.pumpAndSettle();
     await expectLater(tester, meetsGuideline(androidTapTargetGuideline));

@@ -1,13 +1,19 @@
+# App icons for Android, iOS and macOS, from the images in branding/
+# (rendered by tool/brand/generate_brand_test.dart). Windows icons are
+# written by that generator directly. See docs/architecture/branding.md.
 flutter_launcher_icons:
-  android: "launcher_icon"
-  ios: true
-  image_path: "assets/icon/icon.png"
+  image_path: "branding/app_icon.png"
+  android: "ic_launcher"
   min_sdk_android: 21
+  adaptive_icon_background: "#005CAE"
+  adaptive_icon_foreground: "branding/adaptive_foreground.png"
+  # The foreground image already keeps to the safe zone.
+  adaptive_icon_foreground_inset: 0
+  adaptive_icon_monochrome: "branding/adaptive_monochrome.png"
+  ios: true
+  remove_alpha_ios: true
   windows:
-    generate: true
-    image_path: "assets/icon/icon.png"
-    icon_size: 48
+    generate: false
   macos:
     generate: true
-    image_path: "assets/icon/icon.png"
-
+    image_path: "branding/app_icon_macos.png"

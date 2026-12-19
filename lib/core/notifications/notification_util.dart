@@ -1,6 +1,6 @@
 import 'dart:io';
-import 'dart:ui';
 
+import 'package:airchat/shared/widgets/airchat_logo.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 class NotificationUtil {
@@ -16,7 +16,7 @@ class NotificationUtil {
   static Future<void> initialize() async {
     if (_initialized) return;
     const AndroidInitializationSettings androidSettings =
-        AndroidInitializationSettings('@mipmap/ic_launcher');
+        AndroidInitializationSettings('@drawable/ic_stat_airchat');
     final InitializationSettings initSettings = InitializationSettings(
       android: androidSettings,
       // Permission is asked in the welcome flow, after explaining why
@@ -97,9 +97,10 @@ class NotificationUtil {
           channelDescription: 'General notifications',
           importance: Importance.max,
           priority: Priority.high,
-          icon: '@mipmap/ic_launcher',
+          // White silhouette; Android tints it with [color].
+          icon: '@drawable/ic_stat_airchat',
           playSound: true,
-          color: Color(0xFF0072CE),
+          color: Brand.blue,
         );
     final WindowsNotificationDetails
     windowsDetails = WindowsNotificationDetails(

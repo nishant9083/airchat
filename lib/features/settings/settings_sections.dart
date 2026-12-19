@@ -20,6 +20,7 @@ import 'package:airchat/features/settings/settings_screen.dart';
 import 'package:airchat/features/settings/widgets/battery_optimization_tile.dart';
 import 'package:airchat/features/settings/widgets/theme_mode_picker.dart';
 import 'package:airchat/features/whats_new/whats_new.dart';
+import 'package:airchat/shared/widgets/airchat_logo.dart';
 import 'package:airchat/shared/widgets/peer_avatar.dart';
 import 'package:airchat/shared/widgets/snackbar_util.dart';
 import 'package:airchat/transport/connection_service.dart';
@@ -409,6 +410,7 @@ class _HelpSettings extends StatelessWidget {
     const WhatsNewTile(),
     const AboutListTile(
       icon: Icon(Icons.info_outline),
+      applicationIcon: AirChatLogo(size: 56),
       applicationName: 'AirChat',
       applicationLegalese:
           'Private chat, files and calls over your local network.',
