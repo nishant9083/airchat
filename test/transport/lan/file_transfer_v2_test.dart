@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -148,7 +149,12 @@ void main() {
     const chunks = 24;
     final file = await randomFile('video.mp4', chunks * 64 * 1024 - 7);
     var dropped = false;
+    // Chunks already on their way when the connection drops may still be
+    // saved (they arrived intact), so how many were kept depends on timing:
+    // record it rather than assume it.
+    var kept = -1;
     bob.debugOnChunkWritten = (id, index) {
+      kept = index;
       if (index == 5 && !dropped) {
         dropped = true;
         bob.dropConnection('alice');
@@ -173,13 +179,64 @@ void main() {
 
     final result = await done;
     expect(result['status'], TransferStatus.success);
-    expect(resumedAt.first, 6, reason: 'chunks 0–5 were kept');
-    expect(resumedAt.length, chunks - 6);
+    expect(kept, greaterThanOrEqualTo(5));
+    expect(kept, lessThan(chunks - 1));
+    // Continues right after the last chunk saved, and sends each missing
+    // chunk once, in order.
+    expect(resumedAt, [for (var i = kept + 1; i < chunks; i++) i]);
     expect(
       await File(result['filePath'] as String).readAsBytes(),
       await file.readAsBytes(),
     );
   });
+
+  test(
+    'a reconnect takes the file over from the connection it replaces',
+    () async {
+      // The old connection is still saving a chunk that reached it before the
+      // drop when the resend arrives on the new one. The new connection must
+      // wait for it, or both write to the file and a chunk lands twice.
+      const chunks = 16;
+      final file = await randomFile('clip.mp4', chunks * 64 * 1024 - 3);
+      final gate = Completer<void>();
+      var held = false;
+      bob.debugBeforeChunkSave = (id, index) async {
+        if (index == 6 && !held) {
+          held = true;
+          bob.dropConnection('alice');
+          await gate.future;
+        }
+      };
+      await expectLater(
+        alice.sendFile('m5', bobPeer(), file.path),
+        throwsA(isA<TransferInterrupted>()),
+      );
+      expect(held, isTrue);
+
+      // Reconnect and resend while chunk 6 is still held on the old one.
+      final statuses = <int>[];
+      final sub = bob.fileTransferProgressStream
+          .where((e) => e['id'] == 'm5')
+          .listen((e) => statuses.add(e['status'] as int));
+      addTearDown(sub.cancel);
+      await connect();
+      final done = bobFinishes('m5');
+      final resend = alice.sendFile('m5', bobPeer(), file.path);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      gate.complete();
+      await resend;
+
+      final result = await done;
+      expect(result['status'], TransferStatus.success);
+      expect(
+        await File(result['filePath'] as String).readAsBytes(),
+        await file.readAsBytes(),
+      );
+      // The old connection closing doesn't mark it paused afterwards.
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(statuses.last, TransferStatus.success);
+    },
+  );
 
   group('cancel', () {
     Future<Map<String, dynamic>> status(

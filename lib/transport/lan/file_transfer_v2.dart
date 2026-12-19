@@ -197,8 +197,15 @@ extension _FileTransferV2 on LanConnectionService {
 
     // A new offer replaces an unfinished one (the sender restarted).
     for (final other in conn.incomingV2.values.toList()) {
-      await _pauseIncoming(conn, other);
+      await _pauseIncoming(other);
     }
+    // The same file may still be arriving on the connection this one
+    // replaced: that connection is closing but can still be saving chunks
+    // that reached it before it dropped. Stop it, and let it finish the
+    // chunk in hand, before measuring what's on disk; otherwise both would
+    // write to the file. Quietly: the transfer carries on here.
+    final stale = _receivingV2[_receivingKey(peerId, id)];
+    if (stale != null) await _pauseIncoming(stale, quiet: true);
 
     final store = await _partials();
     var partial = await store.find(peerId, id);
@@ -239,8 +246,9 @@ extension _FileTransferV2 on LanConnectionService {
     }
 
     final raf = await File(partial.dataPath).open(mode: FileMode.append);
-    final incoming = _IncomingFileV2(partial, raf, received: offset);
+    final incoming = _IncomingFileV2(conn, partial, raf, received: offset);
     conn.incomingV2[id] = incoming;
+    _receivingV2[_receivingKey(peerId, id)] = incoming;
 
     _fileController.add({
       'type': 'file',
@@ -268,10 +276,26 @@ extension _FileTransferV2 on LanConnectionService {
   Future<bool> _onFileChunk(_PeerConnection conn, Uint8List payload) async {
     final chunk = FileChunk.decode(payload);
     final incoming = conn.incomingV2[chunk.fileId];
-    if (incoming == null) {
+    if (incoming == null || incoming.stopped) {
       log('Ignoring chunk for unknown file ${chunk.fileId}');
       return true;
     }
+    // Pausing waits for this, so a chunk is either fully saved or not at
+    // all when the file is measured for a resume.
+    final busy = Completer<void>();
+    incoming.busy = busy.future;
+    try {
+      return await _saveChunk(conn, incoming, chunk);
+    } finally {
+      busy.complete();
+    }
+  }
+
+  Future<bool> _saveChunk(
+    _PeerConnection conn,
+    _IncomingFileV2 incoming,
+    FileChunk chunk,
+  ) async {
     final partial = incoming.partial;
     final expectedLast = incoming.nextIndex == incoming.chunkCount - 1;
     try {
@@ -297,6 +321,7 @@ extension _FileTransferV2 on LanConnectionService {
           'expected $expectedLength',
         );
       }
+      await debugBeforeChunkSave?.call(chunk.fileId, chunk.index);
       await incoming.raf.writeFrom(plain);
       incoming
         ..received += plain.length
@@ -304,7 +329,7 @@ extension _FileTransferV2 on LanConnectionService {
       debugOnChunkWritten?.call(chunk.fileId, chunk.index);
     } catch (e) {
       log('Rejecting file ${chunk.fileId}: $e');
-      await _failIncoming(conn, incoming, notifySender: true);
+      await _failIncoming(incoming, notifySender: true);
       return true;
     }
 
@@ -319,7 +344,7 @@ extension _FileTransferV2 on LanConnectionService {
     }
 
     // Last chunk: move the file into place.
-    conn.incomingV2.remove(chunk.fileId);
+    _forgetIncoming(incoming);
     await incoming.raf.close();
     final store = await _partials();
     try {
@@ -378,9 +403,9 @@ extension _FileTransferV2 on LanConnectionService {
     if (waiting != null && !waiting.isCompleted) {
       waiting.completeError(TransferCanceled(id));
     }
-    final incoming = conn.incomingV2[id];
+    final incoming = _receivingV2[_receivingKey(conn.peerId!, id)];
     if (incoming != null) {
-      await _failIncoming(conn, incoming, status: TransferStatus.canceled);
+      await _failIncoming(incoming, status: TransferStatus.canceled);
     }
     return true;
   }
@@ -388,13 +413,16 @@ extension _FileTransferV2 on LanConnectionService {
   /// Drops a transfer that can't succeed (tampered or out-of-order data)
   /// and deletes what was received.
   Future<void> _failIncoming(
-    _PeerConnection conn,
     _IncomingFileV2 incoming, {
     bool notifySender = false,
     int status = TransferStatus.failed,
   }) async {
     final id = incoming.partial.fileId;
-    conn.incomingV2.remove(id);
+    // Tell the sender over the current connection: the one the file came
+    // on may be the old, closing one.
+    final conn = _established[incoming.partial.peerId] ?? incoming.conn;
+    incoming.stopped = true;
+    _forgetIncoming(incoming);
     try {
       await incoming.raf.close();
     } catch (_) {}
@@ -407,15 +435,20 @@ extension _FileTransferV2 on LanConnectionService {
     }
   }
 
-  /// Keeps what was received so far for a later resume.
+  /// Keeps what was received so far for a later resume. Waits for a chunk
+  /// being saved, so the file holds only whole chunks. [quiet]: no
+  /// "paused" event (the transfer is resuming on another connection).
   Future<void> _pauseIncoming(
-    _PeerConnection conn,
-    _IncomingFileV2 incoming,
-  ) async {
-    conn.incomingV2.remove(incoming.partial.fileId);
+    _IncomingFileV2 incoming, {
+    bool quiet = false,
+  }) async {
+    incoming.stopped = true;
+    _forgetIncoming(incoming);
+    await incoming.busy;
     try {
       await incoming.raf.close();
     } catch (_) {}
+    if (quiet) return;
     _emitProgress(
       incoming.progressKey,
       incoming.partial.fileId,
@@ -423,6 +456,17 @@ extension _FileTransferV2 on LanConnectionService {
       TransferStatus.paused,
       force: true,
     );
+  }
+
+  /// Removes [incoming] from its connection and from [_receivingV2] (only
+  /// if they still point at it).
+  void _forgetIncoming(_IncomingFileV2 incoming) {
+    final id = incoming.partial.fileId;
+    if (identical(incoming.conn.incomingV2[id], incoming)) {
+      incoming.conn.incomingV2.remove(id);
+    }
+    final key = _receivingKey(incoming.partial.peerId, id);
+    if (identical(_receivingV2[key], incoming)) _receivingV2.remove(key);
   }
 
   static Future<void> _moveFile(String from, String to) async {
@@ -461,10 +505,21 @@ extension _FileTransferV2 on LanConnectionService {
 /// whole file saved.
 typedef _Accept = ({int offset, bool done});
 
+String _receivingKey(String peerId, String fileId) => '$peerId/$fileId';
+
 /// A file being received with protocol v2.
 class _IncomingFileV2 {
-  _IncomingFileV2(this.partial, this.raf, {required this.received})
+  _IncomingFileV2(this.conn, this.partial, this.raf, {required this.received})
     : nextIndex = received ~/ partial.chunkSize;
+
+  /// The connection it arrives on.
+  final _PeerConnection conn;
+
+  /// Set once paused, failed or taken over: later chunks are ignored.
+  bool stopped = false;
+
+  /// Completes when no chunk is being saved.
+  Future<void> busy = Future.value();
 
   final PartialFile partial;
   final RandomAccessFile raf;

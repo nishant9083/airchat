@@ -392,7 +392,17 @@ the first 16 bytes of SHA-256(`senderId ‖ 0x00 ‖ id`) in hex, so peer
 supplied ids never appear in paths. When a connection closes mid-transfer,
 the sender reports the transfer *paused* and keeps it in its outbox. On
 the next connection it offers the same `id` again. The receiver answers with
-the length of the whole chunks it has, dropping any partial chunk. After a
+the length of the whole chunks it has, dropping any partial chunk. Chunks
+that reached the receiver before the drop are still saved, so it may hold
+more than the sender last saw confirmed; the resume continues from what it
+has.
+
+A reconnect replaces the old connection while that one may still be saving
+such a chunk. Before answering the new offer, the receiver stops the file
+on the old connection and waits for the chunk in hand, so the length it
+answers matches the file and only one connection ever writes to it. The old
+connection then closes without reporting the file *paused*, and a cancel
+for the file goes over the new connection. After a
 file is saved the sidecar stays as a small "done" marker. Partial files and
 markers untouched for 7 days are deleted at startup.
 

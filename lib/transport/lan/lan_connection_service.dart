@@ -106,6 +106,11 @@ class LanConnectionService implements BaseConnectionService {
   @visibleForTesting
   void Function(String fileId, int index)? debugOnChunkWritten;
 
+  /// Awaited after a v2 chunk is decrypted, before it's saved, so tests can
+  /// hold a chunk in flight.
+  @visibleForTesting
+  Future<void> Function(String fileId, int index)? debugBeforeChunkSave;
+
   /// Closes the connection to [peerId] as if the network dropped.
   @visibleForTesting
   void dropConnection(String peerId) => _established[peerId]?.socket.destroy();
@@ -115,6 +120,11 @@ class LanConnectionService implements BaseConnectionService {
 
   /// Every open socket, including ones still handshaking.
   final Set<_PeerConnection> _all = {};
+
+  /// Files being received with protocol v2, by peer and file id, across
+  /// connections: a reconnect's new connection takes a file over from the
+  /// old one (see `_onFileOffer`).
+  final Map<String, _IncomingFileV2> _receivingV2 = {};
 
   /// IDs of peers with a ready, encrypted connection. Listen to this to show
   /// connection status in the UI.
@@ -702,10 +712,9 @@ class LanConnectionService implements BaseConnectionService {
       if (waiting != null && !waiting.isCompleted) {
         waiting.completeError(TransferCanceled(id));
       }
-      final incoming = conn.incomingV2[id];
+      final incoming = _receivingV2[_receivingKey(peerId, id)];
       if (incoming != null) {
         await _failIncoming(
-          conn,
           incoming,
           notifySender: true,
           status: TransferStatus.canceled,
@@ -731,7 +740,7 @@ class LanConnectionService implements BaseConnectionService {
     conn.keepAlive?.cancel();
     await conn.incoming?.abort();
     for (final incoming in conn.incomingV2.values.toList()) {
-      await _pauseIncoming(conn, incoming);
+      await _pauseIncoming(incoming);
     }
     for (final waiting in conn.pendingAccepts.values) {
       if (!waiting.isCompleted) {
