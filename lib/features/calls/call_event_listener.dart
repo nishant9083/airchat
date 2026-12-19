@@ -82,9 +82,42 @@ class _CallEventListenerState extends ConsumerState<CallEventListener> {
         calls.acceptCall();
       case 'call_reject' || 'call_end':
         // A late or duplicate end event can arrive after the call is gone.
-        if (calls.currentCallUserId == null) return;
+        if (calls.currentCallUserId == null ||
+            calls.currentCallUserId != event['from']) {
+          return;
+        }
         await calls.recordCallLog();
         calls.endCall();
+      case 'call_peer_lost':
+        await _onPeerLost(event['from'] as String, event['id'] as String?);
+    }
+  }
+
+  /// How long a dropped connection may take to come back before a call
+  /// that is still ringing gives up.
+  static const peerLostGrace = Duration(seconds: 3);
+
+  /// The connection to the other device dropped. A ringing call (either
+  /// way) can't be answered any more, so it stops; a call in progress
+  /// keeps trying to reconnect (see CallStateProvider.reconnectTimeout).
+  Future<void> _onPeerLost(String peerId, String? id) async {
+    await Future<void>.delayed(peerLostGrace);
+    if (!mounted) return;
+    final calls = ref.read(callStateProvider);
+    final connection = ref.read(connectionServiceProvider);
+    if (calls.currentCallUserId != peerId || calls.callId != id) return;
+    if (connection.isConnected(peerId)) return;
+    switch (calls.callState) {
+      case CallState.ringing:
+        await calls.recordCallLog();
+        calls.endCall(reason: 'Missed call');
+      case CallState.calling:
+        await calls.recordCallLog();
+        calls.endCall(reason: '${_nameOf(peerId)} is no longer reachable');
+        if (id != null) await connection.sendCallEnd(peerId, id);
+        await connection.endCallAudio();
+      case CallState.inCall || CallState.idle || CallState.ended:
+        break;
     }
   }
 

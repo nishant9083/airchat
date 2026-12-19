@@ -1,3 +1,4 @@
+import 'package:airchat/core/logging/log.dart';
 import 'package:airchat/features/calls/call_state_provider.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -31,27 +32,46 @@ class CallActions implements CallControl {
   final CallStateProvider _call;
   final ConnectionService _connection;
 
+  /// If the caller can't be reached any more, the call ends here instead
+  /// of sitting in "Connecting…".
   @override
   Future<void> accept(String peerId, {bool camera = true}) async {
     _call.acceptCall();
-    await _connection.sendCallAccept(peerId, camera: camera);
+    try {
+      await _connection.sendCallAccept(peerId, camera: camera);
+    } catch (e) {
+      log('Answering $peerId failed: $e');
+      _call.endCall(reason: 'The caller is no longer reachable');
+      await _connection.endCallAudio();
+    }
   }
+
+  // Hanging up and declining always release the microphone and camera,
+  // even when the other side can't be told now (it is told when it
+  // reconnects; see ConnectionService.sendCallEnd).
 
   @override
   Future<void> reject(String peerId) async {
-    await _call.recordCallLog();
-    _call.endCall();
-    await _connection.sendCallReject(peerId);
-    await _connection.endCallAudio();
+    final id = _call.callId;
+    try {
+      await _call.recordCallLog();
+      _call.endCall();
+      await _connection.sendCallReject(peerId, callId: id);
+    } finally {
+      await _connection.endCallAudio();
+    }
   }
 
   @override
   Future<void> hangUp(String peerId) async {
     final id = _call.callId;
-    await _call.recordCallLog();
-    _call.endCall();
-    if (id != null) await _connection.sendCallEnd(peerId, id);
-    await _connection.endCallAudio();
+    try {
+      await _call.recordCallLog();
+      _call.endCall();
+      if (id != null) await _connection.sendCallEnd(peerId, id);
+    } finally {
+      await _connection.endCallAudio();
+    }
   }
 
   @override

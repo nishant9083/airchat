@@ -49,6 +49,12 @@ abstract interface class RtcSession {
   /// Sets the remote answer.
   Future<void> acceptAnswer(String answerSdp);
 
+  /// Starts an ICE restart: a new offer with fresh ICE credentials, set
+  /// as the local description; returns its SDP. Used to bring a call back
+  /// after the network dropped or an address changed. The other side
+  /// answers it with [answer].
+  Future<String> restartOffer();
+
   Future<void> addCandidate(RtcCandidate candidate);
 
   /// Local ICE candidates, as they are found.
@@ -238,6 +244,17 @@ class FlutterRtcSession implements RtcSession {
   @override
   Future<void> acceptAnswer(String answerSdp) =>
       _pc.setRemoteDescription(RTCSessionDescription(answerSdp, 'answer'));
+
+  @override
+  Future<String> restartOffer() async {
+    await _pc.restartIce();
+    final offer = await _pc.createOffer({
+      'offerToReceiveAudio': true,
+      'offerToReceiveVideo': video,
+    });
+    await _pc.setLocalDescription(offer);
+    return offer.sdp!;
+  }
 
   @override
   Future<void> addCandidate(RtcCandidate c) =>

@@ -52,6 +52,10 @@ class FakeAudio implements CallMedia {
       signals.add(signal);
 
   @override
+  Future<void> onPeerReconnected(String peerId) async =>
+      calls.add('reconnected $peerId');
+
+  @override
   Future<void> setMuted(bool muted) async => calls.add('muted $muted');
 
   @override
@@ -301,11 +305,104 @@ void main() {
 
   test('a reject reaches the caller', () async {
     alice.listenForCallEvents();
+    bob.listenForCallEvents();
+    final invited = bob.callEvents.firstWhere(
+      (e) => e['type'] == 'call_invite',
+    );
+    await alice.sendCallInvite('bob', 'call-1');
+    await invited;
     final rejected = alice.callEvents.firstWhere(
       (e) => e['type'] == 'call_reject',
     );
     await bob.sendCallReject('alice');
-    expect((await rejected)['from'], 'bob');
+    final event = await rejected;
+    expect(event['from'], 'bob');
+    expect(event['id'], 'call-1');
+  });
+
+  test('an end for an older call does not end the current one', () async {
+    alice.listenForCallEvents();
+    bob.listenForCallEvents();
+    final events = <Map<String, dynamic>>[];
+    bob.callEvents.listen(events.add);
+    final invited = bob.callEvents.firstWhere(
+      (e) => e['type'] == 'call_invite',
+    );
+    await alice.sendCallInvite('bob', 'call-2');
+    await invited;
+    // A "call ended" from an earlier call, delivered late.
+    await alice.sendMessage(
+      'call-1',
+      'bob',
+      '__CALL_END__',
+      'call',
+      extra: {'call': 'call-1'},
+    );
+    // A message sent after it arrives after it: by then it was ignored.
+    final probe = bob.messageEvents.firstWhere((e) => e['type'] == 'probe');
+    await alice.sendMessage('p1', 'bob', '', 'probe');
+    await probe;
+    expect(events.where((e) => e['type'] == 'call_end'), isEmpty);
+    expect(bob.callIdWith('alice'), 'call-2', reason: 'still in the call');
+
+    final ended = bob.callEvents.firstWhere((e) => e['type'] == 'call_end');
+    await alice.sendCallEnd('bob', 'call-2');
+    expect((await ended)['id'], 'call-2');
+    expect(events.where((e) => e['type'] == 'call_end'), hasLength(1));
+  });
+
+  test('a lost peer is reported, and a call end waits for it', () async {
+    alice.listenForCallEvents();
+    bob.listenForCallEvents();
+    final invited = bob.callEvents.firstWhere(
+      (e) => e['type'] == 'call_invite',
+    );
+    await alice.sendCallInvite('bob', 'call-3');
+    await invited;
+
+    final lost = alice.callEvents.firstWhere(
+      (e) => e['type'] == 'call_peer_lost',
+    );
+    final port = bob.lan.tcpPort;
+    await bob.lan.stopServer();
+    final event = await lost.timeout(const Duration(seconds: 10));
+    expect(event, {'type': 'call_peer_lost', 'from': 'bob', 'id': 'call-3'});
+
+    // Hanging up while bob is unreachable neither throws nor gets lost.
+    await alice.sendCallEnd('bob', 'call-3');
+
+    final ended = bob.callEvents.firstWhere((e) => e['type'] == 'call_end');
+    bob.lan.tcpPort = port;
+    await bob.lan.startServer();
+    // Alice reconnects by herself: the pending end keeps bob wanted.
+    expect((await ended.timeout(const Duration(seconds: 10)))['id'], 'call-3');
+    expect(bob.callIdWith('alice'), isNull);
+  });
+
+  test('a reconnection lets the call media restore itself', () async {
+    alice.listenForCallEvents();
+    bob.listenForCallEvents();
+    final invited = bob.callEvents.firstWhere(
+      (e) => e['type'] == 'call_invite',
+    );
+    await alice.sendCallInvite('bob', 'call-4');
+    await invited;
+    final accepted = alice.callEvents.firstWhere(
+      (e) => e['type'] == 'call_accept',
+    );
+    await bob.sendCallAccept('alice');
+    await accepted;
+
+    final port = bob.lan.tcpPort;
+    await bob.lan.stopServer();
+    await waitUntil(() => !alice.isConnected('bob'), 'bob gone');
+    bob.lan.tcpPort = port;
+    await bob.lan.startServer();
+    await alice.connectToAddress('127.0.0.1', port);
+    await waitUntil(
+      () => aliceAudio.calls.contains('reconnected bob'),
+      'media told',
+    );
   });
 
   test('replies and actions arrive with the real sender', () async {

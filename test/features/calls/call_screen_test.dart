@@ -1,10 +1,13 @@
 import 'package:airchat/app/theme/app_theme.dart';
+import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/features/calls/call_actions.dart';
 import 'package:airchat/features/calls/call_peer.dart';
 import 'package:airchat/features/calls/call_state_provider.dart';
 import 'package:airchat/features/calls/calling_screen.dart';
+import 'package:airchat/features/calls/picture_in_picture.dart';
 import 'package:airchat/features/calls/widgets/call_media_badges.dart';
 import 'package:airchat/features/calls/widgets/call_video_view.dart';
+import 'package:airchat/features/calls/widgets/video_call_stage.dart';
 import 'package:airchat/transport/calls/call_media.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,6 +37,29 @@ class _Control implements CallControl {
   Future<void> setMuted(bool muted) => call.setMuted(muted);
 }
 
+/// Picture-in-picture without Android: records what the screen asks.
+class _FakePip extends PictureInPicture {
+  _FakePip({this.isSupported = true, this.isActive = false})
+    : super(android: false);
+
+  final bool isSupported;
+  final bool isActive;
+  final allowed = <bool>[];
+  var entered = 0;
+
+  @override
+  bool get supported => isSupported;
+
+  @override
+  bool get active => isActive;
+
+  @override
+  Future<void> allow(bool allowed) async => this.allowed.add(allowed);
+
+  @override
+  Future<void> enter() async => entered++;
+}
+
 CallStateProvider _inCall({CallMediaStatus? media}) {
   final call = CallStateProvider()
     ..currentCallUserId = _peer.id
@@ -49,6 +75,7 @@ Future<_Control> _pump(
   WidgetTester tester,
   CallStateProvider call, {
   bool showSpeaker = true,
+  PictureInPicture? pip,
 }) async {
   final control = _Control(call);
   await tester.pumpWidget(
@@ -56,6 +83,9 @@ Future<_Control> _pump(
       overrides: [
         callStateProvider.overrideWith((ref) => call),
         callActionsProvider.overrideWithValue(control),
+        pictureInPictureProvider.overrideWith(
+          (ref) => pip ?? _FakePip(isSupported: false),
+        ),
         // No native video in tests: the screen shows its fallbacks.
         callStreamsProvider.overrideWithValue(
           CallStreams(local: () => null, remote: () => null),
@@ -80,6 +110,9 @@ Future<void> _pumpAsPage(WidgetTester tester, CallStateProvider call) async {
       overrides: [
         callStateProvider.overrideWith((ref) => call),
         callActionsProvider.overrideWithValue(_Control(call)),
+        pictureInPictureProvider.overrideWith(
+          (ref) => _FakePip(isSupported: false),
+        ),
         callStreamsProvider.overrideWithValue(
           CallStreams(local: () => null, remote: () => null),
         ),
@@ -273,11 +306,11 @@ void main() {
       await _pump(tester, videoCall(connected.copyWith(remoteCamera: false)));
       expect(find.text('Asha turned their camera off'), findsOneWidget);
       expect(find.byType(CallVideoView), findsNothing);
-      expect(find.text('Mute'), findsOneWidget);
-      expect(find.text('Turn camera off'), findsOneWidget);
-      expect(find.text('Switch camera'), findsOneWidget);
-      expect(find.text('Speaker on'), findsOneWidget);
-      expect(find.text('Hang up'), findsOneWidget);
+      expect(find.byTooltip('Mute'), findsOneWidget);
+      expect(find.byTooltip('Turn camera off'), findsOneWidget);
+      expect(find.byTooltip('Switch camera'), findsOneWidget);
+      expect(find.byTooltip('Speaker on'), findsOneWidget);
+      expect(find.byTooltip('Hang up'), findsOneWidget);
       expect(find.bySemanticsLabel('End-to-end encrypted'), findsOneWidget);
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
@@ -285,10 +318,48 @@ void main() {
       await _unmount(tester);
     });
 
+    testWidgets('small buttons in one row; the self view stays above them', (
+      tester,
+    ) async {
+      await _pump(tester, videoCall(connected));
+      final labels = [
+        'Mute',
+        'Turn camera off',
+        'Switch camera',
+        'Speaker on',
+        'Hang up',
+      ];
+      final rects = [
+        for (final l in labels)
+          tester.getRect(
+            find
+                .ancestor(
+                  of: find.byTooltip(l),
+                  matching: find.byType(SizedBox),
+                )
+                .first,
+          ),
+      ];
+      for (final r in rects) {
+        expect(r.height, 48, reason: 'compact buttons');
+        expect(r.center.dy, rects.first.center.dy, reason: 'one row');
+      }
+      // No labels under the buttons: they are tooltips now.
+      expect(find.text('Hang up'), findsNothing);
+
+      // Where the stage keeps the tile while the buttons show: its bottom
+      // edge is above the bar (the buttons plus the bar's padding).
+      final stage = tester.widget<VideoCallStage>(find.byType(VideoCallStage));
+      final height = tester.getSize(find.byType(VideoCallStage)).height;
+      final tileBottom = height - stage.insets.bottom;
+      expect(tileBottom, lessThanOrEqualTo(rects.first.top - Spacing.s));
+      await _unmount(tester);
+    });
+
     testWidgets('camera off: turn it on, no switching', (tester) async {
       await _pump(tester, videoCall(connected.copyWith(localCamera: false)));
-      expect(find.text('Turn camera on'), findsOneWidget);
-      expect(find.text('Switch camera'), findsNothing);
+      expect(find.byTooltip('Turn camera on'), findsOneWidget);
+      expect(find.byTooltip('Switch camera'), findsNothing);
       await _unmount(tester);
     });
 
@@ -299,9 +370,42 @@ void main() {
           connected.copyWith(localCamera: false, cameraAvailable: false),
         ),
       );
-      expect(find.textContaining('camera o'), findsNothing);
-      expect(find.text('Switch camera'), findsNothing);
-      expect(find.text('Mute'), findsOneWidget);
+      expect(find.byTooltip('Turn camera off'), findsNothing);
+      expect(find.byTooltip('Turn camera on'), findsNothing);
+      expect(find.byTooltip('Switch camera'), findsNothing);
+      expect(find.byTooltip('Mute'), findsOneWidget);
+      await _unmount(tester);
+    });
+
+    testWidgets('a video call allows picture-in-picture while on screen, '
+        'with a button for it', (tester) async {
+      final pip = _FakePip();
+      await _pump(tester, videoCall(connected), pip: pip);
+      expect(pip.allowed, [true]);
+      await tester.tap(find.byTooltip('Picture in picture'));
+      expect(pip.entered, 1);
+      await _unmount(tester);
+      // Leaving the screen stops it.
+      expect(pip.allowed, [true, false]);
+    });
+
+    testWidgets('voice calls never use picture-in-picture', (tester) async {
+      final pip = _FakePip();
+      await _pump(tester, _inCall(), pip: pip);
+      expect(pip.allowed, isEmpty);
+      expect(find.byTooltip('Picture in picture'), findsNothing);
+      await _unmount(tester);
+    });
+
+    testWidgets('in picture-in-picture only the picture shows', (tester) async {
+      await _pump(
+        tester,
+        videoCall(connected.copyWith(remoteCamera: false)),
+        pip: _FakePip(isActive: true),
+      );
+      expect(find.byTooltip('Hang up'), findsNothing);
+      expect(find.byTooltip('Minimise'), findsNothing);
+      expect(find.text('Asha turned their camera off'), findsOneWidget);
       await _unmount(tester);
     });
 

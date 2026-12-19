@@ -41,9 +41,34 @@ typedef CallRecorder =
     });
 
 class CallStateProvider extends ChangeNotifier {
-  CallStateProvider({ConnectionService? connection, CallRecorder? recordCall})
-    : _connection = connection,
-      _recordCall = recordCall ?? _noRecord;
+  CallStateProvider({
+    ConnectionService? connection,
+    CallRecorder? recordCall,
+    this.ringTimeout = const Duration(seconds: 60),
+    this.reconnectTimeout = const Duration(seconds: 60),
+    this.ringtones = true,
+  }) : _connection = connection,
+       _recordCall = recordCall ?? _noRecord;
+
+  /// Plays the ringing and calling tones (off in tests: no audio plugin).
+  final bool ringtones;
+
+  /// How long a call rings (out or in) before it counts as unanswered.
+  final Duration ringTimeout;
+
+  /// How long a call that lost its connection keeps trying to come back
+  /// before it ends on its own.
+  final Duration reconnectTimeout;
+
+  /// Why the last call ended, when it wasn't someone hanging up (shown
+  /// with "Call ended"). Cleared when the next call starts.
+  String? endReason;
+
+  /// Runs while a connected call is reconnecting; ends it when it fires.
+  Timer? _lostTimer;
+
+  /// The current call's media was connected at least once.
+  bool _mediaConnected = false;
 
   /// Null in tests that only exercise state changes.
   final ConnectionService? _connection;
@@ -96,11 +121,60 @@ class CallStateProvider extends ChangeNotifier {
   void setMedia(CallMediaStatus? status) {
     if (status == media) return;
     media = status;
+    _watchConnection(status);
     notifyListeners();
   }
 
+  /// Starts the give-up countdown when a call that was connected loses
+  /// its connection, and stops it when the call is back.
+  void _watchConnection(CallMediaStatus? status) {
+    if (callState != CallState.inCall || status == null) return;
+    switch (status.link) {
+      case CallLink.connected:
+        _mediaConnected = true;
+        _lostTimer?.cancel();
+        _lostTimer = null;
+      case CallLink.reconnecting || CallLink.failed:
+        if (_mediaConnected) {
+          _lostTimer ??= Timer(reconnectTimeout, () => unawaited(_giveUp()));
+        }
+      case CallLink.connecting:
+        break;
+    }
+  }
+
+  /// The call didn't come back in time: end it on both sides.
+  Future<void> _giveUp() async {
+    _lostTimer = null;
+    if (callState != CallState.inCall || media?.link == CallLink.connected) {
+      return;
+    }
+    final peerId = currentCallUserId;
+    final id = callId;
+    try {
+      await recordCallLog();
+      endCall(reason: 'Call ended: connection lost');
+      // Queued if the other side is unreachable (see sendCallEnd).
+      if (peerId != null && id != null) {
+        await _connection?.sendCallEnd(peerId, id);
+      }
+    } catch (e) {
+      log('Ending the lost call with $peerId: $e');
+    } finally {
+      await _connection?.endCallAudio();
+    }
+  }
+
   Timer? _callTimeoutTimer; // Added for call timeout timer
-  final AudioPlayer _ringtonePlayer = AudioPlayer();
+  /// Created on first use, so tests without tones never load the plugin.
+  late final AudioPlayer _ringtonePlayer = AudioPlayer();
+  bool _ringtoneUsed = false;
+
+  AudioPlayer? get _tones {
+    if (!ringtones) return null;
+    _ringtoneUsed = true;
+    return _ringtonePlayer;
+  }
 
   void setCallingScreen(bool state) {
     isCallingScreenOpen = state;
@@ -117,16 +191,24 @@ class CallStateProvider extends ChangeNotifier {
     callState = CallState.calling;
     callStartTime = DateTime.now();
     isMuted = false;
+    _newCall();
     _playCallingRingtone();
     notifyListeners();
     _callTimeoutTimer?.cancel(); // Cancel any previous timer
-    _callTimeoutTimer = Timer(Duration(seconds: 60), () async {
+    _callTimeoutTimer = Timer(ringTimeout, () async {
       // If call is still not accepted, end it
       if (callState == CallState.calling) {
         await endCallDueToTimeout();
         await _stopRingtone();
       }
     });
+  }
+
+  void _newCall() {
+    endReason = null;
+    _mediaConnected = false;
+    _lostTimer?.cancel();
+    _lostTimer = null;
   }
 
   void receiveIncomingCall(String userId, String id, {bool video = false}) {
@@ -139,8 +221,18 @@ class CallStateProvider extends ChangeNotifier {
     callState = CallState.ringing;
     callStartTime = null;
     isMuted = false;
+    _newCall();
     _playIncomingRingtone();
     notifyListeners();
+    // Unanswered: stop ringing and log it as missed. The caller's own
+    // timeout ends its side; if its "ended" got lost, this still stops.
+    _callTimeoutTimer?.cancel();
+    _callTimeoutTimer = Timer(ringTimeout, () async {
+      if (callState != CallState.ringing || callId != id) return;
+      await recordCallLog();
+      endCall(reason: 'Missed call');
+      await _connection?.endCallAudio();
+    });
   }
 
   void acceptCall() {
@@ -155,7 +247,15 @@ class CallStateProvider extends ChangeNotifier {
     _stopRingtone();
   }
 
-  void endCall() {
+  /// Ends the call here (the other side is told by whoever calls this).
+  /// [reason] is shown with "Call ended" when it wasn't a hang-up.
+  void endCall({String? reason}) {
+    final peerId = currentCallUserId;
+    if (peerId != null) _connection?.releaseCall(peerId);
+    endReason = reason;
+    _lostTimer?.cancel();
+    _lostTimer = null;
+    _mediaConnected = false;
     isCallingScreenOpen = false;
     media = null;
     isSpeaker = false;
@@ -166,7 +266,10 @@ class CallStateProvider extends ChangeNotifier {
     notifyListeners();
     _callTimeoutTimer?.cancel();
     _callTimeoutTimer = null;
+    final endedId = callId;
     Future<void>.delayed(const Duration(seconds: 2), () {
+      // A new call may have started meanwhile.
+      if (callState != CallState.ended || callId != endedId) return;
       callState = CallState.idle;
       currentCallUserId = null;
       callId = null;
@@ -223,38 +326,50 @@ class CallStateProvider extends ChangeNotifier {
     return '${twoDigits(duration.inMinutes)}:${twoDigits(duration.inSeconds % 60)}';
   }
 
+  /// Nobody answered: ends the call here and tells the other side (later,
+  /// if it is unreachable now). The microphone is released either way.
   Future<void> endCallDueToTimeout() async {
-    // Clean up call state and resources
-    await recordCallLog();
-    endCall();
-    await _connection?.sendCallEnd(currentCallUserId!, callId!);
-    await _connection?.endCallAudio();
-    notifyListeners();
-    // Optionally notify user
-    // showSnackbar("Call not answered");
+    final peerId = currentCallUserId;
+    final id = callId;
+    try {
+      await recordCallLog();
+      endCall(reason: 'No answer');
+      if (peerId != null && id != null) {
+        await _connection?.sendCallEnd(peerId, id);
+      }
+    } catch (e) {
+      log('Ending the unanswered call with $peerId: $e');
+    } finally {
+      await _connection?.endCallAudio();
+    }
   }
 
   Future<void> _playCallingRingtone() async {
+    final player = _tones;
+    if (player == null) return;
     try {
-      await _ringtonePlayer.setAsset('assets/ringtone/calling.mp3');
-      await _ringtonePlayer.setLoopMode(LoopMode.one);
-      await _ringtonePlayer.play();
+      await player.setAsset('assets/ringtone/calling.mp3');
+      await player.setLoopMode(LoopMode.one);
+      await player.play();
     } catch (e) {
       log('Error playing ringtone: $e');
     }
   }
 
   Future<void> _playIncomingRingtone() async {
+    final player = _tones;
+    if (player == null) return;
     try {
-      await _ringtonePlayer.setAsset('assets/ringtone/incoming.mp3');
-      await _ringtonePlayer.setLoopMode(LoopMode.one);
-      await _ringtonePlayer.play();
+      await player.setAsset('assets/ringtone/incoming.mp3');
+      await player.setLoopMode(LoopMode.one);
+      await player.play();
     } catch (e) {
       log('Error playing incoming ringtone: $e');
     }
   }
 
   Future<void> _stopRingtone() async {
+    if (!_ringtoneUsed) return;
     try {
       await _ringtonePlayer.stop();
     } catch (e) {
@@ -264,7 +379,9 @@ class CallStateProvider extends ChangeNotifier {
 
   @override
   void dispose() {
-    _ringtonePlayer.dispose();
+    _lostTimer?.cancel();
+    _callTimeoutTimer?.cancel();
+    if (_ringtoneUsed) _ringtonePlayer.dispose();
     super.dispose();
   }
 }

@@ -42,6 +42,41 @@ If the media can't start (microphone permission refused, no device),
 `callEvents` emits `call_media_failed` and the call stays up without
 audio.
 
+## Reconnecting a call
+
+Once a call has connected, losing the media path is never final:
+
+- **The link status** goes to *reconnecting*, also when WebRTC reports
+  *failed* (only a call that never connected shows *failed*).
+- **ICE restart.** Every 5 s while not connected, and as soon as the
+  encrypted connection to the peer is back, `WebRtcCallMedia` tries again.
+  The caller creates a new offer with fresh ICE credentials
+  (`RtcSession.restartOffer`) and sends it as a `call_signal` `offer` with
+  `restart: true`; the callee answers it (`restart: true` on the answer),
+  and new candidates follow. New addresses after a network change are
+  picked up this way. The callee doesn't create offers (no glare): it
+  sends a `restart` signal asking the caller to restart. A failed attempt
+  (the peer unreachable) just waits for the next one.
+- **The connection stays wanted.** `ConnectionService` keeps the call's
+  peer "wanted" from the invite to the end, so the transport reconnects to
+  it by itself every 5 s ([discovery](discovery.md)), even if the chat
+  isn't open. On reconnection (`peerConnected`) it calls
+  `CallMedia.onPeerReconnected`.
+- **Giving up** is the call layer's choice: `CallStateProvider` ends a call
+  that stays reconnecting for 60 s.
+
+**Ends that can't be sent.** `sendCallEnd` and `sendCallReject` never
+throw. If the peer is unreachable the end is queued (one per peer, kept
+10 minutes, the peer kept wanted meanwhile) and sent once it reconnects,
+after a 1-second pause so a duplicate connection opened by both sides at
+once has been closed. Ends and rejects carry `call` (the call id); a
+receiver ignores one that doesn't name its current call with that peer, so
+a late end can't end a newer call.
+
+**Lost while ringing.** When the connection to the peer of a ringing or
+calling call drops, `callEvents` emits `call_peer_lost`; after a 3-second
+grace (the connection may come straight back) the ringing call ends.
+
 ## Why it is secure
 
 The SDP carries each side's DTLS certificate fingerprint. It travels inside
@@ -118,7 +153,11 @@ cancellation or jitter buffer. Kept only until those devices update.
 
 ## Tests
 
-- `test/transport/calls/webrtc_call_media_test.dart`: offer/answer order,
+- `test/transport/calls/webrtc_call_media_test.dart`: recovery (the
+  caller restarts a lost call and the callee answers, the callee asks for
+  a restart, attempts wait while the peer is unreachable and resume on
+  reconnection, a plain second offer and a restart offer from the callee
+  are ignored, a call that never connected shows failed), offer/answer order,
   candidates before the remote description, an offer before start,
   signals from the wrong peer or call, malformed signals, duplicate offers,
   bounded early signals, mute and stop, failing start, status and quality
@@ -133,7 +172,10 @@ cancellation or jitter buffer. Kept only until those devices update.
   the media and clearing at the end, a failed start becoming a failed
   status, video invites (flag on both sides, voice-only answer, camera
   controls) and the fallback to voice with a 1.0/1.1 device, including a
-  forged video flag from one.
+  forged video flag from one; a reject naming the call, a late end for an
+  older call ignored, a dropped peer reported as `call_peer_lost`, an end
+  sent while unreachable delivered after reconnecting, and the media told
+  about the reconnection.
 
 Not covered automatically: real audio between two devices (needs a device
 test).

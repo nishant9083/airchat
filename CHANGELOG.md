@@ -83,6 +83,21 @@ calls). Features marked *updated devices* need this version on both sides.
   the lock screen) on Android. Can be turned off in Settings.
 - The floating call window starts at the bottom right and stays on screen
   when the app window shrinks.
+- **Video calls like WhatsApp.** Tap your camera tile to swap it with the
+  other side, drag it to any corner, tap the picture to hide the buttons
+  (they also hide by themselves), and double-tap to see the whole picture.
+  On Android, leaving the app during a video call keeps it in a
+  picture-in-picture window. The buttons are small icons in one bar at the
+  bottom, and your camera tile always stays above them.
+- **Calls survive network drops.** A call that loses its connection shows
+  Reconnecting… and comes back by itself when both devices are on the
+  network again, even after a Wi-Fi change, without redialling. If it
+  isn't back within 60 seconds it ends on both sides with *Call ended:
+  connection lost*. Hanging up while the other device is unreachable turns
+  your microphone and camera off at once, and the other device is told as
+  soon as it reconnects. An unanswered incoming call stops ringing after
+  60 seconds, or when the caller's device drops off, and is logged as
+  missed.
 - **Call log knows voice from video.** The Calls tab, the chat list and the
   chat show *Video call* or *Voice call*, and calling back uses the same
   type. Calls in a chat are tappable entries, like WhatsApp: tap one to

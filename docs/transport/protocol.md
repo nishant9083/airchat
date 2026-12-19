@@ -452,8 +452,9 @@ messages of type `call_signal` (same envelope as 4.7, v2 only):
 | Field | Meaning |
 |---|---|
 | `call` | The call id: the id of the `__CALL_INVITE__` message |
-| `kind` | `offer`, `answer`, `ice` or `camera` |
+| `kind` | `offer`, `answer`, `ice`, `camera` or `restart` |
 | `sdp` | For `offer` and `answer`: the session description |
+| `restart` | On `offer` and `answer`: `true` for an ICE restart of a call already set up |
 | `candidate`, `sdpMid`, `sdpMLineIndex` | For `ice`: one ICE candidate (at most 1 KiB) |
 | `on` | For `camera`: whether the sender's camera is now on (bool) |
 
@@ -471,6 +472,21 @@ queued. A receiver keeps at most 64 early signals per call (plus one offer
 or answer) and ignores signals from anyone but the peer of the current
 call. Receivers that don't know `call_signal` (any unknown `type`) must
 ignore it, never show it as text.
+
+**Reconnecting.** When an established call loses its media path, the
+caller sends a new `offer` with `restart: true` (fresh ICE credentials);
+the callee answers with `restart: true`, and candidates follow as usual.
+Only the caller sends restart offers; a callee that lost the call sends
+`kind: restart` (no other fields) to ask for one. Receivers ignore a
+restart offer from the callee, and an offer without `restart` once the
+call is set up. Senders retry every few seconds and when the connection
+comes back.
+
+**Ending.** Since 2.0, `__CALL_END__` and `__CALL_REJECT__` also carry
+`"call": "<call id>"` (`__CALL_END__`'s message id is the call id as
+before). A v2 receiver ignores an end or reject that doesn't name its
+current call with that peer. A device that couldn't send an end (the peer
+was unreachable) sends it when the peer reconnects, up to 10 minutes later.
 
 Media then flows as DTLS-SRTP on UDP ports chosen by WebRTC, host
 candidates only (no STUN/TURN). Because the DTLS fingerprints travel inside

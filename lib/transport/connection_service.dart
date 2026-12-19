@@ -65,6 +65,21 @@ class ConnectionService {
   bool _sendCamera = false;
 
   StreamSubscription<Map<String, dynamic>>? _callSignalSub;
+  StreamSubscription<String>? _reconnectSub;
+  Set<String> _lastConnected = const {};
+
+  /// Peers the chat layer wants a connection to (see [setWanted]).
+  final Set<String> _chatWanted = {};
+
+  /// The peer of the call in progress (ringing, calling or talking): kept
+  /// connected for as long as the call lasts.
+  String? _callPeer;
+
+  /// "Call ended" messages that couldn't be sent because the peer was
+  /// unreachable, by peer: delivered when it reconnects, so the other side
+  /// never stays stuck in a call. Dropped after [pendingEndLifetime].
+  final Map<String, ({String id, DateTime at})> _pendingEnds = {};
+  static const pendingEndLifetime = Duration(minutes: 10);
 
   // ---------------------------------------------------------------------------
   // Setup and discovery
@@ -146,8 +161,45 @@ class ConnectionService {
 
   /// Keep (or stop) trying to connect to [userId] whenever it is on the
   /// network.
-  void setWanted(String userId, {required bool wanted}) =>
-      lan.setWanted(userId, wanted: wanted);
+  void setWanted(String userId, {required bool wanted}) {
+    if (wanted) {
+      _chatWanted.add(userId);
+    } else {
+      _chatWanted.remove(userId);
+    }
+    _applyWanted(userId);
+  }
+
+  /// Wanted while the chat wants it, a call with it is on, or a "call
+  /// ended" still has to reach it.
+  void _applyWanted(String userId) => lan.setWanted(
+    userId,
+    wanted:
+        _chatWanted.contains(userId) ||
+        _callPeer == userId ||
+        _pendingEnds.containsKey(userId),
+  );
+
+  void _setCallPeer(String userId) {
+    final previous = _callPeer;
+    _callPeer = userId;
+    if (previous != null && previous != userId) _applyWanted(previous);
+    _applyWanted(userId);
+  }
+
+  /// Forgets the call with [userId] (ids, video, keeping it connected).
+  /// Safe to call more than once.
+  void releaseCall(String userId) {
+    _callIds.remove(userId);
+    _videoCalls.remove(userId);
+    if (_callPeer == userId) {
+      _callPeer = null;
+      _applyWanted(userId);
+    }
+  }
+
+  /// The id of the call with [userId] in progress, if any.
+  String? callIdWith(String userId) => _callIds[userId];
 
   Future<void> sendMessage(
     String id,
@@ -206,7 +258,16 @@ class ConnectionService {
 
   /// Turns incoming call control messages into [callEvents]. Calling it
   /// again does nothing.
+  ///
+  /// Also emits `{type: call_peer_lost, from, id}` when the connection to
+  /// the peer of a call drops, and on reconnection delivers a pending
+  /// "call ended" and lets the call's media restore itself.
   void listenForCallEvents() {
+    if (_callSignalSub == null) {
+      _reconnectSub = peerConnected.listen(_onPeerReconnected);
+      _lastConnected = lan.connectedPeerIds.value;
+      lan.connectedPeerIds.addListener(_onConnectedChanged);
+    }
     _callSignalSub ??= messageEvents.listen((event) async {
       final msg = event['message'] as String?;
       final from = event['from'] as String?;
@@ -219,6 +280,7 @@ class ConnectionService {
       switch (msg) {
         case '__CALL_INVITE__':
           if (id != null) _callIds[from] = id;
+          _setCallPeer(from);
           // Video only between v2 devices: older ones never send the flag,
           // and the old audio path can't carry it anyway.
           final video = event['video'] == true && callsEncryptedWith(from);
@@ -236,17 +298,58 @@ class ConnectionService {
         case '__CALL_ACCEPT__':
           _callEvents.add({'type': 'call_accept', 'from': from, 'id': id});
           await _startAudio(from, initiator: true);
-        case '__CALL_REJECT__':
-          _callIds.remove(from);
-          _videoCalls.remove(from);
-          _callEvents.add({'type': 'call_reject', 'from': from, 'id': id});
-        case '__CALL_END__':
-          _callIds.remove(from);
-          _videoCalls.remove(from);
-          await endCallAudio();
-          _callEvents.add({'type': 'call_end', 'from': from, 'id': id});
+        case '__CALL_REJECT__' || '__CALL_END__':
+          // Matched to the call it ends, so a late one (delivered after a
+          // reconnection) can't end a newer call. 1.0/1.1 devices don't
+          // send the id.
+          final named = event['call'];
+          final callId = named is String ? named : id;
+          final current = _callIds[from];
+          if (current == null) return;
+          if (callsEncryptedWith(from) && callId != current) return;
+          releaseCall(from);
+          if (msg == '__CALL_END__') await endCallAudio();
+          _callEvents.add({
+            'type': msg == '__CALL_END__' ? 'call_end' : 'call_reject',
+            'from': from,
+            'id': current,
+          });
       }
     });
+  }
+
+  /// How long a reconnection is left to settle before a pending "call
+  /// ended" is sent: both sides may connect at once, and the duplicate
+  /// connection is closed, with anything sent on it.
+  Duration reconnectSettle = const Duration(seconds: 1);
+
+  Future<void> _onPeerReconnected(String userId) async {
+    if (_callPeer == userId) await _active?.onPeerReconnected(userId);
+    final pending = _pendingEnds[userId];
+    if (pending == null) return;
+    await Future<void>.delayed(reconnectSettle);
+    if (_pendingEnds[userId] != pending || !isConnected(userId)) return;
+    _pendingEnds.remove(userId);
+    if (DateTime.now().difference(pending.at) < pendingEndLifetime) {
+      try {
+        await _sendEnd(userId, pending.id);
+      } catch (e) {
+        log('Sending a pending call end to $userId failed: $e');
+        _pendingEnds[userId] = pending;
+      }
+    }
+    _applyWanted(userId);
+  }
+
+  void _onConnectedChanged() {
+    final now = lan.connectedPeerIds.value;
+    for (final gone in _lastConnected.difference(now)) {
+      final id = _callIds[gone];
+      if (id != null) {
+        _callEvents.add({'type': 'call_peer_lost', 'from': gone, 'id': id});
+      }
+    }
+    _lastConnected = now;
   }
 
   /// Calls [userId]. A [video] call falls back to voice with a 1.0/1.1
@@ -257,6 +360,8 @@ class ConnectionService {
     bool video = false,
   }) async {
     _callIds[userId] = id;
+    _pendingEnds.remove(userId);
+    _setCallPeer(userId);
     final asVideo = video && callsEncryptedWith(userId);
     if (asVideo) {
       _videoCalls.add(userId);
@@ -291,17 +396,45 @@ class ConnectionService {
     _callEvents.add({'type': 'call_accept_incoming', 'from': userId, 'id': id});
   }
 
-  Future<void> sendCallReject(String userId) => sendMessage(
-    DateTime.now().toIso8601String(),
-    userId,
-    '__CALL_REJECT__',
-    'call',
-  );
+  /// Declines [userId]'s call. Never throws: if [userId] is unreachable,
+  /// the caller is told the call ended once it reconnects.
+  Future<void> sendCallReject(String userId, {String? callId}) async {
+    callId ??= _callIds[userId];
+    releaseCall(userId);
+    try {
+      await sendMessage(
+        DateTime.now().toIso8601String(),
+        userId,
+        '__CALL_REJECT__',
+        'call',
+        extra: callId == null ? null : {'call': callId},
+      );
+    } catch (e) {
+      log('Declining the call from $userId: not delivered now ($e)');
+      if (callId != null) _queueEnd(userId, callId);
+    }
+  }
 
-  Future<void> sendCallEnd(String userId, String id) {
-    _callIds.remove(userId);
-    _videoCalls.remove(userId);
-    return sendMessage(id, userId, '__CALL_END__', 'call');
+  /// Tells [userId] the call [id] ended. Never throws: if [userId] is
+  /// unreachable, it is told once it reconnects.
+  Future<void> sendCallEnd(String userId, String id) async {
+    releaseCall(userId);
+    try {
+      await _sendEnd(userId, id);
+    } catch (e) {
+      log('Ending the call with $userId: not delivered now ($e)');
+      _queueEnd(userId, id);
+    }
+  }
+
+  /// The message id is the call's id (what 1.0/1.1 devices match on);
+  /// `call` says the same for v2 devices.
+  Future<void> _sendEnd(String userId, String id) =>
+      sendMessage(id, userId, '__CALL_END__', 'call', extra: {'call': id});
+
+  void _queueEnd(String userId, String id) {
+    _pendingEnds[userId] = (id: id, at: DateTime.now());
+    _applyWanted(userId);
   }
 
   /// Ends the audio of the current call.
@@ -394,8 +527,13 @@ class ConnectionService {
 
   /// Stops listening for call signals.
   Future<void> dispose() async {
+    if (_callSignalSub != null) {
+      lan.connectedPeerIds.removeListener(_onConnectedChanged);
+    }
     await _callSignalSub?.cancel();
     _callSignalSub = null;
+    await _reconnectSub?.cancel();
+    _reconnectSub = null;
   }
 
   static LanPeer? _find(Iterable<LanPeer> peers, String userId) {

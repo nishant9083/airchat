@@ -47,6 +47,10 @@ abstract interface class CallMedia {
   /// A `call_signal` from [peerId]; ignored by media that has no signalling.
   Future<void> onSignal(String peerId, Map<String, dynamic> signal);
 
+  /// The encrypted connection to [peerId] is back (after a drop): a call
+  /// whose media path was lost can try to restore it now.
+  Future<void> onPeerReconnected(String peerId);
+
   Future<void> setMuted(bool muted);
 
   Future<void> setSpeaker(bool on);
@@ -93,6 +97,9 @@ class LegacyCallMedia implements CallMedia {
   Future<void> onSignal(String peerId, Map<String, dynamic> signal) async {}
 
   @override
+  Future<void> onPeerReconnected(String peerId) async {}
+
+  @override
   Future<void> setMuted(bool muted) async => _audio.setMuted(muted);
 
   @override
@@ -131,14 +138,36 @@ class LegacyCallMedia implements CallMedia {
 /// In video calls each side tells the other when its camera is on or off
 /// with a `camera` signal, so the other screen can show the avatar instead
 /// of a frozen or black picture.
+///
+/// **Recovery.** Once a call has connected, losing the media path (Wi-Fi
+/// gone, an address changed) is shown as reconnecting, never as failed:
+/// every [restartInterval], and as soon as the encrypted connection to the
+/// peer is back ([onPeerReconnected]), the caller sends an ICE-restart
+/// offer (`restart: true`) and the other side answers it; the side that
+/// didn't place the call asks for one with a `restart` signal. Whether to
+/// give up is the call layer's decision (see `CallStateProvider`).
 class WebRtcCallMedia implements CallMedia {
   WebRtcCallMedia({
     required this.send,
     RtcSessionFactory? createSession,
     Future<void> Function(bool on)? setSpeakerphone,
     this.statsInterval = const Duration(seconds: 2),
+    this.restartInterval = const Duration(seconds: 5),
   }) : _createSession = createSession ?? FlutterRtcSession.create,
        _setSpeakerphone = setSpeakerphone ?? _platformSpeaker;
+
+  /// How often a lost call tries to restore its media path.
+  final Duration restartInterval;
+  Timer? _restartTimer;
+
+  /// This device placed the call (and so sends the restart offers).
+  bool _initiator = false;
+
+  /// The media path was up at least once in this call.
+  bool _everConnected = false;
+
+  /// A restart offer was sent and its answer is awaited.
+  bool _restarting = false;
 
   /// How often call quality is measured while connected.
   final Duration statsInterval;
@@ -161,21 +190,70 @@ class WebRtcCallMedia implements CallMedia {
         _current ?? const CallMediaStatus.connecting(encrypted: true);
     switch (state) {
       case RtcLinkState.connected:
+        _everConnected = true;
+        _restarting = false;
+        _restartTimer?.cancel();
+        _restartTimer = null;
         _emit(current.copyWith(link: CallLink.connected));
         _startStats();
       case RtcLinkState.disconnected:
         _emit(current.copyWith(link: CallLink.reconnecting));
+        // WebRTC often recovers a short blip by itself; restart if not.
+        if (_everConnected) _keepRestarting();
       case RtcLinkState.failed:
         _statsTimer?.cancel();
-        _emit(
-          current.copyWith(
-            link: CallLink.failed,
-            error: 'The connection to the other device was lost',
-          ),
-        );
+        _statsTimer = null;
+        if (_everConnected) {
+          // Not the end: keep trying until the call gives up.
+          _emit(current.copyWith(link: CallLink.reconnecting));
+          _keepRestarting();
+          unawaited(_tryRestart());
+        } else {
+          _emit(
+            current.copyWith(
+              link: CallLink.failed,
+              error: 'Could not connect the call to the other device',
+            ),
+          );
+        }
       case RtcLinkState.connecting || RtcLinkState.closed:
         break;
     }
+  }
+
+  void _keepRestarting() {
+    _restartTimer ??= Timer.periodic(
+      restartInterval,
+      (_) => unawaited(_tryRestart()),
+    );
+  }
+
+  /// One attempt to restore the media path: the caller sends a restart
+  /// offer, the other side asks the caller for one. Failures (the
+  /// connection to the peer is down too) are left to the next attempt.
+  /// [asked]: the other side asked for it, so restart even if this side
+  /// still sees the path as up.
+  Future<void> _tryRestart({bool asked = false}) async {
+    final session = _session;
+    if (session == null || !_everConnected) return;
+    if (!asked && _current?.link == CallLink.connected) return;
+    try {
+      if (_initiator) {
+        final sdp = await session.restartOffer();
+        _restarting = true;
+        await _signal({'kind': 'offer', 'sdp': sdp, 'restart': true});
+      } else {
+        await _signal({'kind': 'restart'});
+      }
+    } catch (e) {
+      log('Restoring the call failed for now: $e');
+    }
+  }
+
+  @override
+  Future<void> onPeerReconnected(String peerId) async {
+    if (peerId != _peerId) return;
+    await _tryRestart();
   }
 
   void _startStats() {
@@ -232,6 +310,7 @@ class WebRtcCallMedia implements CallMedia {
     if (_callId != null) await stop();
     _callId = call.callId;
     _peerId = call.peerId;
+    _initiator = call.initiator;
     _emit(CallMediaStatus.connecting(encrypted: true, video: call.video));
     final ready = _ready = Completer<void>();
     try {
@@ -319,15 +398,41 @@ class WebRtcCallMedia implements CallMedia {
     switch (signal['kind']) {
       case 'offer':
         final sdp = signal['sdp'];
-        if (sdp is! String || _remoteSet) return;
+        if (sdp is! String) return;
+        if (_remoteSet) {
+          // Only the caller restarts; a second plain offer is ignored.
+          if (signal['restart'] != true || _initiator) return;
+          try {
+            final answer = await session.answer(sdp);
+            await _signal({'kind': 'answer', 'sdp': answer, 'restart': true});
+          } catch (e) {
+            log('Answering a call restart failed: $e');
+          }
+          return;
+        }
         final answer = await session.answer(sdp);
         await _remoteReady();
         await _signal({'kind': 'answer', 'sdp': answer});
       case 'answer':
         final sdp = signal['sdp'];
-        if (sdp is! String || _remoteSet) return;
+        if (sdp is! String) return;
+        if (_remoteSet) {
+          if (signal['restart'] != true || !_restarting) return;
+          try {
+            await session.acceptAnswer(sdp);
+            _restarting = false;
+          } catch (e) {
+            // An answer to an older restart offer: the next one will do.
+            log('Accepting a call restart failed: $e');
+          }
+          return;
+        }
         await session.acceptAnswer(sdp);
         await _remoteReady();
+      case 'restart':
+        // The other side lost the call and asks this (calling) side to
+        // restart it.
+        if (_initiator) await _tryRestart(asked: true);
       case 'camera':
         final on = signal['on'];
         final current = _current;
@@ -398,6 +503,11 @@ class WebRtcCallMedia implements CallMedia {
     _subs.clear();
     _statsTimer?.cancel();
     _statsTimer = null;
+    _restartTimer?.cancel();
+    _restartTimer = null;
+    _everConnected = false;
+    _restarting = false;
+    _initiator = false;
     _lastStats = null;
     _current = null;
     _remoteStream = null;

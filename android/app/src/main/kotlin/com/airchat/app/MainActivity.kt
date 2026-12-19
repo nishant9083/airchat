@@ -1,11 +1,15 @@
 package com.airchat.app
 
+import android.app.PictureInPictureParams
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Rational
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -13,14 +17,40 @@ import java.io.File
 import java.io.FileOutputStream
 
 /**
- * Hosts the Flutter UI. Networking is all Dart (lib/transport). Two small
- * platform channels: video thumbnails (lib/shared/media/video_thumbnails.dart)
- * and telling the gallery about received media
- * (lib/core/storage/media_library.dart).
+ * Hosts the Flutter UI. Networking is all Dart (lib/transport). Small
+ * platform channels: video thumbnails (lib/shared/media/video_thumbnails.dart),
+ * telling the gallery about received media
+ * (lib/core/storage/media_library.dart), and picture-in-picture for video
+ * calls (lib/features/calls/picture_in_picture.dart).
  */
 class MainActivity : FlutterActivity() {
+    private var pipChannel: MethodChannel? = null
+
+    /** True while the video call screen is open: leaving the app enters PiP. */
+    private var pipAllowed = false
+
+    private val pipSupported: Boolean
+        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        pipChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "airchat/pip",
+        ).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "setAllowed" -> {
+                        pipAllowed = call.argument<Boolean>("allowed") == true
+                        updatePipParams()
+                        result.success(pipSupported)
+                    }
+                    "enter" -> result.success(enterPip())
+                    else -> result.notImplemented()
+                }
+            }
+        }
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "airchat/media",
@@ -70,6 +100,55 @@ class MainActivity : FlutterActivity() {
                 main.post { result.success(reply) }
             }.start()
         }
+    }
+
+    // -------------------------------------------------------------------
+    // Picture-in-picture for video calls
+    // -------------------------------------------------------------------
+
+    private fun pipParams(): PictureInPictureParams? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
+        val builder = PictureInPictureParams.Builder()
+            // Portrait, like a phone's camera picture.
+            .setAspectRatio(Rational(9, 16))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Android 12+: the system enters PiP itself, with a smooth
+            // animation, when the user leaves the app.
+            builder.setAutoEnterEnabled(pipAllowed)
+            builder.setSeamlessResizeEnabled(false)
+        }
+        return builder.build()
+    }
+
+    private fun updatePipParams() {
+        if (!pipSupported) return
+        pipParams()?.let { setPictureInPictureParams(it) }
+    }
+
+    private fun enterPip(): Boolean {
+        if (!pipSupported || !pipAllowed) return false
+        val params = pipParams() ?: return false
+        return try {
+            enterPictureInPictureMode(params)
+        } catch (e: IllegalStateException) {
+            false
+        }
+    }
+
+    /** Android 8–11: Home or recents during a video call enters PiP. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (pipAllowed && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            enterPip()
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration,
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        pipChannel?.invokeMethod("changed", isInPictureInPictureMode)
     }
 
     /**

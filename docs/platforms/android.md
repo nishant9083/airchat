@@ -121,6 +121,17 @@ Kotlin.
   the App Bundle (`flutter build appbundle`) for the Play Store, which
   splits per device itself. Almost every phone wants `arm64-v8a`.
 
+## Picture-in-picture
+
+`MainActivity` has `android:supportsPictureInPicture="true"`. While the
+video call screen is open, Dart allows picture-in-picture over the
+`airchat/pip` channel (`setAllowed`). Android 12+ then enters it by itself
+when the user leaves the app (`setAutoEnterEnabled`); Android 8–11 enter it
+from `onUserLeaveHint`. `enter` does it on demand (the call screen's
+button). `onPictureInPictureModeChanged` tells Dart (`changed`), and the
+call screen then shows only the big picture. The window is 9:16, like a
+phone camera. See [calls](../features/calls.md#video-calls).
+
 ## Known issues / planned
 
 - `MainActivity` stays `singleTop`. The call screen plugin suggests

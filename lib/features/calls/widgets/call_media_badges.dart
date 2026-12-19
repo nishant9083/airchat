@@ -12,7 +12,7 @@ String callStatusLabel(CallStateProvider call) {
     case CallState.ringing:
       return call.isVideo ? 'Incoming video call' : 'Incoming call';
     case CallState.ended:
-      return 'Call ended';
+      return call.endReason ?? 'Call ended';
     case CallState.idle:
       return '';
     case CallState.inCall:

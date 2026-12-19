@@ -68,6 +68,15 @@ class FakeSession implements RtcSession {
     remoteSet = true;
   }
 
+  int restarts = 0;
+
+  @override
+  Future<String> restartOffer() async {
+    restarts++;
+    log.add('restart offer $restarts');
+    return 'sdp-restart-$name-$restarts';
+  }
+
   @override
   Future<void> addCandidate(RtcCandidate c) async {
     // A real peer connection rejects candidates before the remote SDP.
@@ -394,7 +403,7 @@ void main() {
   });
 
   test(
-    'status: connecting, connected with quality, reconnecting, failed',
+    'status: connecting, connected with quality, then reconnecting',
     () async {
       final media = WebRtcCallMedia(
         send: (_, _) async {},
@@ -431,10 +440,129 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(seen.last.link, CallLink.reconnecting);
 
+      // Once connected, even a failed path is "reconnecting": the call
+      // keeps trying until the call layer gives up.
       aliceSession.states.add(RtcLinkState.failed);
       await Future<void>.delayed(Duration.zero);
-      expect(seen.last.link, CallLink.failed);
-      expect(seen.last.error, isNotNull);
+      expect(seen.last.link, CallLink.reconnecting);
+      expect(seen.last.error, isNull);
     },
   );
+
+  test('a call that never connected is shown as failed', () async {
+    final seen = <CallMediaStatus>[];
+    final sub = alice.status.listen(seen.add);
+    addTearDown(sub.cancel);
+    await alice.start(start('bob', initiator: true));
+    wire.clear();
+    aliceSession.states.add(RtcLinkState.failed);
+    await Future<void>.delayed(Duration.zero);
+    expect(seen.last.link, CallLink.failed);
+    expect(seen.last.error, isNotNull);
+    expect(aliceSession.restarts, 0, reason: 'nothing to restore');
+  });
+
+  group('recovery', () {
+    /// A call between alice (caller) and bob, connected on both sides.
+    Future<void> connected() async {
+      await bob.start(start('alice', initiator: false));
+      await alice.start(start('bob', initiator: true));
+      await deliver();
+      aliceSession.states.add(RtcLinkState.connected);
+      bobSession.states.add(RtcLinkState.connected);
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    test('the caller restarts a lost call; the callee answers it', () async {
+      await connected();
+      aliceSession.states.add(RtcLinkState.failed);
+      await Future<void>.delayed(Duration.zero);
+      expect(wire.single.$2, {
+        'type': 'call_signal',
+        'call': 'c1',
+        'kind': 'offer',
+        'sdp': 'sdp-restart-alice-1',
+        'restart': true,
+      });
+      await deliver();
+      expect(bobSession.log.last, 'answer to sdp-restart-alice-1');
+      expect(aliceSession.log.last, 'accept sdp-answer-bob');
+
+      final seen = <CallMediaStatus>[];
+      final sub = alice.status.listen(seen.add);
+      addTearDown(sub.cancel);
+      aliceSession.states.add(RtcLinkState.connected);
+      await Future<void>.delayed(Duration.zero);
+      expect(seen.last.link, CallLink.connected);
+    });
+
+    test('the callee asks the caller to restart', () async {
+      await connected();
+      bobSession.states.add(RtcLinkState.failed);
+      await Future<void>.delayed(Duration.zero);
+      expect(wire.single.$2['kind'], 'restart');
+      await deliver();
+      expect(aliceSession.restarts, 1, reason: 'asked, so it restarts');
+      expect(bobSession.log.last, 'answer to sdp-restart-alice-1');
+    });
+
+    test('while the other device is unreachable, it waits for it', () async {
+      final session = FakeSession('carol');
+      var reachable = true;
+      final caller = WebRtcCallMedia(
+        send: (peer, s) async {
+          if (!reachable) throw StateError('Not connected to $peer');
+          wire.add((peer, s));
+        },
+        createSession: ({required video, required camera}) async => session,
+        setSpeakerphone: (_) async {},
+        restartInterval: const Duration(hours: 1),
+      );
+      addTearDown(caller.dispose);
+      await caller.start(start('bob', initiator: true));
+      wire.clear();
+      session.states.add(RtcLinkState.connected);
+      await Future<void>.delayed(Duration.zero);
+
+      reachable = false;
+      session.states.add(RtcLinkState.failed);
+      await Future<void>.delayed(Duration.zero);
+      expect(wire, isEmpty, reason: 'the attempt failed quietly');
+
+      reachable = true;
+      await caller.onPeerReconnected('someone else');
+      expect(wire, isEmpty);
+      await caller.onPeerReconnected('bob');
+      expect(wire.single.$2['restart'], true);
+    });
+
+    test('a plain second offer is still ignored', () async {
+      await connected();
+      final before = List.of(bobSession.log);
+      await bob.onSignal('alice', {
+        'type': 'call_signal',
+        'call': 'c1',
+        'kind': 'offer',
+        'sdp': 'again',
+      });
+      expect(bobSession.log, before);
+      expect(wire, isEmpty);
+    });
+
+    test(
+      'a restart from the side that did not place the call is ignored',
+      () async {
+        await connected();
+        await alice.onSignal('bob', {
+          'type': 'call_signal',
+          'call': 'c1',
+          'kind': 'offer',
+          'sdp': 'from-callee',
+          'restart': true,
+        });
+        expect(aliceSession.log, isNot(contains('answer to from-callee')));
+        expect(wire, isEmpty);
+      },
+    );
+  });
 }
