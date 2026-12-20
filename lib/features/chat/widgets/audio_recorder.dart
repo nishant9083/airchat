@@ -1,293 +1,205 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/core/storage/media_folders.dart';
 import 'package:airchat/core/storage/storage_paths.dart';
-import 'package:airchat/features/chat/widgets/composer_button.dart';
-import 'package:airchat/shared/format/time_format.dart';
-import 'package:airchat/shared/widgets/snackbar_util.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:record/record.dart';
 
-class AudioRecorderWidget extends StatefulWidget {
-  final void Function(String filePath, String fileName) onRecordingComplete;
+/// What a voice note is recorded with: the `record` plugin in the app, a
+/// fake in tests.
+abstract class VoiceRecorderBackend {
+  /// Throws if the microphone may not be used.
+  Future<void> ensurePermission();
+  Future<void> start(String path);
 
-  /// Whether recording is allowed. Voice notes can be recorded offline; they
-  /// wait in the outbox like any message.
-  final bool enabled;
-
-  const AudioRecorderWidget({
-    super.key,
-    required this.onRecordingComplete,
-    this.enabled = true,
-  });
-
-  @override
-  State<AudioRecorderWidget> createState() => _AudioRecorderWidgetState();
+  /// Completes with the file written, or null.
+  Future<String?> stop();
+  Future<void> pause();
+  Future<void> resume();
+  Future<void> dispose();
 }
 
-class _AudioRecorderWidgetState extends State<AudioRecorderWidget>
-    with TickerProviderStateMixin {
-  /// Created on first use: making one talks to the platform plugin, which
-  /// every open chat would otherwise do just by showing the button.
+/// The `record` plugin, made on first use: making one talks to the
+/// platform, which every open chat would otherwise do just by showing the
+/// mic button.
+class RecordBackend implements VoiceRecorderBackend {
   AudioRecorder? _recorder;
-  AudioRecorder get _audioRecorder => _recorder ??= AudioRecorder();
-  bool _isRecording = false;
-  bool _isPaused = false;
-  Duration _recordingDuration = Duration.zero;
-  Timer? _timer;
-  String? _recordingPath;
-  late ValueNotifier<bool> _recNotifier;
-  late ValueNotifier<bool> _pauseNotifier;
-  late ValueNotifier<Duration> _durationNotifier;
-
-  @override
-  void initState() {
-    super.initState();
-    _recNotifier = ValueNotifier(_isRecording);
-    _pauseNotifier = ValueNotifier(_isPaused);
-    _durationNotifier = ValueNotifier(_recordingDuration);
-  }
-
-  @override
-  void dispose() {
-    unawaited(_recorder?.dispose());
-    _timer?.cancel();
-    _recNotifier.dispose();
-    _pauseNotifier.dispose();
-    _durationNotifier.dispose();
-    super.dispose();
-  }
+  AudioRecorder get _audio => _recorder ??= AudioRecorder();
 
   /// Only the microphone permission is needed: recordings go to the app's
   /// own media folder, which needs no storage permission. (v1.0 also asked
   /// for `Permission.storage`, which Android 13+ always denies, so recording
   /// failed on newer phones.)
-  Future<void> _requestPermissions() async {
+  @override
+  Future<void> ensurePermission() async {
+    await _audio.hasPermission();
     final status = await Permission.microphone.request();
     if (!status.isGranted) {
       throw Exception('Microphone permission is required to record audio');
     }
   }
 
-  Future<void> _startRecording() async {
-    if (!widget.enabled) return;
+  @override
+  Future<void> start(String path) => _audio.start(
+    const RecordConfig(
+      encoder: AudioEncoder.wav,
+      bitRate: 128000,
+      sampleRate: 44100,
+      noiseSuppress: true,
+      echoCancel: true,
+    ),
+    path: path,
+  );
 
+  @override
+  Future<String?> stop() => _audio.stop();
+
+  @override
+  Future<void> pause() => _audio.pause();
+
+  @override
+  Future<void> resume() => _audio.resume();
+
+  @override
+  Future<void> dispose() async => _recorder?.dispose();
+}
+
+/// Where voice notes are recorded: AirChat Voice Notes/Sent.
+Future<String> voiceNotesFolder() async =>
+    p.join(await getAirChatFilesDir(), MediaFolder.voiceNotes.path(sent: true));
+
+/// Makes the composer's recorder; tests swap in one with a fake backend.
+VoiceRecorder Function() newVoiceRecorder = VoiceRecorder.new;
+
+/// A voice note being recorded in the composer: start, pause and resume,
+/// then send or discard. Listeners hear of every change, and of the time
+/// shown going up a second.
+class VoiceRecorder extends ChangeNotifier {
+  VoiceRecorder({
+    VoiceRecorderBackend? backend,
+    Future<String> Function()? folder,
+    DateTime Function()? now,
+  }) : _backend = backend ?? RecordBackend(),
+       _folder = folder ?? voiceNotesFolder,
+       _now = now ?? DateTime.now;
+
+  final VoiceRecorderBackend _backend;
+  final Future<String> Function() _folder;
+  final DateTime Function() _now;
+
+  final _stopwatch = Stopwatch();
+  Timer? _ticker;
+  String? _path;
+  bool _recording = false;
+  bool _busy = false;
+
+  /// Recording, paused or not.
+  bool get isRecording => _recording;
+  bool get isPaused => _recording && !_stopwatch.isRunning;
+
+  /// How long has been recorded, pauses left out.
+  Duration get elapsed => _stopwatch.elapsed;
+
+  /// Starts recording. Throws if it can't (no microphone, no permission).
+  Future<void> start() async {
+    if (_recording || _busy) return;
+    _busy = true;
     try {
-      await _audioRecorder.hasPermission();
-      await _requestPermissions();
-
-      final directory = Directory(
-        p.join(
-          await getAirChatFilesDir(),
-          MediaFolder.voiceNotes.path(sent: true),
-        ),
-      );
-      await directory.create(recursive: true);
+      await _backend.ensurePermission();
+      final folder = Directory(await _folder());
+      await folder.create(recursive: true);
       // Named so the other device files it with voice notes too.
-      final fileName = voiceNoteFileName(DateTime.now());
-      _recordingPath = p.join(directory.path, fileName);
-
-      await _audioRecorder.start(
-        RecordConfig(
-          encoder: AudioEncoder.wav,
-          bitRate: 128000,
-          sampleRate: 44100,
-          noiseSuppress: true,
-          echoCancel: true,
-        ),
-        path: _recordingPath!,
-      );
-
-      _isRecording = true;
-      _isPaused = false;
-      _recordingDuration = Duration.zero;
-      _recNotifier.value = _isRecording;
-      _pauseNotifier.value = _isPaused;
-      _durationNotifier.value = _recordingDuration;
-
-      _timer?.cancel();
-      _timer = Timer.periodic(const Duration(seconds: 1), (timer) async {
-        if (_isRecording && !_isPaused) {
-          _recordingDuration += const Duration(seconds: 1);
-          _durationNotifier.value = _recordingDuration;
+      final path = p.join(folder.path, voiceNoteFileName(_now()));
+      await _backend.start(path);
+      _path = path;
+      _recording = true;
+      _stopwatch
+        ..reset()
+        ..start();
+      var shown = 0;
+      _ticker = Timer.periodic(const Duration(milliseconds: 200), (_) {
+        final seconds = elapsed.inSeconds;
+        if (seconds != shown) {
+          shown = seconds;
+          notifyListeners();
         }
       });
-    } catch (e) {
-      debugPrint('Error starting recording: $e');
-      _showErrorSnackBar('Failed to start recording');
+      notifyListeners();
+    } finally {
+      _busy = false;
     }
   }
 
-  Future<void> _stopRecording() async {
-    if (!_isRecording) return;
+  Future<void> pause() async {
+    if (!_recording || isPaused) return;
+    await _backend.pause();
+    _stopwatch.stop();
+    notifyListeners();
+  }
 
+  Future<void> resume() async {
+    if (!isPaused) return;
+    await _backend.resume();
+    _stopwatch.start();
+    notifyListeners();
+  }
+
+  /// Stops and completes with the recording's path, or null if nothing was
+  /// recorded.
+  Future<String?> finish() async {
+    if (!_recording) return null;
+    final path = _path;
+    final written = await _end();
+    return written == null ? null : path;
+  }
+
+  /// Stops and deletes the recording.
+  Future<void> discard() async {
+    if (!_recording) return;
+    final path = _path;
     try {
-      final path = await _audioRecorder.stop();
-      _timer?.cancel();
-
-      _isRecording = false;
-      _isPaused = false;
-      _recNotifier.value = _isRecording;
-      _pauseNotifier.value = _isPaused;
-
-      if (path != null && _recordingPath != null) {
-        final fileName = _recordingPath!.split(Platform.pathSeparator).last;
-        widget.onRecordingComplete(_recordingPath!, fileName);
+      await _end();
+    } finally {
+      if (path != null) {
+        final file = File(path);
+        if (file.existsSync()) await file.delete();
       }
-    } catch (e) {
-      debugPrint('Error stopping recording: $e');
-      _showErrorSnackBar('Failed to stop recording');
     }
   }
 
-  Future<void> _pauseRecording() async {
-    if (!_isRecording || _isPaused) return;
-
-    try {
-      await _audioRecorder.pause();
-      _isPaused = true;
-      _pauseNotifier.value = _isPaused;
-    } catch (e) {
-      debugPrint('Error pausing recording: $e');
-    }
-  }
-
-  Future<void> _resumeRecording() async {
-    if (!_isRecording || !_isPaused) return;
-
-    try {
-      await _audioRecorder.resume();
-      _isPaused = false;
-      _pauseNotifier.value = _isPaused;
-    } catch (e) {
-      debugPrint('Error resuming recording: $e');
-    }
-  }
-
-  Future<void> _cancelRecording() async {
-    if (!_isRecording) return;
-
-    try {
-      await _audioRecorder.stop();
-      _timer?.cancel();
-
-      _isRecording = false;
-      _isPaused = false;
-      _recordingDuration = Duration.zero;
-      _recNotifier.value = _isRecording;
-      _pauseNotifier.value = _isPaused;
-      _durationNotifier.value = _recordingDuration;
-
-      // Delete the recording file
-      if (_recordingPath != null && File(_recordingPath!).existsSync()) {
-        await File(_recordingPath!).delete();
-      }
-    } catch (e) {
-      debugPrint('Error canceling recording: $e');
-    }
-  }
-
-  void _showErrorSnackBar(String message) {
-    if (mounted) SnackbarUtil.show(context, message: message);
-  }
-
-  String _formatDuration(Duration duration) => formatDuration(duration);
-
-  void _showRecordingBottomSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      isDismissible: false,
-      enableDrag: false,
-      builder: (context) {
-        final scheme = Theme.of(context).colorScheme;
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              Spacing.xl,
-              Spacing.s,
-              Spacing.xl,
-              Spacing.xl,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.mic, color: scheme.error, size: 40),
-                const SizedBox(height: Spacing.m),
-                ValueListenableBuilder<Duration>(
-                  valueListenable: _durationNotifier,
-                  builder: (context, value, _) => Text(
-                    _formatDuration(value),
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: Spacing.l),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    IconButton.outlined(
-                      tooltip: 'Discard',
-                      iconSize: 28,
-                      icon: const Icon(Icons.delete_outline),
-                      onPressed: () async {
-                        await _cancelRecording();
-                        if (context.mounted) Navigator.of(context).pop();
-                      },
-                    ),
-                    const SizedBox(width: Spacing.xl),
-                    ValueListenableBuilder<bool>(
-                      valueListenable: _pauseNotifier,
-                      builder: (context, isPaused, _) => IconButton.filledTonal(
-                        tooltip: isPaused ? 'Resume' : 'Pause',
-                        iconSize: 28,
-                        icon: Icon(isPaused ? Icons.mic : Icons.pause),
-                        onPressed: isPaused
-                            ? _resumeRecording
-                            : _pauseRecording,
-                      ),
-                    ),
-                    const SizedBox(width: Spacing.xl),
-                    IconButton.filled(
-                      tooltip: 'Send',
-                      iconSize: 28,
-                      icon: const Icon(Icons.send_rounded),
-                      onPressed: () async {
-                        await _stopRecording();
-                        if (context.mounted) Navigator.of(context).pop();
-                      },
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    ).whenComplete(() {
-      // If the sheet goes away another way, drop the recording.
-      if (_isRecording) _cancelRecording();
-    });
-  }
-
-  Future<void> _record() async {
-    await _startRecording();
-    if (mounted && _isRecording) _showRecordingBottomSheet();
+  Future<String?> _end() async {
+    _ticker?.cancel();
+    _stopwatch.stop();
+    _recording = false;
+    _path = null;
+    notifyListeners();
+    return _backend.stop();
   }
 
   @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<bool>(
-      valueListenable: _recNotifier,
-      builder: (context, isRecording, _) => ComposerButton(
-        tooltip: 'Record a voice note',
-        icon: Icons.mic_rounded,
-        onPressed: widget.enabled && !isRecording ? _record : null,
-      ),
-    );
+  void dispose() {
+    _ticker?.cancel();
+    // Leaving the chat while recording throws the recording away.
+    final path = _recording ? _path : null;
+    _recording = false;
+    unawaited(_close(path));
+    super.dispose();
+  }
+
+  Future<void> _close(String? discardPath) async {
+    try {
+      if (discardPath != null) {
+        await _backend.stop();
+        final file = File(discardPath);
+        if (file.existsSync()) await file.delete();
+      }
+    } catch (e) {
+      debugPrint('Voice note: $e');
+    } finally {
+      await _backend.dispose();
+    }
   }
 }

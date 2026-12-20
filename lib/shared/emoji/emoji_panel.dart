@@ -1,4 +1,6 @@
 import 'package:airchat/app/theme/tokens.dart';
+import 'package:airchat/features/chat/send_files.dart' show isDesktop;
+import 'package:airchat/shared/widgets/anchored_panel.dart';
 import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -89,19 +91,40 @@ class EmojiPanel extends StatelessWidget {
   }
 }
 
-/// Picks any emoji from the full picker in a bottom sheet. Completes with
-/// the emoji, or null when dismissed.
-Future<String?> pickEmoji(BuildContext context) => showModalBottomSheet<String>(
-  context: context,
-  isScrollControlled: true,
-  showDragHandle: true,
-  builder: (context) => SafeArea(
-    child: Padding(
-      padding: const EdgeInsets.only(bottom: Spacing.s),
-      child: EmojiPanel(
-        height: (MediaQuery.sizeOf(context).height * 0.5).clamp(280, 420),
-        onSelected: (emoji) => Navigator.pop(context, emoji),
+/// Picks any emoji from the full picker. Completes with the emoji, or null
+/// when dismissed.
+///
+/// On phones it is a bottom sheet. On desktop ([desktop]) it is a panel
+/// beside [anchor] (the button that opened it).
+Future<String?> pickEmoji(
+  BuildContext context, {
+  BuildContext? anchor,
+  bool? desktop,
+}) {
+  if ((desktop ?? isDesktop) && anchor != null) {
+    return showAnchoredPanel<String>(
+      anchor: anchor,
+      size: const Size(360, 420),
+      builder: (context) => LayoutBuilder(
+        builder: (context, constraints) => EmojiPanel(
+          height: constraints.maxHeight,
+          onSelected: (emoji) => Navigator.pop(context, emoji),
+        ),
+      ),
+    );
+  }
+  return showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (context) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: Spacing.s),
+        child: EmojiPanel(
+          height: (MediaQuery.sizeOf(context).height * 0.5).clamp(280, 420),
+          onSelected: (emoji) => Navigator.pop(context, emoji),
+        ),
       ),
     ),
-  ),
-);
+  );
+}

@@ -116,6 +116,22 @@ Component themes (app bar, inputs, buttons, cards, list tiles, navigation
 bar and rail, FAB, dialogs, bottom sheets, snack bars, dividers, tooltips)
 are set once in `AirChatTheme.build`. Don't restyle them per screen.
 
+## Sheets, panels and dialogs
+
+Bottom sheets are for phones. On desktop (`isDesktop`, by platform, not
+window width) the same content opens another way. A sheet from the bottom
+edge is centred on the whole window there, away from the button that opened
+it, and its drag handle does nothing with a mouse.
+
+| On phones | On desktop | Used for |
+|---|---|---|
+| Bottom sheet | **Anchored panel** beside the button or message that opened it: `showAnchoredPanel` (`shared/widgets/anchored_panel.dart`). Above the anchor if it fits, else below; lined up with the anchor's left edge, or its right edge in the right half of the window; kept inside the window and shrunk to fit. Rounded 16, elevation 3, no drag handle; Esc or a click outside closes it | The attach sheet, the reaction emoji picker |
+| Bottom sheet | Dialog | Static content: *My QR code* |
+| — | — | The voice-note recorder lives in the composer on both |
+
+A new sheet should do the same: pass the opening button's context as the
+anchor, and keep the content in one widget used by both.
+
 ## Layout
 
 Layouts switch on the **window size class**, not the platform

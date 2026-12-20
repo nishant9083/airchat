@@ -250,10 +250,11 @@ class _ChatViewState extends ConsumerState<ChatView> {
     _editing = m;
   });
 
-  /// Opens the full emoji picker to react to [m]. Picking its current
-  /// reaction again removes it.
-  Future<void> _pickReaction(MessageRow m) async {
-    final emoji = await pickEmoji(context);
+  /// Opens the full emoji picker to react to [m] (on desktop beside
+  /// [anchor], the button that asked). Picking its current reaction again
+  /// removes it.
+  Future<void> _pickReaction(MessageRow m, BuildContext anchor) async {
+    final emoji = await pickEmoji(context, anchor: anchor);
     if (emoji == null || !mounted) return;
     await _reactWith(m, emoji == m.myReaction ? '' : emoji);
   }
@@ -474,7 +475,8 @@ class _ChatViewState extends ConsumerState<ChatView> {
                                       key: ValueKey(m.id),
                                       current: m.myReaction,
                                       onReact: (emoji) => _reactWith(m, emoji),
-                                      onMore: () => _pickReaction(m),
+                                      onMore: (anchor) =>
+                                          _pickReaction(m, anchor),
                                     ),
                                   ),
                               ],
@@ -558,10 +560,12 @@ class _ChatViewState extends ConsumerState<ChatView> {
             icon: const Icon(Icons.reply),
             onPressed: () => _reply(single),
           ),
-          IconButton(
-            tooltip: 'React',
-            icon: const Icon(Icons.add_reaction_outlined),
-            onPressed: () => _pickReaction(single),
+          Builder(
+            builder: (anchor) => IconButton(
+              tooltip: 'React',
+              icon: const Icon(Icons.add_reaction_outlined),
+              onPressed: () => _pickReaction(single, anchor),
+            ),
           ),
         ],
         if (single != null &&

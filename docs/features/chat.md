@@ -24,7 +24,7 @@ One conversation: text, images, video, voice notes, files and the call log.
 | `features/chat/widgets/composer.dart` | The field (emoji, text, attach, camera) and the send or record button |
 | `features/chat/widgets/contact_info.dart` | Contact details, security code, shared media and files |
 | `features/chat/widgets/chat_dialogs.dart` | Confirmations for deleting messages and clearing or deleting a chat |
-| `features/chat/widgets/audio_recorder.dart` | Voice notes |
+| `features/chat/widgets/audio_recorder.dart` | Voice notes: `VoiceRecorder` and its backend; the recording bar is in `composer.dart` |
 | `features/chat/widgets/security_code_dialog.dart` | Security code (safety number), verify, accept a changed key |
 
 The same `ChatView` is used everywhere; only where it sits changes with the
@@ -111,7 +111,8 @@ Flutter otherwise makes buttons 40. Text and hint are 16 px (`bodyLarge`,
 line height 24, 12 above and below). The field grows to six lines; its
 icons and the button stay at the bottom. On desktop **Enter** sends and
 **Shift+Enter** starts a new line; on phones the keyboard's return key adds
-a line.
+a line. While a voice note is recorded the field gives way to the
+recording (see [Voice notes](#voice-notes)).
 
 **Emoji panel.** The emoji button opens the full picker under the field:
 categories, search, recently used and skin tones (long-press an emoji; the
@@ -158,10 +159,13 @@ don't).
 
 ## Attachments
 
-The attach button opens the **attach sheet** (`attachment_sheet.dart`). It
-opens at about two-thirds height and can be dragged up to full height or
-down to close (or tap outside it). Tabs along the bottom switch what it
-shows:
+The attach button opens the **attach sheet** (`attachment_sheet.dart`). On
+phones it is a bottom sheet that opens at about two-thirds height and can be
+dragged up to full height or down to close (or tap outside it). On desktop
+it is a panel (440 × 560 at most) just above the attach button, without a
+drag handle; Esc or a click outside closes it (`showAnchoredPanel`, see
+[design system](../architecture/design-system.md#sheets-panels-and-dialogs)).
+Tabs along the bottom switch what it shows:
 
 | Tab | What it shows |
 |---|---|
@@ -385,9 +389,15 @@ arrive.
 
 ## Voice notes
 
-Tap the microphone to record; a sheet shows the running time with
-**Discard**, **Pause**/**Resume** and **Send**. Recorded as WAV into `sent/`
-and sent from there (no extra copy). Only the microphone permission is
+Tap the microphone to record. The recording shows right in the composer,
+in the field's place: **Discard**, a dot (red and pulsing while recording,
+grey when paused), the running time and *Recording* or *Paused*, and
+**Pause**/**Resume**; the round button becomes **Send voice note**. On
+desktop **Esc** discards and **Enter** sends. Back on a phone, or leaving
+the chat, throws the recording away. `VoiceRecorder` (`audio_recorder.dart`)
+does the recording, through `VoiceRecorderBackend` (the `record` plugin,
+or a fake in tests). Recorded as WAV into `sent/` and sent from there (no
+extra copy). Only the microphone permission is
 requested, the first time you record. v1.0 also asked for storage permission,
 which Android 13+ always denies, so recording failed there.
 
@@ -477,7 +487,7 @@ ends selection. The app bar then offers:
 | Action | When | What it does |
 |---|---|---|
 | **Reply** | one message | Shows "Replying to …" above the field; the sent text carries a quote of the original. Tapping a quote jumps to the original, loading older messages if needed |
-| **React** | one message | Opens the full emoji picker; any emoji can be a reaction. Picking your current one again removes it |
+| **React** | one message | Opens the full emoji picker (a bottom sheet on phones, a panel beside the button on desktop); any emoji can be a reaction. Picking your current one again removes it |
 | **Edit** | one of your text messages | The text goes back into the field ("Editing message"); saving updates it on both devices and shows *edited* next to the time |
 | **Copy** | only text | Copies the messages oldest first, one per line |
 | **Forward** | any messages | Pick one or more chats; copies are sent (attachments as new files) through the normal outbox |

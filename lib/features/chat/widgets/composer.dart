@@ -18,6 +18,7 @@ import 'package:airchat/features/chat/widgets/media_send_preview.dart';
 import 'package:airchat/features/chat/widgets/message_bubble.dart';
 import 'package:airchat/shared/emoji/emoji_panel.dart';
 import 'package:airchat/shared/format/message_format.dart';
+import 'package:airchat/shared/format/time_format.dart';
 import 'package:airchat/shared/widgets/snackbar_util.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:flutter/services.dart';
@@ -28,6 +29,10 @@ import 'package:path/path.dart' as p;
 
 /// The bar at the bottom of a chat: emoji, the text field, attachments,
 /// and send or record.
+///
+/// The mic records a voice note right in the bar: while recording, the
+/// field gives way to the time recorded with Discard and Pause, and the
+/// round button sends. On desktop Esc discards and Enter sends.
 ///
 /// The emoji button opens the emoji panel under the field. On phones it
 /// takes the keyboard's place (tapping the field or Back brings the keyboard
@@ -83,6 +88,13 @@ class _ComposerState extends ConsumerState<Composer> {
   /// The emoji panel is showing.
   bool _emojiOpen = false;
 
+  /// A voice note being recorded; the bar shows it while it is.
+  late final _voice = newVoiceRecorder()..addListener(_onVoice);
+
+  void _onVoice() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
@@ -121,6 +133,9 @@ class _ComposerState extends ConsumerState<Composer> {
 
   @override
   void dispose() {
+    _voice
+      ..removeListener(_onVoice)
+      ..dispose();
     _typing.stop();
     _controller.dispose();
     _focus.dispose();
@@ -150,6 +165,36 @@ class _ComposerState extends ConsumerState<Composer> {
       await chat.sendText(widget.peerId, text, replyTo: replyTo?.id);
     } catch (e) {
       _snack('Could not send the message: $e');
+    }
+  }
+
+  /// The mic: starts recording in the bar.
+  Future<void> _startVoice() async {
+    setState(() => _emojiOpen = false);
+    try {
+      await _voice.start();
+    } catch (e) {
+      log('Failed to start recording: $e');
+      _snack('Could not start recording');
+    }
+  }
+
+  /// Send while recording: stops and sends what was recorded.
+  Future<void> _finishVoice() async {
+    try {
+      final path = await _voice.finish();
+      if (path != null) await _sendVoiceNote(path, p.basename(path));
+    } catch (e) {
+      log('Failed to stop recording: $e');
+      _snack('Could not stop recording');
+    }
+  }
+
+  Future<void> _discardVoice() async {
+    try {
+      await _voice.discard();
+    } catch (e) {
+      log('Failed to discard recording: $e');
     }
   }
 
@@ -281,11 +326,13 @@ class _ComposerState extends ConsumerState<Composer> {
     }
   }
 
-  /// The attach button: the attach sheet, then what it asked for: send what
-  /// was picked in it, or open the gallery, camera or a file picker.
-  Future<void> _attach() async {
+  /// The attach button: the attach sheet (on desktop a panel above
+  /// [anchor], the button), then what it asked for: send what was picked in
+  /// it, or open the gallery, camera or a file picker.
+  Future<void> _attach(BuildContext anchor) async {
     final result = await showAttachmentSheet(
       context,
+      anchor: anchor,
       camera: _hasCamera,
       deviceGallery: _hasCamera,
       recipient: _recipient,
@@ -484,11 +531,18 @@ class _ComposerState extends ConsumerState<Composer> {
       );
     }
 
+    final recording = _voice.isRecording;
     return PopScope(
-      // Back closes the emoji panel before it leaves the chat.
-      canPop: !_emojiOpen,
+      // Back closes the emoji panel, or throws a recording away, before it
+      // leaves the chat.
+      canPop: !_emojiOpen && !recording,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) setState(() => _emojiOpen = false);
+        if (didPop) return;
+        if (recording) {
+          unawaited(_discardVoice());
+        } else {
+          setState(() => _emojiOpen = false);
+        }
       },
       child: Material(
         color: scheme.surface,
@@ -515,49 +569,66 @@ class _ComposerState extends ConsumerState<Composer> {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Expanded(
-                      child: _Pill(
-                        leading: IconButton(
-                          tooltip: _emojiOpen && !_isDesktop
-                              ? 'Keyboard'
-                              : 'Emoji',
-                          isSelected: _emojiOpen,
-                          color: scheme.onSurfaceVariant,
-                          style: _Pill.iconStyle,
-                          icon: const Icon(Icons.emoji_emotions_outlined),
-                          selectedIcon: Icon(
-                            _isDesktop
-                                ? Icons.emoji_emotions
-                                : Icons.keyboard_outlined,
-                            color: scheme.primary,
-                          ),
-                          onPressed: _toggleEmoji,
-                        ),
-                        field: field,
-                        trailing: [
-                          IconButton(
-                            tooltip: 'Attach',
-                            color: scheme.onSurfaceVariant,
-                            style: _Pill.iconStyle,
-                            icon: const Icon(Icons.attach_file_rounded),
-                            onPressed: _attach,
-                          ),
-                          if (_hasCamera && !hasText)
-                            IconButton(
-                              tooltip: 'Camera',
-                              color: scheme.onSurfaceVariant,
-                              style: _Pill.iconStyle,
-                              icon: const Icon(Icons.photo_camera_outlined),
-                              onPressed: _capture,
+                      child: recording
+                          ? _RecordingBar(
+                              recorder: _voice,
+                              onDiscard: () => unawaited(_discardVoice()),
+                              onSend: () => unawaited(_finishVoice()),
+                            )
+                          : _Pill(
+                              leading: IconButton(
+                                tooltip: _emojiOpen && !_isDesktop
+                                    ? 'Keyboard'
+                                    : 'Emoji',
+                                isSelected: _emojiOpen,
+                                color: scheme.onSurfaceVariant,
+                                style: _Pill.iconStyle,
+                                icon: const Icon(Icons.emoji_emotions_outlined),
+                                selectedIcon: Icon(
+                                  _isDesktop
+                                      ? Icons.emoji_emotions
+                                      : Icons.keyboard_outlined,
+                                  color: scheme.primary,
+                                ),
+                                onPressed: _toggleEmoji,
+                              ),
+                              field: field,
+                              trailing: [
+                                Builder(
+                                  builder: (anchor) => IconButton(
+                                    tooltip: 'Attach',
+                                    color: scheme.onSurfaceVariant,
+                                    style: _Pill.iconStyle,
+                                    icon: const Icon(Icons.attach_file_rounded),
+                                    onPressed: () => unawaited(_attach(anchor)),
+                                  ),
+                                ),
+                                if (_hasCamera && !hasText)
+                                  IconButton(
+                                    tooltip: 'Camera',
+                                    color: scheme.onSurfaceVariant,
+                                    style: _Pill.iconStyle,
+                                    icon: const Icon(
+                                      Icons.photo_camera_outlined,
+                                    ),
+                                    onPressed: _capture,
+                                  ),
+                              ],
                             ),
-                        ],
-                      ),
                     ),
                     const SizedBox(width: Spacing.s),
                     AnimatedSwitcher(
                       duration: Durations.short4,
                       transitionBuilder: (child, animation) =>
                           ScaleTransition(scale: animation, child: child),
-                      child: hasText || widget.editing != null
+                      child: recording
+                          ? ComposerButton(
+                              key: const ValueKey('send voice'),
+                              tooltip: 'Send voice note',
+                              onPressed: () => unawaited(_finishVoice()),
+                              icon: Icons.send_rounded,
+                            )
+                          : hasText || widget.editing != null
                           ? ComposerButton(
                               key: ValueKey(
                                 widget.editing == null ? 'send' : 'save',
@@ -568,9 +639,11 @@ class _ComposerState extends ConsumerState<Composer> {
                                   ? Icons.send_rounded
                                   : Icons.check_rounded,
                             )
-                          : AudioRecorderWidget(
+                          : ComposerButton(
                               key: const ValueKey('record'),
-                              onRecordingComplete: _sendVoiceNote,
+                              tooltip: 'Record a voice note',
+                              icon: Icons.mic_rounded,
+                              onPressed: () => unawaited(_startVoice()),
                             ),
                     ),
                   ],
@@ -675,6 +748,146 @@ class _ContextBar extends ConsumerWidget {
 
 /// The rounded field: [leading] (emoji), the text, then [trailing] (attach,
 /// camera). Icons stay at the bottom as the text grows to more lines.
+/// The bar while a voice note is recorded, in the field's place: Discard,
+/// a dot (red while recording) and the time, and Pause or Resume. It takes
+/// the keyboard focus so that on desktop Esc discards and Enter sends.
+class _RecordingBar extends StatelessWidget {
+  const _RecordingBar({
+    required this.recorder,
+    required this.onDiscard,
+    required this.onSend,
+  });
+
+  final VoiceRecorder recorder;
+  final VoidCallback onDiscard;
+  final VoidCallback onSend;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final paused = recorder.isPaused;
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): onDiscard,
+        const SingleActivator(LogicalKeyboardKey.enter): onSend,
+        const SingleActivator(LogicalKeyboardKey.numpadEnter): onSend,
+      },
+      child: Focus(
+        autofocus: true,
+        child: _Pill(
+          leading: IconButton(
+            tooltip: 'Discard',
+            color: scheme.error,
+            style: _Pill.iconStyle,
+            icon: const Icon(Icons.delete_outline_rounded),
+            onPressed: onDiscard,
+          ),
+          field: SizedBox(
+            height: ComposerButton.size,
+            child: Row(
+              children: [
+                _RecordingDot(paused: paused),
+                const SizedBox(width: Spacing.s),
+                Text(
+                  formatDuration(recorder.elapsed),
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(width: Spacing.s),
+                Flexible(
+                  child: Text(
+                    paused ? 'Paused' : 'Recording',
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          trailing: [
+            IconButton(
+              tooltip: paused ? 'Resume' : 'Pause',
+              color: scheme.onSurfaceVariant,
+              style: _Pill.iconStyle,
+              icon: Icon(paused ? Icons.mic_rounded : Icons.pause_rounded),
+              onPressed: () =>
+                  unawaited(paused ? recorder.resume() : recorder.pause()),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Red and pulsing while recording; still and grey while paused.
+class _RecordingDot extends StatefulWidget {
+  const _RecordingDot({required this.paused});
+
+  final bool paused;
+
+  @override
+  State<_RecordingDot> createState() => _RecordingDotState();
+}
+
+class _RecordingDotState extends State<_RecordingDot>
+    with SingleTickerProviderStateMixin {
+  late final _pulse = AnimationController(
+    vsync: this,
+    duration: Durations.extralong4,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_RecordingDot old) {
+    super.didUpdateWidget(old);
+    if (old.paused != widget.paused) _sync();
+  }
+
+  void _sync() {
+    // Still when the system asks for no animations.
+    final still = widget.paused || MediaQuery.disableAnimationsOf(context);
+    if (still) {
+      _pulse
+        ..stop()
+        ..value = 1;
+    } else {
+      unawaited(_pulse.repeat(reverse: true));
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return FadeTransition(
+      opacity: Tween(begin: 0.35, end: 1.0).animate(_pulse),
+      child: Container(
+        width: 10,
+        height: 10,
+        decoration: BoxDecoration(
+          color: widget.paused ? scheme.onSurfaceVariant : scheme.error,
+          shape: BoxShape.circle,
+        ),
+      ),
+    );
+  }
+}
+
 class _Pill extends StatelessWidget {
   const _Pill({
     required this.leading,

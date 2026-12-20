@@ -18,7 +18,10 @@ class ReactionBar extends ConsumerWidget {
 
   final String? current;
   final ValueChanged<String> onReact;
-  final VoidCallback onMore;
+
+  /// Opens the full picker; [anchor] is the "More reactions" button, for
+  /// the picker to open beside on desktop.
+  final ValueChanged<BuildContext> onMore;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -69,13 +72,15 @@ class ReactionBar extends ConsumerWidget {
                 ),
               _Pop(
                 delay: emoji.length,
-                child: IconButton(
-                  tooltip: 'More reactions',
-                  style: IconButton.styleFrom(
-                    minimumSize: const Size.square(48),
+                child: Builder(
+                  builder: (context) => IconButton(
+                    tooltip: 'More reactions',
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size.square(48),
+                    ),
+                    onPressed: () => onMore(context),
+                    icon: const Icon(Icons.add),
                   ),
-                  onPressed: onMore,
-                  icon: const Icon(Icons.add),
                 ),
               ),
             ],

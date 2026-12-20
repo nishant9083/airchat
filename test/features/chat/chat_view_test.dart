@@ -10,6 +10,7 @@ import 'package:airchat/data/repositories/peer_repository.dart';
 import 'package:airchat/features/chat/chat_view.dart';
 import 'package:airchat/features/chat/reaction_usage.dart';
 import 'package:airchat/features/chat/widgets/album_bubble.dart';
+import 'package:airchat/features/chat/widgets/audio_recorder.dart';
 import 'package:airchat/features/chat/widgets/composer_button.dart';
 import 'package:airchat/features/chat/widgets/reaction_bar.dart';
 import 'package:airchat/shared/emoji/emoji_panel.dart';
@@ -28,6 +29,38 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../data/chat_service_test.dart' show FakeTransport;
 import '../../data/test_db.dart';
 import '../../transport/connection_service_test.dart' show FakeAudio;
+
+/// Records into a file with a few bytes in it, without a microphone.
+class FakeVoiceBackend implements VoiceRecorderBackend {
+  final calls = <String>[];
+
+  @override
+  Future<void> ensurePermission() async {}
+
+  @override
+  Future<void> start(String path) async {
+    calls.add('start');
+    File(path).writeAsBytesSync([1, 2, 3]);
+    _path = path;
+  }
+
+  String? _path;
+
+  @override
+  Future<String?> stop() async {
+    calls.add('stop');
+    return _path;
+  }
+
+  @override
+  Future<void> pause() async => calls.add('pause');
+
+  @override
+  Future<void> resume() async => calls.add('resume');
+
+  @override
+  Future<void> dispose() async {}
+}
 
 /// The chat screen's message actions, over a real database.
 void main() {
@@ -350,10 +383,16 @@ void main() {
     await pumpChat(tester);
     await select(tester, 'helo');
     await tester.pump(Durations.long2);
+    final more = tester.getRect(find.byTooltip('More reactions'));
     await tester.tap(find.byTooltip('More reactions'));
     await tester.pumpAndSettle();
     expect(find.byType(EmojiPanel), findsOneWidget);
-    await tester.tapAt(const Offset(250, 50)); // outside the sheet
+    // On desktop: a panel beside the button, not a bottom sheet.
+    expect(find.byType(BottomSheet), findsNothing);
+    final panel = tester.getRect(find.byType(EmojiPanel));
+    expect(panel.bottom, lessThanOrEqualTo(more.top));
+    expect(panel.right, moreOrLessEquals(more.right), reason: 'right half');
+    await tester.tapAt(const Offset(250, 880)); // outside the panel
     await tester.pumpAndSettle();
     expect(find.byType(EmojiPanel), findsNothing);
     await unmount(tester);
@@ -772,6 +811,10 @@ void main() {
     expect(find.text('Camera'), findsNothing);
     // Nothing picked: no send bar.
     expect(find.text('Original quality'), findsNothing);
+    // On desktop: a panel above the attach button, without a drag handle.
+    expect(find.byType(BottomSheet), findsNothing);
+    final attach = tester.getRect(find.byTooltip('Attach'));
+    expect(tester.getRect(find.text('Clipboard')).bottom, lessThan(attach.top));
     await tester.tap(find.text('Files'));
     await tester.pumpAndSettle();
     expect(find.text('Browse files on this device'), findsOneWidget);
@@ -781,6 +824,101 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Recent'), findsNothing);
     await unmount(tester);
+  });
+
+  group('voice notes', () {
+    late FakeVoiceBackend backend;
+
+    setUp(() {
+      backend = FakeVoiceBackend();
+      newVoiceRecorder = () =>
+          VoiceRecorder(backend: backend, folder: () async => dir.path);
+    });
+    tearDown(() => newVoiceRecorder = VoiceRecorder.new);
+
+    Future<void> record(WidgetTester tester) async {
+      await tester.tap(find.byTooltip('Record a voice note'));
+      await settle(tester);
+    }
+
+    Future<List<MessageRow>> audio(WidgetTester tester) async =>
+        (await tester.runAsync(
+          () => (db.select(
+            db.messages,
+          )..where((m) => m.kind.equalsValue(MessageKind.audio))).get(),
+        ))!;
+
+    testWidgets('recording shows in the bar: pause, resume, send', (
+      tester,
+    ) async {
+      await pumpChat(tester);
+      await record(tester);
+      // The field gives way to the recording; no sheet.
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('Recording'), findsOneWidget);
+      expect(find.text('0:00'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Pause'));
+      await settle(tester);
+      expect(find.text('Paused'), findsOneWidget);
+      await tester.tap(find.byTooltip('Resume'));
+      await settle(tester);
+      expect(find.text('Recording'), findsOneWidget);
+      expect(backend.calls, ['start', 'pause', 'resume']);
+
+      await tester.tap(find.byTooltip('Send voice note'));
+      await settle(tester);
+      expect(find.byType(TextField), findsOneWidget);
+      final sent = await audio(tester);
+      expect(sent, hasLength(1));
+      expect(File(sent.single.filePath!).existsSync(), isTrue);
+      await unmount(tester);
+    });
+
+    testWidgets('Discard deletes the recording', (tester) async {
+      await pumpChat(tester);
+      await record(tester);
+      final file = Directory(dir.path).listSync().whereType<File>().singleWhere(
+        (f) => f.path.endsWith('.wav'),
+      );
+      await tester.tap(find.byTooltip('Discard'));
+      await settle(tester);
+      expect(find.byType(TextField), findsOneWidget);
+      expect(file.existsSync(), isFalse);
+      expect(await audio(tester), isEmpty);
+      await unmount(tester);
+    });
+
+    testWidgets('on desktop Esc discards and Enter sends', (tester) async {
+      await pumpChat(tester);
+      await record(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(tester);
+      expect(find.text('Recording'), findsNothing);
+      expect(await audio(tester), isEmpty);
+
+      await record(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(tester);
+      expect(find.text('Recording'), findsNothing);
+      expect(await audio(tester), hasLength(1));
+      await unmount(tester);
+    });
+
+    testWidgets('leaving the chat while recording throws it away', (
+      tester,
+    ) async {
+      await pumpChat(tester);
+      await record(tester);
+      await unmount(tester);
+      await tester.runAsync(() => Future<void>.delayed(Durations.short2));
+      expect(
+        Directory(dir.path).listSync().where((f) => f.path.endsWith('.wav')),
+        isEmpty,
+      );
+      expect(backend.calls.last, 'stop');
+    });
   });
 
   testWidgets('a file shared before can be picked in the sheet and sent '

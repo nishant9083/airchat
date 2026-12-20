@@ -37,8 +37,9 @@ unawaited(context.openMedia(MediaViewerArgs(paths: paths, initialIndex: i)));
 for read state) is recorded by `ChatView` itself when it appears and
 disappears, so it is right whether the chat is a page or a pane.
 
-Dialogs and bottom sheets still use `showDialog` / `Navigator.pop`, which
-work as before inside go_router.
+Dialogs, bottom sheets and anchored panels (`showAnchoredPanel`, a
+`PopupRoute`) still use `showDialog` / `Navigator.pop`, which work as before
+inside go_router.
 
 ## Outside the page tree
 

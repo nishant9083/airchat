@@ -6,6 +6,7 @@ import 'package:airchat/app/router.dart';
 import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/core/storage/hive_boxes.dart';
 import 'package:airchat/data/providers.dart';
+import 'package:airchat/features/chat/send_files.dart' show isDesktop;
 import 'package:airchat/features/qr/contact_code.dart';
 import 'package:airchat/features/qr/use_contact_code.dart';
 import 'package:airchat/shared/widgets/peer_avatar.dart';
@@ -35,26 +36,22 @@ Future<ContactCode> ownContactCode(WidgetRef ref) async {
   );
 }
 
-/// Shows this device's QR code for another device to scan.
+/// Shows this device's QR code for another device to scan: a bottom sheet
+/// on phones, a dialog on desktop.
 Future<void> showMyCodeSheet(BuildContext context, WidgetRef ref) async {
   final code = await ownContactCode(ref);
   if (!context.mounted) return;
+  if (isDesktop) {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => _MyCodeDialog(code: code),
+    );
+    return;
+  }
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    builder: (context) => _MyCodeSheet(code: code),
-  );
-}
-
-class _MyCodeSheet extends StatelessWidget {
-  const _MyCodeSheet({required this.code});
-
-  final ContactCode code;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return SafeArea(
+    builder: (context) => SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(
           Spacing.xl,
@@ -62,51 +59,86 @@ class _MyCodeSheet extends StatelessWidget {
           Spacing.xl,
           Spacing.xl,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(code.name, style: theme.textTheme.titleLarge),
-            const SizedBox(height: Spacing.xs),
-            Text(
-              canScanCodes
-                  ? 'Scan this with AirChat on the other device (Nearby → '
-                        'Scan code) to connect and verify each other.'
-                  : 'Scan this with AirChat on a phone (Nearby → Scan code) '
-                        'to connect and verify each other.',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: Spacing.l),
-            // Dark on white whatever the theme: scanners need the contrast.
-            Container(
-              padding: const EdgeInsets.all(Spacing.m),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: Radii.largeAll,
-              ),
-              child: QrImageView(
-                data: code.encode(),
-                size: 240,
-                backgroundColor: Colors.white,
-                semanticsLabel: 'QR code for ${code.name}',
-              ),
-            ),
-            if (code.hosts.isEmpty) ...[
-              const SizedBox(height: Spacing.m),
-              Text(
-                'This device has no network address right now, so the code '
-                'can verify but not connect.',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.error,
-                ),
-              ),
-            ],
-          ],
-        ),
+        child: _MyCode(code: code),
       ),
+    ),
+  );
+}
+
+class _MyCodeDialog extends StatelessWidget {
+  const _MyCodeDialog({required this.code});
+
+  final ContactCode code;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    content: SingleChildScrollView(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 360),
+        child: _MyCode(code: code),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Close'),
+      ),
+    ],
+  );
+}
+
+/// The name, how to use the code, and the code.
+class _MyCode extends StatelessWidget {
+  const _MyCode({required this.code});
+
+  final ContactCode code;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(code.name, style: theme.textTheme.titleLarge),
+        const SizedBox(height: Spacing.xs),
+        Text(
+          canScanCodes
+              ? 'Scan this with AirChat on the other device (Nearby → '
+                    'Scan code) to connect and verify each other.'
+              : 'Scan this with AirChat on a phone (Nearby → Scan code) '
+                    'to connect and verify each other.',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: Spacing.l),
+        // Dark on white whatever the theme: scanners need the contrast.
+        Container(
+          padding: const EdgeInsets.all(Spacing.m),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: Radii.largeAll,
+          ),
+          child: QrImageView(
+            data: code.encode(),
+            size: 240,
+            backgroundColor: Colors.white,
+            semanticsLabel: 'QR code for ${code.name}',
+          ),
+        ),
+        if (code.hosts.isEmpty) ...[
+          const SizedBox(height: Spacing.m),
+          Text(
+            'This device has no network address right now, so the code '
+            'can verify but not connect.',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.error,
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

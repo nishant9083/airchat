@@ -22,7 +22,7 @@ class DeviceGallery extends StatefulWidget {
     required this.fallback,
   });
 
-  final ScrollController controller;
+  final ScrollController? controller;
   final List<Widget> leading;
 
   /// 1-based place in the send order, or 0.

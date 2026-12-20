@@ -146,8 +146,9 @@ calls). Features marked *updated devices* need this version on both sides.
   you swipe on.
 - **Video thumbnails** are made once and show the video's length; chats
   with many videos scroll smoothly.
-- **Voice notes** start with a tap on every platform, with pause, discard
-  and send; waveforms you can tap or drag to seek. One note plays at a
+- **Voice notes** start with a tap on every platform and record right in
+  the message bar, with pause, discard and send (Esc and Enter on
+  desktop); waveforms you can tap or drag to seek. One note plays at a
   time, and it keeps playing while you scroll the chat.
 - A sent file is only marked done once the other device confirms it saved
   it.
@@ -260,6 +261,9 @@ calls). Features marked *updated devices* need this version on both sides.
   send them.
 - **Keyboard shortcuts** (Ctrl+/ lists them). **Enter** sends and
   **Shift+Enter** adds a line; **Esc** closes the open chat.
+- **Panels instead of phone sheets.** The attach sheet opens just above
+  the attach button and the full reaction picker beside the message, as
+  panels that close with Esc or a click outside; *My QR code* is a dialog.
 
 ### Android
 - **Back on the home screen** sends AirChat to the background like the

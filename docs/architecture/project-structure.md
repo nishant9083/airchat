@@ -114,7 +114,7 @@ airchat/
 
 | File | Purpose |
 |---|---|
-| `shared/emoji/` | `emoji_panel.dart` (the themed emoji picker, inline or as a sheet), `emoji_text.dart` (what counts as one emoji; emoji-only messages) |
+| `shared/emoji/` | `emoji_panel.dart` (the themed emoji picker: inline, or `pickEmoji` as a sheet on phones and a panel on desktop), `emoji_text.dart` (what counts as one emoji; emoji-only messages) |
 | `shared/format/time_format.dart` | Times (12-hour, local time zone), dates, last seen, lengths of time (`formatDuration` like a clock, `formatSpan` in words) and file sizes as shown in the UI |
 | `shared/format/message_format.dart` | WhatsApp-style text formatting: parsing, showing in bubbles, the live-formatting message field, toggling markers on a selection |
 | `shared/layout/window_size.dart` | Material 3 window size classes and `context.windowSize` |
@@ -132,6 +132,7 @@ airchat/
 | `shared/widgets/airchat_logo.dart` | The logo: `Brand.blue`, `AirChatLogoPainter` (every icon is rendered from it, see [branding](branding.md)), `AirChatLogo` |
 | `shared/widgets/peer_avatar.dart` | Avatar with initial and presence dot, coloured per contact; the `Presence` enum |
 | `shared/widgets/empty_state.dart` | Empty and error screens: `EmptyState`, its circled icon `EmptyIcon`, and `EntranceFade` |
+| `shared/widgets/anchored_panel.dart` | `showAnchoredPanel`: a floating panel beside a button, the desktop stand-in for a bottom sheet |
 | `shared/widgets/snackbar_util.dart` | Consistent snackbars (floating, at most 480 wide on large windows) |
 
 ## `test/`

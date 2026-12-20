@@ -7,6 +7,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  group('phone: bottom sheet', () => _tests(desktop: false));
+  group('desktop: panel by the button', () => _tests(desktop: true));
+}
+
+void _tests({required bool desktop}) {
   // Picked from the Clipboard tab, the one tab that needs no device or
   // database. A missing photo shows a broken-image icon in the preview.
   final clipboard = [
@@ -37,6 +42,8 @@ void main() {
                     camera: false,
                     readClipboard: () async => clipboard,
                     recipient: recipient,
+                    anchor: context,
+                    desktop: desktop,
                   ),
                 ),
                 child: const Text('open'),
@@ -48,6 +55,7 @@ void main() {
     );
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), desktop ? findsNothing : findsOneWidget);
     await tester.tap(find.text('Clipboard').last);
     await tester.pumpAndSettle();
   }

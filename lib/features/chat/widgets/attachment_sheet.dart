@@ -11,6 +11,7 @@ import 'package:airchat/features/chat/widgets/media_send_preview.dart';
 import 'package:airchat/features/chat/widgets/message_bubble.dart';
 import 'package:airchat/shared/format/time_format.dart';
 import 'package:airchat/shared/media/video_thumbnail.dart';
+import 'package:airchat/shared/widgets/anchored_panel.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -118,6 +119,9 @@ enum AttachmentTab {
 /// system pickers and the camera. On phones ([deviceGallery]) Gallery shows
 /// the phone's own photos and videos. Completes with null if dismissed.
 ///
+/// On phones it is a bottom sheet that can be dragged taller. On desktop
+/// ([desktop]) it is a panel above [anchor], the attach button.
+///
 /// With [recipient], Send becomes Next when photos or videos are picked: the
 /// send preview opens over the sheet for captions and the photo editor
 /// ([addMore] adds more there), with any other files picked shown there
@@ -130,29 +134,47 @@ Future<AttachmentResult?> showAttachmentSheet(
   ClipboardReader? readClipboard,
   String? recipient,
   Future<List<String>> Function()? addMore,
-}) => showModalBottomSheet<AttachmentResult>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  // The sheet draws its own handle, inside the part that drags.
-  showDragHandle: false,
-  builder: (context) => DraggableScrollableSheet(
-    expand: false,
-    initialChildSize: 0.62,
-    minChildSize: 0.4,
-    maxChildSize: 1,
-    snap: true,
-    snapSizes: const [0.62],
-    builder: (context, controller) => AttachmentSheet(
-      scrollController: controller,
-      camera: camera,
-      deviceGallery: deviceGallery,
-      readClipboard: readClipboard ?? readClipboardItems,
-      recipient: recipient,
-      addMore: addMore,
+  BuildContext? anchor,
+  bool? desktop,
+}) {
+  if ((desktop ?? isDesktop) && anchor != null) {
+    return showAnchoredPanel<AttachmentResult>(
+      anchor: anchor,
+      size: AttachmentSheet.panelSize,
+      builder: (context) => AttachmentSheet(
+        panel: true,
+        camera: camera,
+        deviceGallery: deviceGallery,
+        readClipboard: readClipboard ?? readClipboardItems,
+        recipient: recipient,
+        addMore: addMore,
+      ),
+    );
+  }
+  return showModalBottomSheet<AttachmentResult>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    // The sheet draws its own handle, inside the part that drags.
+    showDragHandle: false,
+    builder: (context) => DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.62,
+      minChildSize: 0.4,
+      maxChildSize: 1,
+      snap: true,
+      snapSizes: const [0.62],
+      builder: (context, controller) => AttachmentSheet(
+        scrollController: controller,
+        camera: camera,
+        deviceGallery: deviceGallery,
+        readClipboard: readClipboard ?? readClipboardItems,
+        recipient: recipient,
+        addMore: addMore,
+      ),
     ),
-  ),
-);
+  );
+}
 
 /// Text, and on desktop and iPhone copied files or an image.
 Future<List<AttachmentItem>> readClipboardItems() async {
@@ -182,16 +204,24 @@ Future<List<AttachmentItem>> readClipboardItems() async {
 class AttachmentSheet extends ConsumerStatefulWidget {
   const AttachmentSheet({
     super.key,
-    required this.scrollController,
+    this.scrollController,
     required this.camera,
     required this.readClipboard,
+    this.panel = false,
     this.deviceGallery = false,
     this.recipient,
     this.addMore,
   });
 
-  final ScrollController scrollController;
+  /// The bottom sheet's, so scrolling a tab to its top drags the sheet.
+  final ScrollController? scrollController;
   final bool camera;
+
+  /// Shown in a desktop panel, which has its own shape: no drag handle.
+  final bool panel;
+
+  /// The most room it takes as a desktop panel.
+  static const panelSize = Size(440, 560);
   final bool deviceGallery;
   final ClipboardReader readClipboard;
 
@@ -345,16 +375,24 @@ class _AttachmentSheetState extends ConsumerState<AttachmentSheet> {
         t: _picked.where((i) => _tabOf(i, files).contains(t)).length,
     };
     // Rounded at the top like every bottom sheet, with what's inside clipped
-    // to it (it fills the sheet and would square the corners off).
+    // to it (it fills the sheet and would square the corners off). The
+    // desktop panel is rounded and clipped already.
     return Material(
       color: Theme.of(context).colorScheme.surfaceContainerLow,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.xl)),
-      ),
-      clipBehavior: Clip.antiAlias,
+      shape: widget.panel
+          ? null
+          : const RoundedRectangleBorder(
+              borderRadius: BorderRadius.vertical(
+                top: Radius.circular(Radii.xl),
+              ),
+            ),
+      clipBehavior: widget.panel ? Clip.none : Clip.antiAlias,
       child: Column(
         children: [
-          const _Handle(),
+          if (widget.panel)
+            const SizedBox(height: Spacing.s)
+          else
+            const _Handle(),
           _Header(tab: _tab),
           Expanded(child: _content(files)),
           AnimatedSize(
@@ -542,7 +580,7 @@ class _GalleryTab extends StatelessWidget {
     required this.onOpen,
   });
 
-  final ScrollController controller;
+  final ScrollController? controller;
   final bool camera;
   final bool deviceGallery;
   final List<SharedFileEntry> media;
@@ -691,7 +729,7 @@ class _FileList extends StatelessWidget {
     this.browse,
   });
 
-  final ScrollController controller;
+  final ScrollController? controller;
   final (String, AttachmentSource)? browse;
   final List<SharedFileEntry> entries;
   final String empty;
@@ -750,7 +788,7 @@ class _ClipboardTab extends StatelessWidget {
     required this.onToggle,
   });
 
-  final ScrollController controller;
+  final ScrollController? controller;
   final Future<List<AttachmentItem>> items;
   final int Function(AttachmentItem) orderOf;
   final void Function(AttachmentItem) onToggle;
