@@ -12,7 +12,9 @@ One conversation: text, images, video, voice notes, files and the call log.
 | `features/chat/media_selection.dart` | Pickers (gallery, camera, files; several at once) returning paths, and `sendFiles` |
 | `features/chat/albums.dart` | Groups photos and videos sent together into albums (`groupIntoEntries`, `albumRows`) |
 | `features/chat/widgets/album_bubble.dart` | An album: the grid, each tile's transfer state, the album's status line |
-| `features/chat/widgets/attachment_sheet.dart` | The attach sheet (Gallery, Camera, Document, Audio) and the camera's photo/video choice |
+| `features/chat/widgets/attachment_sheet.dart` | The attach sheet (tabs Gallery, Files, Audio, Recent, Clipboard; picking and the send bar) |
+| `features/chat/widgets/device_gallery.dart` | The phone's photos and videos in the sheet's Gallery: access, limited access, paging; the pickable tile and its order badge |
+| `features/chat/camera/camera_page.dart` | The camera: tap for a photo, hold for a video |
 | `features/chat/widgets/media_send_preview.dart` | Full-screen preview of photos and videos before sending: remove, add more, send |
 | `features/chat/widgets/composer_button.dart` | The 48 px round send/save/record button |
 | `features/chat/widgets/message_bubble.dart` | Bubbles for every message type, the status line, day separators, system notices |
@@ -117,15 +119,61 @@ don't).
 
 ## Attachments
 
-The attach button opens a sheet of round coloured buttons, like other
-messengers:
+The attach button opens the **attach sheet** (`attachment_sheet.dart`). It
+opens at about two-thirds height and can be dragged up to full height or
+down to close (or tap outside it). Tabs along the bottom switch what it
+shows:
 
-| Option | What it does |
+| Tab | What it shows |
 |---|---|
-| **Gallery** | Photos and videos together, **several at once**: the system photo picker on phones, a file dialog for pictures and videos on desktop. Then the preview |
-| **Camera** (phones) | *Take a photo* or *Record a video*, then the preview. The camera button in the field takes a photo straight away |
-| **Document** | Any files, several at once, listed with their sizes to confirm |
-| **Audio** | Audio files, several at once, confirmed the same way |
+| **Gallery** | A **Camera** tile (phones), an **All photos** tile that opens the system photo picker (a file dialog on desktop), then, three to a row: on phones the phone's own photos and videos, newest first (`device_gallery.dart`); on desktop the photos and videos already shared in AirChat |
+| **Files** | **Browse files on this device** (any files, several at once, confirmed with their sizes), then documents shared in AirChat |
+| **Audio** | **Browse audio files**, then audio shared in AirChat |
+| **Recent** | Everything sent or received in any chat, newest first, with whom ("Sent to Bob", "From Alice") and when |
+| **Clipboard** | Copied text, and on desktop and iPhone copied files or an image. Read only when the tab is opened, since Android tells the user each time an app reads the clipboard |
+
+**The phone's gallery** (`photo_manager`) asks for access the first time
+the sheet opens. With access refused, a banner says why with **Allow** (the
+prompt again, or the app's settings once the system stops showing it), and
+the tab shows what was shared in AirChat instead. With only some photos
+allowed (Android 14+, iPhone), a banner offers **Manage** to change which.
+Photos load 60 at a time as you scroll, and the grid follows changes to the
+library (a new photo, access changed in Settings). A picked photo's file is
+looked up when it's picked, and sent as it is.
+
+"Shared in AirChat" is `MessageRepository.watchSharedFiles`: attachments
+sent from this device, and received ones that arrived completely, not
+deleted, whose file is still on disk. A file shared in several chats shows
+once.
+
+**Picking in the sheet.** Tap items to pick them, in any tab; a number
+shows the order they will be sent in, and a picked photo shrinks a little.
+Picks are kept across tabs, and each tab shows how many of its items are
+picked. A **send bar** slides up with the count, the total size and an
+**Original quality** tag (AirChat sends files as they are), a caption
+field and Send. Picked items go out in order, each as its own message;
+copied text is sent as a text message, and a copied image is saved as a PNG
+first. A caption goes with the photo or video if it is the only item;
+otherwise it follows as a text message. Things picked in the sheet skip the
+full-screen preview.
+
+The system pickers and the camera:
+
+| From | What it does |
+|---|---|
+| **All photos** | Photos and videos together, **several at once**. Then the preview |
+| **Camera** (phones) | AirChat's camera (`camera/camera_page.dart`): **tap** the shutter for a photo, **hold** it to record a video and let go to stop. Then the preview. The camera button in the field opens the same camera |
+| **Browse files** | Any files, several at once, listed with their sizes to confirm |
+| **Browse audio** | Audio files, several at once, confirmed the same way |
+
+**The camera** opens on the back camera, full screen on black, with the
+preview's own shape. Top: close, the recording time (red, while
+recording) and the flash (off, auto, on; on also lights the torch while
+recording). Bottom: "Tap for a photo, hold for a video", the shutter
+(white; larger and red while recording) and switch camera. A hold let go
+within 0.6 s counts as a tap. Without microphone access videos are
+recorded without sound; without camera access it says so with **Open
+settings**. The camera is released while the app is in the background.
 
 **Preview before sending** (`media_send_preview.dart`): photos and videos
 show full screen on black, "Send to Bob" and "2 of 5" on top. Swipe
@@ -543,7 +591,8 @@ Before the first v2 connection there is no key yet, and the dialog says so.
   alive; photos sent together showing as one 2x2 album, album tiles
   selected one by one, "Sending 2 of 3" with a tile's progress; the field,
   its icons and the send/record button all 48 high with their bottoms
-  lined up (also with three lines); the attach sheet's options.
+  lined up (also with three lines); the attach sheet's tabs, and a file
+  shared before picked in Recent and sent again.
 - `test/features/chat/albums_test.dart`: which messages form albums
   (order, direction, text between, the gap between neighbours, replies,
   deleted, stickers, files, a new day), splitting past 10, and that every

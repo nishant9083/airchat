@@ -16,7 +16,8 @@ its string.
 | `NSBonjourServices` | Lists `_airchat._tcp`; without it iOS blocks mDNS discovery |
 | `NSMicrophoneUsageDescription` | Voice notes and calls |
 | `NSCameraUsageDescription` | Video calls, taking photos to send, scanning QR codes |
-| `NSPhotoLibraryUsageDescription` | Choosing photos and videos to send |
+| `NSPhotoLibraryUsageDescription` | The attach sheet's Gallery showing the photo library, and choosing photos and videos to send |
+| `PHPhotoLibraryPreventAutomaticLimitedAccessAlert` | With only some photos allowed, iOS doesn't ask again each launch; the sheet's **Manage** opens the selection instead |
 | `NSPhotoLibraryAddUsageDescription` | Saving received photos and videos to the AirChat album ([media folders](../data/storage.md#media-folders)) |
 | `UIFileSharingEnabled`, `LSSupportsOpeningDocumentsInPlace` | The app's Documents folder, with its `Media/` folders, shows in the Files app |
 | `UIBackgroundModes` `audio`, `voip` | Call audio that keeps going in the background, and [CallKit](../features/calls.md#system-call-screen) |

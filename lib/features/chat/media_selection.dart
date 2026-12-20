@@ -19,14 +19,6 @@ Future<List<String>> pickGalleryMedia() async {
   return [for (final f in picked) f.path];
 }
 
-/// A photo from the camera (phones), or null if cancelled.
-Future<String?> takePhoto() async =>
-    (await ImagePicker().pickImage(source: ImageSource.camera))?.path;
-
-/// A video recorded with the camera (phones), or null if cancelled.
-Future<String?> recordVideo() async =>
-    (await ImagePicker().pickVideo(source: ImageSource.camera))?.path;
-
 /// Any files, or audio files only, several at once. Files the platform
 /// can't give a path for (some cloud providers) are left out; [unreadable]
 /// gets how many.

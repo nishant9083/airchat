@@ -21,6 +21,9 @@ class ChatSummary {
 /// A call-log entry with the peer it was with.
 typedef CallLogEntry = ({MessageRow call, PeerRow peer});
 
+/// A file sent or received in some chat, with the peer it was shared with.
+typedef SharedFileEntry = ({MessageRow message, PeerRow peer});
+
 /// Messages, file transfers and call logs.
 ///
 /// Ordering is by `createdAt`, then insertion order (`rowid`), because
@@ -585,6 +588,40 @@ ORDER BY p.pinned_at IS NULL, p.pinned_at DESC,
       (rows) => [
         for (final r in rows)
           (call: r.readTable(_db.messages), peer: r.readTable(_db.peers)),
+      ],
+    );
+  }
+
+  /// Photos, videos, audio and files shared in any chat, newest first, at
+  /// most [limit]: the ones sent from here, and received ones that arrived
+  /// completely. Deleted messages are left out. For the attach sheet.
+  Stream<List<SharedFileEntry>> watchSharedFiles({int limit = 200}) {
+    final m = _db.messages;
+    final query =
+        _db.select(m).join([
+            innerJoin(_db.peers, _db.peers.id.equalsExp(m.peerId)),
+          ])
+          ..where(
+            m.kind.isIn([
+                  MessageKind.image.name,
+                  MessageKind.video.name,
+                  MessageKind.audio.name,
+                  MessageKind.file.name,
+                ]) &
+                m.filePath.isNotNull() &
+                m.deletedAt.isNull() &
+                (m.outgoing.equals(true) |
+                    m.transferState.equalsValue(TransferState.completed)),
+          )
+          ..orderBy([
+            OrderingTerm.desc(m.createdAt),
+            OrderingTerm.desc(const CustomExpression<int>('messages.rowid')),
+          ])
+          ..limit(limit);
+    return query.watch().map(
+      (rows) => [
+        for (final r in rows)
+          (message: r.readTable(m), peer: r.readTable(_db.peers)),
       ],
     );
   }

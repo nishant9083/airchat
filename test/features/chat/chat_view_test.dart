@@ -714,19 +714,77 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('attach offers Gallery, Document and Audio (no camera on '
-      'desktop)', (tester) async {
+  testWidgets('the attach sheet has its tabs (no camera on desktop)', (
+    tester,
+  ) async {
     await pumpChat(tester);
     await tester.tap(find.byTooltip('Attach'));
     await tester.pumpAndSettle();
-    expect(find.text('Gallery'), findsOneWidget);
-    expect(find.text('Document'), findsOneWidget);
-    expect(find.text('Audio'), findsOneWidget);
+    for (final tab in ['Files', 'Audio', 'Recent', 'Clipboard']) {
+      expect(find.text(tab), findsOneWidget);
+    }
+    // Gallery is open: the tab and the header.
+    expect(find.text('Gallery'), findsNWidgets(2));
+    expect(find.text('All photos'), findsOneWidget);
     expect(find.text('Camera'), findsNothing);
-    expect(find.text('Photo'), findsNothing);
-    expect(find.text('Video'), findsNothing);
+    // Nothing picked: no send bar.
+    expect(find.text('Original quality'), findsNothing);
+    await tester.tap(find.text('Files'));
+    await tester.pumpAndSettle();
+    expect(find.text('Browse files on this device'), findsOneWidget);
+    // No close button: tap outside to close.
+    expect(find.byTooltip('Close'), findsNothing);
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
+    expect(find.text('Recent'), findsNothing);
+    await unmount(tester);
+  });
+
+  testWidgets('a file shared before can be picked in the sheet and sent '
+      'again', (tester) async {
+    final file = File('${dir.path}/notes.pdf')..writeAsBytesSync([1, 2, 3]);
+    await pumpChat(
+      tester,
+      seed: () => repo.insert(
+        MessagesCompanion.insert(
+          peerId: 'bob',
+          id: 'f1',
+          outgoing: true,
+          kind: MessageKind.file,
+          createdAt: DateTime(2026, 12, 13, 10, 5),
+          delivery: DeliveryStatus.sent,
+          fileName: const Value('notes.pdf'),
+          filePath: Value(file.path),
+          fileSize: const Value(3),
+        ),
+      ),
+    );
+    await tester.tap(find.byTooltip('Attach'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Recent'));
+    await settle(tester);
+    expect(find.text('notes.pdf'), findsWidgets);
+    await tester.tap(find.text('notes.pdf').last);
+    await tester.pump();
+    expect(find.text('1 item'), findsOneWidget);
+    expect(find.text('Original quality'), findsOneWidget);
+    // Picked items count on their other tabs too.
+    await tester.tap(find.text('Files'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 item'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Send').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Original quality'), findsNothing);
+    // Copying the file is real I/O.
+    for (var i = 0; i < 3; i++) {
+      await settle(tester);
+    }
+    final rows = await tester.runAsync(() => db.select(db.messages).get());
+    expect(
+      rows!.where((m) => m.kind == MessageKind.file && m.id != 'f1'),
+      hasLength(1),
+    );
     await unmount(tester);
   });
 

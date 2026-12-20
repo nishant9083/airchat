@@ -76,6 +76,11 @@ final sharedMediaProvider = StreamProvider.family<List<MessageRow>, String>(
   }),
 );
 
+/// Files shared in any chat, newest first (the attach sheet's Recent).
+final sharedFilesProvider = StreamProvider.autoDispose<List<SharedFileEntry>>(
+  (ref) => ref.watch(messageRepositoryProvider).watchSharedFiles(),
+);
+
 /// Speed and time left of a running transfer, by message id; null until
 /// there is enough data or once it ends.
 final transferRateProvider = StreamProvider.autoDispose

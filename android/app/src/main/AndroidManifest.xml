@@ -31,11 +31,16 @@
         android:name="android.permission.RECEIVE_BOOT_COMPLETED"
         tools:node="remove" />
 
-    <!-- Picking files on Android 12 and older. Newer versions use the
-         system photo/file pickers, which need no permission. -->
+    <!-- The attach sheet's Gallery shows the phone's photos and videos.
+         Android 12 and older: storage. Android 13+: photos and videos.
+         Android 14+: the user may allow only some photos. The file pickers
+         need no permission. -->
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
 
     <application
         android:icon="@mipmap/ic_launcher"

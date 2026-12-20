@@ -48,7 +48,9 @@
 		<key>LSSupportsOpeningDocumentsInPlace</key>
 		<true/>
 		<key>NSPhotoLibraryUsageDescription</key>
-		<string>AirChat lets you choose photos and videos to send in a chat.</string>
+		<string>AirChat shows your photos and videos in the attach sheet so you can choose some to send.</string>
+		<key>PHPhotoLibraryPreventAutomaticLimitedAccessAlert</key>
+		<true/>
 		<key>UILaunchStoryboardName</key>
 		<string>LaunchScreen</string>
 		<key>UIMainStoryboardFile</key>

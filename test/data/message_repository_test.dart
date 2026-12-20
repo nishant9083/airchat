@@ -282,4 +282,50 @@ void main() {
     expect(log.single.peer.displayName, 'Bob');
     expect(log.single.call.callDuration, '01:05');
   });
+
+  test('shared files: sent, and received in full, newest first', () async {
+    MessagesCompanion file(
+      String peer,
+      String id, {
+      required bool outgoing,
+      MessageKind kind = MessageKind.file,
+      TransferState? state,
+      DateTime? deletedAt,
+      String? path = '/f',
+      int minutes = 0,
+    }) => MessagesCompanion.insert(
+      peerId: peer,
+      id: id,
+      outgoing: outgoing,
+      kind: kind,
+      createdAt: t0.add(Duration(minutes: minutes)),
+      delivery: outgoing ? DeliveryStatus.sent : DeliveryStatus.received,
+      filePath: Value(path == null ? null : '$path$id'),
+      transferState: Value(state),
+      deletedAt: Value(deletedAt),
+    );
+    await messages.insert(file('alice', 'sent', outgoing: true));
+    await messages.insert(
+      file(
+        'bob',
+        'got',
+        outgoing: false,
+        kind: MessageKind.image,
+        state: TransferState.completed,
+        minutes: 1,
+      ),
+    );
+    await messages.insert(
+      file('bob', 'partial', outgoing: false, state: TransferState.paused),
+    );
+    await messages.insert(
+      file('bob', 'deleted', outgoing: true, deletedAt: t0, minutes: 2),
+    );
+    await messages.insert(file('bob', 'nopath', outgoing: true, path: null));
+    await messages.insert(textMessage('bob', 'text', at: t0));
+
+    final shared = await messages.watchSharedFiles().first;
+    expect(shared.map((f) => f.message.id), ['got', 'sent']);
+    expect(shared.map((f) => f.peer.displayName), ['Bob', 'Alice']);
+  });
 }

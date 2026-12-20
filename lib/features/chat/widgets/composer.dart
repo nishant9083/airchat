@@ -6,6 +6,7 @@ import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/core/logging/log.dart';
 import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/providers.dart';
+import 'package:airchat/features/chat/camera/camera_page.dart';
 import 'package:airchat/features/chat/media_selection.dart';
 import 'package:airchat/features/chat/send_files.dart';
 import 'package:airchat/features/chat/typing.dart';
@@ -279,32 +280,70 @@ class _ComposerState extends ConsumerState<Composer> {
     }
   }
 
-  /// The attach button: Gallery (photos and videos, several at once),
-  /// Camera, Document or Audio (several at once).
+  /// The attach button: the attach sheet, then what it asked for: send what
+  /// was picked in it, or open the gallery, camera or a file picker.
   Future<void> _attach() async {
-    final choice = await showAttachmentSheet(context, camera: _hasCamera);
-    if (choice == null || !mounted) return;
-    switch (choice) {
-      case AttachmentChoice.gallery:
+    final result = await showAttachmentSheet(
+      context,
+      camera: _hasCamera,
+      deviceGallery: _hasCamera,
+    );
+    if (result == null || !mounted) return;
+    switch (result) {
+      case SendAttachments(:final items, :final caption):
+        await _guard('send', () => _sendPicked(items, caption));
+      case OpenAttachmentPicker(source: AttachmentSource.gallery):
         await _guard(
           'open the gallery',
           () async => _previewAndSend(await pickGalleryMedia()),
         );
-      case AttachmentChoice.camera:
-        final video = await showCameraChoice(context);
-        if (video != null) await _capture(video: video);
-      case AttachmentChoice.document:
+      case OpenAttachmentPicker(source: AttachmentSource.camera):
+        await _capture();
+      case OpenAttachmentPicker(source: AttachmentSource.files):
         await _pickAndConfirm(audio: false);
-      case AttachmentChoice.audio:
+      case OpenAttachmentPicker(source: AttachmentSource.audio):
         await _pickAndConfirm(audio: true);
     }
   }
 
-  Future<void> _capture({bool video = false}) =>
-      _guard(video ? 'record a video' : 'take a photo', () async {
-        final path = video ? await recordVideo() : await takePhoto();
-        if (path != null) await _previewAndSend([path]);
-      });
+  /// Sends what was picked in the attach sheet, in the order picked: files
+  /// as they are, copied text as a message. A caption goes with a single
+  /// photo or video; otherwise it follows as a message of its own.
+  Future<void> _sendPicked(List<AttachmentItem> items, String caption) async {
+    final chat = ref.read(chatServiceProvider);
+    final paths = [for (final i in items) ?i.path];
+    final captionOnFile =
+        caption.isNotEmpty &&
+        items.length == 1 &&
+        paths.length == 1 &&
+        switch (messageKindForPath(paths.single)) {
+          MessageKind.image || MessageKind.video => true,
+          _ => false,
+        };
+    widget.onSent?.call();
+    for (final item in items) {
+      if (item.text case final text?) {
+        await chat.sendText(widget.peerId, text);
+        continue;
+      }
+      final path = item.path ?? await savePastedImage(item.imageBytes!);
+      await sendFiles(
+        chat,
+        widget.peerId,
+        [path],
+        captions: {if (captionOnFile) path: caption},
+      );
+    }
+    if (caption.isNotEmpty && !captionOnFile) {
+      await chat.sendText(widget.peerId, caption);
+    }
+  }
+
+  /// The camera: tap for a photo, hold for a video; then the preview.
+  Future<void> _capture() => _guard('open the camera', () async {
+    final shot = await openCamera(context);
+    if (shot != null) await _previewAndSend([shot.path]);
+  });
 
   /// Photos and videos: shown full screen first, where some can be removed
   /// or more added; then sent, showing as an album.

@@ -24,10 +24,12 @@ and to existing installs.
 | `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS` | Voice notes and calls |
 | `POST_NOTIFICATIONS` | Message and call notifications (asked in the [welcome flow](../features/onboarding.md) on Android 13+) |
 | `USE_FULL_SCREEN_INTENT` | The [system call screen](../features/calls.md#system-call-screen) over the lock screen. Android 14+ asks the user to allow it in settings (done when the setting is turned on) |
-| `READ_EXTERNAL_STORAGE` (≤ API 32) | Picking files on Android 12 and older |
+| `READ_EXTERNAL_STORAGE` (≤ API 32) | Picking files, and the attach sheet's gallery, on Android 12 and older |
+| `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO` | The attach sheet's Gallery showing the phone's photos and videos (Android 13+), asked the first time the sheet opens |
+| `READ_MEDIA_VISUAL_USER_SELECTED` | Lets Android 14+ offer "Allow limited access" (some photos only) instead of all or nothing |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_REMOTE_MESSAGING` | [Staying reachable](#staying-reachable-in-the-background) in the background |
 | `WAKE_LOCK` | Added by `flutter_foreground_task`: the wake and Wi-Fi locks the service holds |
-| `CAMERA` | Video calls and scanning [QR codes](../features/qr.md), asked the first time either is used. Declared by the app (and by `mobile_scanner`), with the camera feature optional so devices without one can install. The camera for photos goes through the system camera app and needs no permission |
+| `CAMERA` | Video calls, the [chat camera](../features/chat.md#attachments) and scanning [QR codes](../features/qr.md), asked the first time each is used. Declared by the app (and by `mobile_scanner`), with the camera feature optional so devices without one can install |
 
 `RECEIVE_BOOT_COMPLETED`, which `flutter_foreground_task` adds, is removed
 in the manifest (with the plugin's boot receiver): the service never starts

@@ -27,6 +27,7 @@ dependencies:
 
   # Media
   audio_session: ^0.2.2
+  camera: ^0.12.2
   file_picker: ^13.6.1
   image_picker: ^1.1.2
   just_audio: ^0.10.4
@@ -35,6 +36,7 @@ dependencies:
   media_kit_libs_video: ^1.0.6
   media_kit_video: ^2.0.1
   open_file: ^4.0.0
+  photo_manager: ^3.12.0
   record: ^7.2.0
 
   # Platform
