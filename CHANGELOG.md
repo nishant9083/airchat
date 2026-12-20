@@ -131,9 +131,11 @@ calls). Features marked *updated devices* need this version on both sides.
   a video. The attach sheet's Camera and the camera button in the message
   field both open it. Photos and videos show full screen before sending,
   where you can remove some or add more; the camera can record videos too.
-- **Albums**: photos and videos sent together show as one grid in the
-  chat (2 to 10 per album), each still tappable, selectable and with its
-  own progress; "Sending 2 of 5" under the album while they go out.
+- **Albums**: photos and videos sent together show as one bubble in the
+  chat, however many: a grid of up to four, with "+N" on the last tile
+  for the rest. Tapping "+N" lists them all at full width. Each one is
+  still tappable, selectable and has its own progress; "Sending 2 of 5"
+  under the album while they go out.
 - **A tidier message field**: the text, its emoji, attach and camera
   buttons and the send/record button are all one height, with matching
   icons and text size, on phones and desktop.

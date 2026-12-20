@@ -494,6 +494,38 @@ class ReactionChips extends StatelessWidget {
   }
 }
 
+/// One chip for the reactions to several messages, such as the photos
+/// hidden under an album's "+N": their different emoji side by side and
+/// how many of the messages have any. Tapping it shows them ([onTap]).
+class ReactionSummaryChip extends StatelessWidget {
+  const ReactionSummaryChip({super.key, required this.msgs, this.onTap});
+
+  final List<MessageRow> msgs;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final emoji = <String>{
+      for (final m in msgs) ...[?m.theirReaction, ?m.myReaction],
+    };
+    final mine = msgs.any((m) => m.myReaction != null);
+    return Semantics(
+      label: 'Reactions to ${msgs.length} more',
+      button: onTap != null,
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.only(top: Spacing.xxs),
+        child: _ReactionChip(
+          emoji: emoji.take(3).join(),
+          count: msgs.length,
+          mine: mine,
+          onTap: onTap,
+        ),
+      ),
+    );
+  }
+}
+
 class _ReactionChip extends StatelessWidget {
   const _ReactionChip({
     super.key,

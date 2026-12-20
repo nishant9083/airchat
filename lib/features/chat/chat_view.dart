@@ -10,6 +10,7 @@ import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/providers.dart';
 import 'package:airchat/features/calls/call_peer.dart';
 import 'package:airchat/features/calls/start_call.dart';
+import 'package:airchat/features/chat/album_page.dart';
 import 'package:airchat/features/chat/albums.dart';
 import 'package:airchat/features/chat/open_attachment.dart';
 import 'package:airchat/features/chat/reaction_usage.dart';
@@ -170,6 +171,33 @@ class _ChatViewState extends ConsumerState<ChatView> {
     _reactionTarget = null;
     if (_selected.remove(msg.id) == null) _selected[msg.id] = msg;
   });
+
+  /// Selects all of [msgs] (the photos under an album's "+N"), or
+  /// unselects them when they all are already.
+  void _toggleAll(List<MessageRow> msgs) => setState(() {
+    _reactionTarget = null;
+    if (msgs.every((m) => _selected.containsKey(m.id))) {
+      for (final m in msgs) {
+        _selected.remove(m.id);
+      }
+    } else {
+      for (final m in msgs) {
+        _selected[m.id] = m;
+      }
+    }
+  });
+
+  /// Opens the list of every photo in [album]; choosing Reply there
+  /// comes back to answer it here.
+  Future<void> _showAlbum(AlbumEntry album) async {
+    final reply = await showAlbum(
+      context,
+      peerId: _peerId,
+      ids: [for (final m in album.items) m.id],
+      limit: _limit,
+    );
+    if (reply != null && mounted) _reply(reply);
+  }
 
   /// A long press selects the message and, when it is the only one, shows
   /// the quick-reaction bar over it.
@@ -450,6 +478,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
                                       ? _callBack(msg, name)
                                       : openAttachment(context, msg, messages),
                                   onLongPress: _longPress,
+                                  selecting: _selecting,
+                                  onShowAlbum: _showAlbum,
+                                  onSelectAll: _toggleAll,
                                   onReactionTap: _onReactionChip,
                                   reactionTarget: _barTarget(messages)?.id,
                                   reactionLink: _reactionLink,
@@ -818,6 +849,9 @@ class _MessageList extends StatelessWidget {
     required this.canReply,
     required this.onReply,
     required this.onReactionTap,
+    required this.selecting,
+    required this.onShowAlbum,
+    required this.onSelectAll,
     required this.reactionLink,
     required this.reactionAnchor,
     this.reactionTarget,
@@ -842,6 +876,15 @@ class _MessageList extends StatelessWidget {
 
   /// A reaction chip under [msg] was tapped.
   final void Function(MessageRow msg, String emoji) onReactionTap;
+
+  /// Messages are being selected.
+  final bool selecting;
+
+  /// An album's "+N" was tapped: show all of it.
+  final void Function(AlbumEntry album) onShowAlbum;
+
+  /// Select (or unselect) all of these at once.
+  final void Function(List<MessageRow> msgs) onSelectAll;
 
   /// The message the quick-reaction bar floats over: its item leads
   /// [reactionLink] and fills [reactionAnchor].
@@ -889,6 +932,9 @@ class _MessageList extends StatelessWidget {
             selected: marked,
             onTap: onTap,
             onLongPress: onLongPress,
+            selecting: selecting,
+            onShowAll: () => onShowAlbum(entry),
+            onSelectAll: onSelectAll,
             onRetry: entry.outgoing ? (msgs) => msgs.forEach(onRetry) : null,
             onCancel: (msgs) => msgs.forEach(onCancel),
             onReactionTap: onReactionTap,

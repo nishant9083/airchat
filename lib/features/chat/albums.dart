@@ -37,11 +37,20 @@ class SingleEntry extends ChatEntry {
 }
 
 class AlbumEntry extends ChatEntry {
-  AlbumEntry(this.items)
-    : assert(items.length >= minAlbumSize && items.length <= maxAlbumSize);
+  AlbumEntry(this.items) : assert(items.length >= minAlbumSize);
 
   /// Oldest first, the order they are shown in.
   final List<MessageRow> items;
+
+  /// How many items the grid has no room for. The grid shows at most
+  /// [albumGridMax] tiles; when there are more, the last one is covered
+  /// by "+N" (so it counts as hidden too) and opens the whole album.
+  int get hiddenCount =>
+      items.length > albumGridMax ? items.length - (albumGridMax - 1) : 0;
+
+  /// The items under the "+N" tile, oldest first; empty when all fit.
+  List<MessageRow> get hidden =>
+      hiddenCount == 0 ? const [] : items.sublist(albumGridMax - 1);
 
   bool get outgoing => items.first.outgoing;
 
@@ -62,8 +71,10 @@ const albumGap = Duration(minutes: 2);
 
 const minAlbumSize = 2;
 
-/// Longer runs are split into several albums, like Telegram's 10.
-const maxAlbumSize = 10;
+/// The most tiles an album's grid shows, like WhatsApp: a 2x2 grid whose
+/// last tile says "+N" when there are more. There is no limit on how many
+/// an album holds.
+const albumGridMax = 4;
 
 /// Whether [msg] can be part of an album.
 bool albumable(MessageRow msg) =>
@@ -82,16 +93,10 @@ List<ChatEntry> groupIntoEntries(List<MessageRow> newestFirst) {
 
   // [entries] is built oldest first and reversed at the end.
   void flush() {
-    // Split into albums of at most maxAlbumSize from the oldest, so full
-    // albums come first; a rest of one is a single message.
-    for (var i = 0; i < run.length; i += maxAlbumSize) {
-      final end = i + maxAlbumSize > run.length ? run.length : i + maxAlbumSize;
-      final chunk = run.sublist(i, end);
-      if (chunk.length >= minAlbumSize) {
-        entries.add(AlbumEntry(chunk));
-      } else {
-        entries.addAll([for (final m in chunk) SingleEntry(m)]);
-      }
+    if (run.length >= minAlbumSize) {
+      entries.add(AlbumEntry(run));
+    } else {
+      entries.addAll([for (final m in run) SingleEntry(m)]);
     }
     run = [];
   }
@@ -115,16 +120,11 @@ List<ChatEntry> groupIntoEntries(List<MessageRow> newestFirst) {
   return entries.reversed.toList();
 }
 
-/// How many tiles go in each row of an album of [count], top to bottom.
+/// How many tiles go in each row of the grid of an album of [count], top
+/// to bottom. From four on it is always 2x2 (see [albumGridMax]).
 List<int> albumRows(int count) => switch (count) {
   2 => [2],
   3 => [1, 2],
-  4 => [2, 2],
-  5 => [2, 3],
-  6 => [3, 3],
-  7 => [1, 3, 3],
-  8 => [2, 3, 3],
-  9 => [3, 3, 3],
-  10 => [1, 3, 3, 3],
-  _ => throw ArgumentError.value(count, 'count', 'albums hold 2 to 10'),
+  >= albumGridMax => [2, 2],
+  _ => throw ArgumentError.value(count, 'count', 'albums hold 2 or more'),
 };

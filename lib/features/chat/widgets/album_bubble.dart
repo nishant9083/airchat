@@ -14,6 +14,9 @@ import 'package:material_ui/material_ui.dart';
 /// Photos and videos sent together, as one grid in one bubble (see
 /// [groupIntoEntries]). Each tile is its own message: tapping opens it in
 /// the viewer, long-pressing selects or reacts to it.
+///
+/// At most four tiles show, in a 2x2 grid; with more, the fourth is
+/// covered by "+N", which opens the whole album ([onShowAll]).
 class AlbumBubble extends StatelessWidget {
   const AlbumBubble({
     super.key,
@@ -21,6 +24,9 @@ class AlbumBubble extends StatelessWidget {
     required this.selected,
     required this.onTap,
     required this.onLongPress,
+    this.selecting = false,
+    this.onShowAll,
+    this.onSelectAll,
     this.onRetry,
     this.onCancel,
     this.onReactionTap,
@@ -38,6 +44,17 @@ class AlbumBubble extends StatelessWidget {
   final void Function(MessageRow msg) onTap;
   final void Function(MessageRow msg) onLongPress;
 
+  /// Messages are being selected: tapping "+N" selects what it hides
+  /// instead of opening the album.
+  final bool selecting;
+
+  /// Opens the whole album (the "+N" tile, or the reactions summary).
+  final VoidCallback? onShowAll;
+
+  /// Selects (or, when all are selected, unselects) the hidden items:
+  /// long-pressing "+N", or tapping it while selecting.
+  final void Function(List<MessageRow> msgs)? onSelectAll;
+
   /// Sends the album's failed or cancelled photos again.
   final void Function(List<MessageRow> msgs)? onRetry;
 
@@ -52,9 +69,19 @@ class AlbumBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final chat = ChatColors.of(context);
     final me = album.outgoing;
+    bool hasReaction(MessageRow m) =>
+        m.myReaction != null || m.theirReaction != null;
+    final hidden = album.hidden;
+    // Reactions to the tiles you can see get their own chips; those to the
+    // hidden ones share one summary chip, so a big album can't grow a
+    // wall of chips.
     final reacted = [
-      for (final m in album.items)
-        if (m.myReaction != null || m.theirReaction != null) m,
+      for (final m in album.items.take(album.items.length - hidden.length))
+        if (hasReaction(m)) m,
+    ];
+    final reactedHidden = [
+      for (final m in hidden)
+        if (hasReaction(m)) m,
     ];
 
     return Padding(
@@ -104,7 +131,7 @@ class AlbumBubble extends StatelessWidget {
                   ),
                 ),
               ),
-              if (reacted.isNotEmpty)
+              if (reacted.isNotEmpty || reactedHidden.isNotEmpty)
                 Wrap(
                   spacing: Spacing.xs,
                   children: [
@@ -115,6 +142,12 @@ class AlbumBubble extends StatelessWidget {
                         onTap: onReactionTap == null
                             ? null
                             : (e) => onReactionTap!(m, e),
+                      ),
+                    if (reactedHidden.isNotEmpty)
+                      ReactionSummaryChip(
+                        key: const ValueKey('r-hidden'),
+                        msgs: reactedHidden,
+                        onTap: onShowAll,
                       ),
                   ],
                 ),
@@ -130,6 +163,7 @@ class AlbumBubble extends StatelessWidget {
     builder: (context, constraints) {
       final w = constraints.maxWidth;
       final rows = albumRows(album.items.length);
+      final more = album.hiddenCount > 0;
       // Index of each row's first tile.
       final starts = [0];
       for (final count in rows) {
@@ -147,7 +181,11 @@ class AlbumBubble extends StatelessWidget {
                 children: [
                   for (var c = 0; c < count; c++) ...[
                     if (c > 0) const SizedBox(width: gap),
-                    Expanded(child: _tile(album.items[starts[r] + c])),
+                    Expanded(
+                      child: more && starts[r] + c == albumGridMax - 1
+                          ? _moreTile()
+                          : _tile(album.items[starts[r] + c]),
+                    ),
                   ],
                 ],
               ),
@@ -158,29 +196,186 @@ class AlbumBubble extends StatelessWidget {
     },
   );
 
-  Widget _tile(MessageRow m) => _Tile(
+  Widget _tile(MessageRow m) => AlbumTile(
     key: ValueKey(m.id),
     msg: m,
     selected: selected.contains(m.id),
     onTap: () => onTap(m),
     onLongPress: () => onLongPress(m),
   );
+
+  Widget _moreTile() {
+    final hidden = album.hidden;
+    return _MoreTile(
+      key: const ValueKey('more'),
+      cover: hidden.first,
+      hidden: hidden,
+      selected: hidden.any((m) => selected.contains(m.id)),
+      onTap: selecting ? () => onSelectAll?.call(hidden) : (onShowAll ?? () {}),
+      onLongPress: () => onSelectAll?.call(hidden),
+    );
+  }
 }
 
-/// One photo or video in an album, with its transfer state on top.
-class _Tile extends StatelessWidget {
-  const _Tile({
+/// The fourth tile of a big album: its photo dimmed under "+N", with the
+/// hidden items' transfers summed up as a ring around the count.
+class _MoreTile extends StatelessWidget {
+  const _MoreTile({
+    super.key,
+    required this.cover,
+    required this.hidden,
+    required this.selected,
+    required this.onTap,
+    required this.onLongPress,
+  });
+
+  final MessageRow cover;
+  final List<MessageRow> hidden;
+  final bool selected;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final unfinished = hidden.where(_unfinished).toList();
+    final failed = hidden.where(_failed).length;
+    // Each finished item counts whole, each running one by its progress.
+    final progress = unfinished.isEmpty
+        ? null
+        : (hidden.length -
+                  unfinished.length -
+                  failed +
+                  unfinished.fold(
+                    0.0,
+                    (a, m) => a + (m.transferProgress ?? 0),
+                  )) /
+              hidden.length;
+    final count = Text(
+      '+${hidden.length}',
+      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+        color: Colors.white,
+        fontWeight: FontWeight.w600,
+      ),
+    );
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: [
+        '${hidden.length} more, show all',
+        if (unfinished.isNotEmpty) '${unfinished.length} still transferring',
+        if (failed > 0) '$failed failed',
+      ].join(', '),
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        onSecondaryTap: onLongPress,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            AlbumTile(
+              msg: cover,
+              selected: false,
+              decorated: false,
+              onTap: onTap,
+              onLongPress: onLongPress,
+            ),
+            const ColoredBox(color: Colors.black54),
+            Center(
+              child: progress == null
+                  ? count
+                  : SizedBox.square(
+                      dimension: 64,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          CircularProgressIndicator(
+                            value: progress,
+                            color: Colors.white,
+                            backgroundColor: Colors.white24,
+                          ),
+                          Center(child: count),
+                        ],
+                      ),
+                    ),
+            ),
+            if (failed > 0)
+              const PositionedDirectional(
+                top: Spacing.xs,
+                end: Spacing.xs,
+                child: Icon(Icons.error_outline, color: Colors.white, size: 20),
+              ),
+            if (selected) _SelectedMark(scheme: scheme),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+bool _unfinished(MessageRow m) =>
+    m.transferState == TransferState.inProgress ||
+    m.transferState == TransferState.paused;
+
+bool _failed(MessageRow m) =>
+    m.transferState == TransferState.failed ||
+    m.transferState == TransferState.canceled ||
+    m.delivery == DeliveryStatus.failed;
+
+/// The tint and tick on a selected tile.
+class _SelectedMark extends StatelessWidget {
+  const _SelectedMark({required this.scheme});
+
+  final ColorScheme scheme;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: scheme.primary.withValues(alpha: 0.3),
+      border: Border.all(color: scheme.primary, width: 3),
+    ),
+    child: Align(
+      alignment: Alignment.topRight,
+      child: Padding(
+        padding: const EdgeInsets.all(Spacing.xs),
+        child: Icon(Icons.check_circle, color: scheme.onPrimary),
+      ),
+    ),
+  );
+}
+
+/// One photo or video of an album, with its transfer state on top: a
+/// square in the grid ([fill]), or at its own shape, full width, in the
+/// album's list ([AlbumPage]).
+class AlbumTile extends StatelessWidget {
+  const AlbumTile({
     super.key,
     required this.msg,
     required this.selected,
     required this.onTap,
     required this.onLongPress,
+    this.fill = true,
+    this.decorated = true,
+    this.decodeWidth = 360,
   });
 
   final MessageRow msg;
   final bool selected;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
+
+  /// Fills its box, cropped (the grid); otherwise as wide as it can be
+  /// and as tall as the photo's shape asks.
+  final bool fill;
+
+  /// Draws the transfer state and play button, and answers taps. Off for
+  /// the cover under "+N", which is then only the picture.
+  final bool decorated;
+
+  /// Width to decode the picture at.
+  final int decodeWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -191,56 +386,74 @@ class _Tile extends StatelessWidget {
     final failed =
         state == TransferState.failed || msg.delivery == DeliveryStatus.failed;
 
+    // Out of the grid, boxes with nothing of their own shape to go by
+    // get a photo-like one.
+    Widget shaped(Widget child) =>
+        fill ? child : AspectRatio(aspectRatio: 4 / 3, child: child);
+    Widget placeholder(IconData icon) => shaped(
+      ColoredBox(
+        color: scheme.surfaceContainerHighest,
+        child: Icon(icon, color: scheme.onSurfaceVariant),
+      ),
+    );
+
     final Widget picture = !ready
-        ? ColoredBox(
-            color: scheme.surfaceContainerHighest,
-            child: Icon(
-              video ? Icons.movie_outlined : Icons.image_outlined,
-              color: scheme.onSurfaceVariant,
-            ),
-          )
+        ? placeholder(video ? Icons.movie_outlined : Icons.image_outlined)
         : Hero(
             tag: mediaHeroTag(msg.id),
             child: video
-                ? VideoThumbnail(path: msg.filePath!, decodeWidth: 360)
+                ? shaped(
+                    VideoThumbnail(
+                      path: msg.filePath!,
+                      decodeWidth: decodeWidth,
+                    ),
+                  )
                 : Image.file(
                     File(msg.filePath!),
-                    fit: BoxFit.cover,
-                    cacheWidth: 360,
-                    errorBuilder: (_, _, _) => ColoredBox(
-                      color: scheme.surfaceContainerHighest,
-                      child: Icon(
-                        Icons.broken_image_outlined,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
+                    fit: fill ? BoxFit.cover : BoxFit.fitWidth,
+                    width: fill ? null : double.infinity,
+                    cacheWidth: decodeWidth,
+                    errorBuilder: (_, _, _) =>
+                        placeholder(Icons.broken_image_outlined),
                   ),
           );
 
-    final Widget? overlay = switch (state) {
-      TransferState.inProgress => CircularProgressIndicator(
-        value: msg.transferProgress,
-        color: Colors.white,
-        backgroundColor: Colors.white24,
-      ),
-      TransferState.paused => const Icon(
-        Icons.pause_circle_outline,
-        color: Colors.white,
-      ),
-      TransferState.canceled => const Icon(Icons.block, color: Colors.white),
-      _ when failed => const Icon(Icons.error_outline, color: Colors.white),
-      _ when video && ready => const CircleAvatar(
-        radius: 18,
-        backgroundColor: Colors.black54,
-        child: Icon(Icons.play_arrow_rounded, color: Colors.white),
-      ),
-      _ => null,
-    };
+    final Widget? overlay = !decorated
+        ? null
+        : switch (state) {
+            TransferState.inProgress => CircularProgressIndicator(
+              value: msg.transferProgress,
+              color: Colors.white,
+              backgroundColor: Colors.white24,
+            ),
+            TransferState.paused => const Icon(
+              Icons.pause_circle_outline,
+              color: Colors.white,
+            ),
+            TransferState.canceled => const Icon(
+              Icons.block,
+              color: Colors.white,
+            ),
+            _ when failed => const Icon(
+              Icons.error_outline,
+              color: Colors.white,
+            ),
+            _ when video && ready => const CircleAvatar(
+              radius: 18,
+              backgroundColor: Colors.black54,
+              child: Icon(Icons.play_arrow_rounded, color: Colors.white),
+            ),
+            _ => null,
+          };
     final dim =
-        state == TransferState.inProgress ||
-        state == TransferState.paused ||
-        state == TransferState.canceled ||
-        failed;
+        decorated &&
+        (state == TransferState.inProgress ||
+            state == TransferState.paused ||
+            state == TransferState.canceled ||
+            failed);
+
+    // Under "+N" it's only a picture: the cover answers taps and speaks.
+    if (!decorated) return picture;
 
     return Semantics(
       button: true,
@@ -259,26 +472,14 @@ class _Tile extends StatelessWidget {
         onLongPress: onLongPress,
         onSecondaryTap: onLongPress,
         child: Stack(
-          fit: StackFit.expand,
+          fit: fill ? StackFit.expand : StackFit.loose,
           children: [
             picture,
-            if (isGif(msg) && ready) const GifBadge(),
-            if (dim) const ColoredBox(color: Colors.black38),
-            if (overlay != null) Center(child: overlay),
-            if (selected)
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: scheme.primary.withValues(alpha: 0.3),
-                  border: Border.all(color: scheme.primary, width: 3),
-                ),
-                child: Align(
-                  alignment: Alignment.topRight,
-                  child: Padding(
-                    padding: const EdgeInsets.all(Spacing.xs),
-                    child: Icon(Icons.check_circle, color: scheme.onPrimary),
-                  ),
-                ),
-              ),
+            if (isGif(msg) && ready && decorated) const GifBadge(),
+            if (dim)
+              const Positioned.fill(child: ColoredBox(color: Colors.black38)),
+            if (overlay != null) Positioned.fill(child: Center(child: overlay)),
+            if (selected) Positioned.fill(child: _SelectedMark(scheme: scheme)),
           ],
         ),
       ),
@@ -299,19 +500,8 @@ class _AlbumStatus extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = album.items;
-    final failed = [
-      for (final m in items)
-        if (m.transferState == TransferState.failed ||
-            m.transferState == TransferState.canceled ||
-            m.delivery == DeliveryStatus.failed)
-          m,
-    ];
-    final unfinished = [
-      for (final m in items)
-        if (m.transferState == TransferState.inProgress ||
-            m.transferState == TransferState.paused)
-          m,
-    ];
+    final failed = items.where(_failed).toList();
+    final unfinished = items.where(_unfinished).toList();
 
     if (unfinished.isNotEmpty) {
       final scheme = Theme.of(context).colorScheme;

@@ -7,6 +7,7 @@ import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/providers.dart';
 import 'package:airchat/data/repositories/message_repository.dart';
 import 'package:airchat/data/repositories/peer_repository.dart';
+import 'package:airchat/features/chat/album_page.dart';
 import 'package:airchat/features/chat/chat_view.dart';
 import 'package:airchat/features/chat/reaction_usage.dart';
 import 'package:airchat/features/chat/widgets/album_bubble.dart';
@@ -762,6 +763,88 @@ void main() {
     expect(find.text('Sending 2 of 3'), findsOneWidget);
     expect(find.byTooltip('Cancel the rest'), findsOneWidget);
     expect(tiles('Photo, 40%'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('a big album shows three tiles and "+N" for the rest', (
+    tester,
+  ) async {
+    await pumpChat(tester, seed: () => addPhotos(12));
+    expect(find.byType(AlbumBubble), findsOneWidget);
+    expect(tiles('12 photos and videos'), findsOneWidget);
+    expect(tiles('Photo'), findsNWidgets(3));
+    expect(tiles('9 more, show all'), findsOneWidget);
+    expect(find.text('+9'), findsOneWidget);
+    // Still the 2x2 grid: "+N" is the bottom-right tile.
+    final first = tester.getRect(tiles('Photo').at(0));
+    final more = tester.getRect(tiles('9 more, show all'));
+    expect(more.top, greaterThan(first.bottom));
+    expect(more.left, greaterThan(first.right));
+    await unmount(tester);
+  });
+
+  testWidgets('long-pressing "+N" selects everything it hides', (tester) async {
+    await pumpChat(tester, seed: () => addPhotos(12));
+    await tester.longPress(tiles('9 more, show all'));
+    await tester.pump();
+    expect(find.widgetWithText(AppBar, '9'), findsOneWidget);
+    // While selecting, tapping it again takes them all back out.
+    await tester.tap(tiles('Photo').at(0));
+    await tester.pump();
+    expect(find.widgetWithText(AppBar, '10'), findsOneWidget);
+    await tester.tap(tiles('9 more, show all'));
+    await tester.pump();
+    expect(find.widgetWithText(AppBar, '1'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('"+N" opens the whole album; Reply there answers in the chat', (
+    tester,
+  ) async {
+    await pumpChat(tester, seed: () => addPhotos(12));
+    await tester.tap(tiles('9 more, show all'));
+    await settle(tester);
+    expect(find.byType(AlbumPage), findsOneWidget);
+    expect(find.textContaining('12 photos'), findsOneWidget);
+    final list = find.descendant(
+      of: find.byType(AlbumPage),
+      matching: tiles('Photo'),
+    );
+    expect(list, findsWidgets);
+
+    // Full width: each item is about as wide as the page.
+    final page = tester.getRect(find.byType(AlbumPage));
+    expect(tester.getRect(list.first).width, greaterThan(page.width * 0.9));
+
+    await tester.longPress(list.first);
+    await tester.pump();
+    expect(
+      find.descendant(
+        of: find.byType(AlbumPage),
+        matching: find.widgetWithText(AppBar, '1'),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlbumPage),
+        matching: find.byTooltip('Reply'),
+      ),
+    );
+    await settle(tester);
+    expect(find.byType(AlbumPage), findsNothing);
+    expect(find.textContaining('Replying to'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('the album page follows deletions', (tester) async {
+    await pumpChat(tester, seed: () => addPhotos(6));
+    await tester.tap(tiles('3 more, show all'));
+    await settle(tester);
+    expect(find.textContaining('6 photos'), findsOneWidget);
+    await tester.runAsync(() => repo.delete('bob', ['p5']));
+    await settle(tester);
+    expect(find.textContaining('5 photos'), findsOneWidget);
     await unmount(tester);
   });
 

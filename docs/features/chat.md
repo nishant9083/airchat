@@ -11,7 +11,8 @@ One conversation: text, images, video, voice notes, files and the call log.
 | `features/chat/open_attachment.dart` | Opens images and videos in the viewer, other files in the system app |
 | `features/chat/media_selection.dart` | Pickers (gallery, camera, files; several at once) returning paths, and `sendFiles` |
 | `features/chat/albums.dart` | Groups photos and videos sent together into albums (`groupIntoEntries`, `albumRows`) |
-| `features/chat/widgets/album_bubble.dart` | An album: the grid, each tile's transfer state, the album's status line |
+| `features/chat/widgets/album_bubble.dart` | An album: the 2x2 grid and its "+N" tile, each tile's transfer state (`AlbumTile`), the album's status line |
+| `features/chat/album_page.dart` | The whole album as a full-width list, opened from "+N" (`showAlbum`) |
 | `features/chat/widgets/attachment_sheet.dart` | The attach sheet (tabs Gallery, Files, Audio, Recent, Clipboard; picking and the send bar) |
 | `features/chat/widgets/device_gallery.dart` | The phone's photos and videos in the sheet's Gallery: access, limited access, paging; the pickable tile and its order badge |
 | `features/chat/camera/camera_page.dart` | The camera: tap for a photo, hold for a video |
@@ -287,24 +288,34 @@ album when they are, in a row:
   each arrives after the one before it finished, so the gap allows for
   transfers), and on the same day.
 
-2 to 10 make an album; longer runs split into albums of 10, and a single
-one left over is a normal photo. The grid by count (rows top to bottom):
+Two or more make an album, with no upper limit: 50 photos sent together
+are one bubble, like WhatsApp (`albumGridMax`). The grid by count (rows
+top to bottom):
 
-| Count | Rows | Count | Rows |
-|---|---|---|---|
-| 2 | 2 | 7 | 1, 3, 3 |
-| 3 | 1, 2 | 8 | 2, 3, 3 |
-| 4 | 2, 2 | 9 | 3, 3, 3 |
-| 5 | 2, 3 | 10 | 1, 3, 3, 3 |
-| 6 | 3, 3 | | |
+| Count | Rows |
+|---|---|
+| 2 | 2 |
+| 3 | 1, 2 |
+| 4 or more | 2, 2 |
 
 A row of one is a banner (60% as high as wide); others are squares. The
 grid is 300 wide at most (80% of the chat on narrow screens).
 
+**"+N"**: with five or more, the fourth tile is its photo dimmed under
+**+N**, the number of items the grid doesn't show (the covered fourth
+included, so 12 photos show three tiles and "+9"; `AlbumEntry.hidden`).
+While any hidden item transfers, a ring around the count shows their
+combined progress; a failed one adds an error icon in its corner. Tapping
+"+N" opens the [album page](#album-page); long-pressing it, or tapping it
+while selecting, selects all the hidden items at once (again: unselects
+them). Jumping to a hidden item (search, a quote) highlights "+N".
+
 **Each tile is still its own message.** Tapping opens it in the viewer
 (swipe on to the others); long-press selects it or brings up the reaction
 bar for it; in selection mode taps add tiles one by one. Swiping the album
-replies to its newest photo. Reactions show under the album. Each tile
+replies to its newest photo. Reactions to the tiles you can see show
+under the album one by one; reactions to hidden items share one summary
+chip (their emoji and how many have any) that opens the album page. Each tile
 shows its own state: a progress ring while it transfers, pause, cancelled
 or failed icons, a play button on videos.
 
@@ -316,6 +327,26 @@ every photo was delivered (`albumMetaMessage`).
 "Paused · … · resumes when connected") while any are unfinished, with
 **Cancel the rest**; "Failed · Tap to retry" if any failed or were
 cancelled (retry sends all of those again); otherwise nothing.
+
+### Album page
+
+Tapping "+N" shows every item of the album one under the other, full
+width at its own shape (videos and pictures still on their way as 4:3
+boxes), like WhatsApp (`album_page.dart`). A page on phones; on desktop a
+dialog up to 640 wide with a close button. The title is the sender
+(*You* for your own) over "9 photos, 3 videos · Today, 3:42 PM".
+
+Each item has its time and ticks in the corner, its transfer state, its
+own status line (progress, retry, cancel) and its reactions (tap a chip
+like in the chat). Tapping opens the viewer, swiping through the album;
+long-press selects, with **Reply** and **React** for one, **Forward** and
+**Delete** for any. Reply goes back to the chat with the quote in the
+composer.
+
+The page follows the album live from the chat's own loaded messages
+(`conversationProvider` with the chat's limit): transfers, reactions,
+deletions and photos still arriving show up, and it closes once nothing
+is left.
 
 ## Sending while offline
 

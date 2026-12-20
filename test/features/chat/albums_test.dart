@@ -136,19 +136,30 @@ void main() {
     );
   });
 
-  test('more than ten are split, full albums first', () {
-    expect(describe(group([for (var i = 0; i < 12; i++) msg(i)])), 'A10 A2');
-    expect(describe(group([for (var i = 0; i < 11; i++) msg(i)])), 'A10 S');
-    expect(describe(group([for (var i = 0; i < 20; i++) msg(i)])), 'A10 A10');
+  test('a long run stays one album, however many', () {
+    expect(describe(group([for (var i = 0; i < 12; i++) msg(i)])), 'A12');
+    expect(describe(group([for (var i = 0; i < 60; i++) msg(i)])), 'A60');
   });
 
-  test('every album size has rows that hold all its tiles', () {
-    for (var count = minAlbumSize; count <= maxAlbumSize; count++) {
+  test('the grid holds up to four tiles; past that, "+N" hides the rest', () {
+    for (var count = minAlbumSize; count <= 30; count++) {
       final rows = albumRows(count);
-      expect(rows.fold(0, (a, b) => a + b), count, reason: '$count');
-      expect(rows.every((r) => r >= 1 && r <= 3), isTrue, reason: '$count');
+      final tiles = rows.fold(0, (a, b) => a + b);
+      expect(tiles, count < albumGridMax ? count : albumGridMax);
+      expect(rows.every((r) => r >= 1 && r <= 2), isTrue, reason: '$count');
     }
     expect(() => albumRows(1), throwsArgumentError);
-    expect(() => albumRows(11), throwsArgumentError);
+
+    AlbumEntry album(int count) =>
+        group([for (var i = 0; i < count; i++) msg(i)]).single as AlbumEntry;
+    expect(album(3).hiddenCount, 0);
+    expect(album(4).hiddenCount, 0);
+    expect(album(4).hidden, isEmpty);
+    // The fourth tile is covered by "+N", so it is one of the hidden.
+    expect(album(5).hiddenCount, 2);
+    final big = album(12);
+    expect(big.hiddenCount, 9);
+    expect(big.hidden.map((m) => m.id).first, big.items[3].id);
+    expect(big.hidden.last.id, big.items.last.id);
   });
 }
