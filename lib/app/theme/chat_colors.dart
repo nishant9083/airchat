@@ -12,6 +12,7 @@ class ChatColors extends ThemeExtension<ChatColors> {
     required this.onIncomingBubble,
     required this.tickSent,
     required this.tickRead,
+    required this.tickReadOnBubble,
     required this.online,
     required this.available,
     required this.failed,
@@ -21,12 +22,16 @@ class ChatColors extends ThemeExtension<ChatColors> {
   factory ChatColors.from(ColorScheme scheme) {
     final dark = scheme.brightness == Brightness.dark;
     return ChatColors(
-      outgoingBubble: scheme.primary,
-      onOutgoingBubble: scheme.onPrimary,
+      // A deep tone in both modes: the brand blue in light mode, a darker
+      // container in dark mode (the light dark-mode primary glared), so
+      // white text and a light read tick work on both.
+      outgoingBubble: dark ? scheme.primaryContainer : scheme.primary,
+      onOutgoingBubble: dark ? scheme.onPrimaryContainer : scheme.onPrimary,
       incomingBubble: scheme.surfaceContainerHigh,
       onIncomingBubble: scheme.onSurface,
       tickSent: scheme.onSurfaceVariant,
       tickRead: dark ? const Color(0xFF53BDEB) : const Color(0xFF0A7CC1),
+      tickReadOnBubble: const Color(0xFF7FDBFF),
       online: dark ? const Color(0xFF6DD58C) : const Color(0xFF1E7D3A),
       available: scheme.tertiary,
       failed: scheme.error,
@@ -44,6 +49,9 @@ class ChatColors extends ThemeExtension<ChatColors> {
   /// Status ticks under your messages: sent/delivered, and read.
   final Color tickSent;
   final Color tickRead;
+
+  /// Read ✓✓ inside a sent bubble (and on photos), next to the time.
+  final Color tickReadOnBubble;
 
   /// Presence dot: connected, or on the network but not connected.
   final Color online;
@@ -64,6 +72,7 @@ class ChatColors extends ThemeExtension<ChatColors> {
     Color? onIncomingBubble,
     Color? tickSent,
     Color? tickRead,
+    Color? tickReadOnBubble,
     Color? online,
     Color? available,
     Color? failed,
@@ -74,6 +83,7 @@ class ChatColors extends ThemeExtension<ChatColors> {
     onIncomingBubble: onIncomingBubble ?? this.onIncomingBubble,
     tickSent: tickSent ?? this.tickSent,
     tickRead: tickRead ?? this.tickRead,
+    tickReadOnBubble: tickReadOnBubble ?? this.tickReadOnBubble,
     online: online ?? this.online,
     available: available ?? this.available,
     failed: failed ?? this.failed,
@@ -90,6 +100,7 @@ class ChatColors extends ThemeExtension<ChatColors> {
       onIncomingBubble: mix(onIncomingBubble, other.onIncomingBubble),
       tickSent: mix(tickSent, other.tickSent),
       tickRead: mix(tickRead, other.tickRead),
+      tickReadOnBubble: mix(tickReadOnBubble, other.tickReadOnBubble),
       online: mix(online, other.online),
       available: mix(available, other.available),
       failed: mix(failed, other.failed),

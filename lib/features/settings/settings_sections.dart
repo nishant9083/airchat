@@ -18,6 +18,7 @@ import 'package:airchat/features/home/widgets/connect_by_address_dialog.dart';
 import 'package:airchat/features/qr/qr_flow.dart';
 import 'package:airchat/features/settings/settings_screen.dart';
 import 'package:airchat/features/settings/widgets/battery_optimization_tile.dart';
+import 'package:airchat/features/settings/widgets/chat_wallpaper_picker.dart';
 import 'package:airchat/features/settings/widgets/theme_mode_picker.dart';
 import 'package:airchat/features/whats_new/whats_new.dart';
 import 'package:airchat/shared/widgets/airchat_logo.dart';
@@ -225,6 +226,8 @@ class _AppearanceSettings extends StatelessWidget {
       child: ThemeModePicker(),
     ),
     SystemColorsSwitch(),
+    _Heading('Chat background'),
+    ChatWallpaperPicker(),
   ]);
 }
 

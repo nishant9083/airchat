@@ -15,11 +15,12 @@ import 'package:airchat/features/chat/widgets/contact_info.dart';
 import 'package:airchat/features/home/open_chat_requests.dart';
 import 'package:airchat/features/home/widgets/call_log_list.dart';
 import 'package:airchat/features/home/widgets/chat_list.dart';
-import 'package:airchat/features/home/widgets/empty_state.dart';
 import 'package:airchat/features/home/widgets/nearby_list.dart';
 import 'package:airchat/features/whats_new/whats_new.dart';
 import 'package:airchat/l10n/l10n.dart';
 import 'package:airchat/shared/layout/window_size.dart';
+import 'package:airchat/shared/widgets/airchat_logo.dart';
+import 'package:airchat/shared/widgets/empty_state.dart';
 import 'package:airchat/shared/widgets/peer_avatar.dart';
 import 'package:airchat/shared/widgets/snackbar_util.dart';
 import 'package:airchat/transport/connection_service.dart';
@@ -444,6 +445,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                   child: openPeer == null
                       ? const EmptyState(
                           icon: Icons.forum_outlined,
+                          illustration: AirChatLogo(size: 88),
                           title: 'AirChat',
                           message:
                               'Pick a chat, or find devices on this network '

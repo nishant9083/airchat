@@ -9,6 +9,7 @@ import 'package:airchat/features/calls/picture_in_picture.dart';
 import 'package:airchat/features/calls/widgets/call_media_badges.dart';
 import 'package:airchat/features/calls/widgets/call_video_view.dart';
 import 'package:airchat/features/calls/widgets/video_call_stage.dart';
+import 'package:airchat/shared/widgets/peer_avatar.dart';
 import 'package:airchat/transport/calls/call_media.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -278,16 +279,7 @@ class _CallScreenState extends ConsumerState<CallScreen>
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                CircleAvatar(
-                  radius: 56,
-                  backgroundColor: scheme.primaryContainer,
-                  child: Text(
-                    name.isNotEmpty ? name[0].toUpperCase() : '?',
-                    style: theme.textTheme.displaySmall?.copyWith(
-                      color: scheme.onPrimaryContainer,
-                    ),
-                  ),
-                ),
+                PeerAvatar(name: name, radius: 56),
                 const SizedBox(height: Spacing.xl),
                 Text(
                   name,
@@ -529,7 +521,6 @@ class _PeerPlaceholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(Spacing.s),
@@ -538,16 +529,7 @@ class _PeerPlaceholder extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              CircleAvatar(
-                radius: 56,
-                backgroundColor: scheme.primaryContainer,
-                child: Text(
-                  name.isNotEmpty ? name[0].toUpperCase() : '?',
-                  style: theme.textTheme.displaySmall?.copyWith(
-                    color: scheme.onPrimaryContainer,
-                  ),
-                ),
-              ),
+              PeerAvatar(name: name, radius: 56),
               if (cameraOff) ...[
                 const SizedBox(height: Spacing.l),
                 Text(
@@ -840,16 +822,7 @@ class _DraggableOverlayWidgetState extends ConsumerState<DraggableOverlayWidget>
                 cursor: SystemMouseCursors.move,
                 child: Row(
                   children: [
-                    CircleAvatar(
-                      radius: 22,
-                      backgroundColor: scheme.primaryContainer,
-                      child: Text(
-                        user.name.isNotEmpty ? user.name[0].toUpperCase() : '?',
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          color: scheme.onPrimaryContainer,
-                        ),
-                      ),
-                    ),
+                    PeerAvatar(name: user.name, radius: 22),
                     const SizedBox(width: Spacing.m),
                     Expanded(
                       child: Column(

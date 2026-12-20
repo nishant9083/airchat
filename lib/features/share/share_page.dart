@@ -15,8 +15,8 @@ import 'package:airchat/features/chat/widgets/media_send_preview.dart';
 import 'package:airchat/features/chat/widgets/message_bubble.dart'
     show fileIconFor;
 import 'package:airchat/features/home/widgets/chat_list.dart' show filterChats;
-import 'package:airchat/features/home/widgets/empty_state.dart';
 import 'package:airchat/features/share/shared_content.dart';
+import 'package:airchat/shared/widgets/empty_state.dart';
 import 'package:airchat/shared/widgets/peer_avatar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -214,6 +214,7 @@ class _SharePageState extends ConsumerState<SharePage> {
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (e, _) => EmptyState(
                   icon: Icons.error_outline,
+                  error: true,
                   title: 'Could not load chats',
                   message: '$e',
                 ),

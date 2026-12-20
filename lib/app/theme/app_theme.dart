@@ -1,5 +1,6 @@
 import 'package:airchat/app/theme/chat_colors.dart';
 import 'package:airchat/app/theme/tokens.dart';
+import 'package:airchat/shared/widgets/airchat_logo.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Builds AirChat's Material 3 themes.
@@ -9,8 +10,8 @@ import 'package:material_ui/material_ui.dart';
 /// generated [ColorScheme], so nothing is hard-coded per brightness. See
 /// docs/architecture/design-system.md.
 abstract final class AirChatTheme {
-  /// The brand colour (deep, muted blue).
-  static const Color brandSeed = Color(0xFF1B3C53);
+  /// The brand colour: the logo blue (`Brand.blue` in airchat_logo.dart).
+  static const Color brandSeed = Brand.blue;
 
   static const String fontFamily = 'Poppins';
 
@@ -20,8 +21,17 @@ abstract final class AirChatTheme {
   static ThemeData dark({Color? seed}) =>
       build(_scheme(seed ?? brandSeed, Brightness.dark));
 
+  /// The brand palette uses the vibrant variant, so light-mode `primary` is
+  /// the logo blue (#005EB2 for #005CAE) rather than a muted tone of it. A system accent
+  /// keeps the standard tonal-spot variant, which tames loud wallpapers.
   static ColorScheme _scheme(Color seed, Brightness brightness) =>
-      ColorScheme.fromSeed(seedColor: seed, brightness: brightness);
+      ColorScheme.fromSeed(
+        seedColor: seed,
+        brightness: brightness,
+        dynamicSchemeVariant: seed == brandSeed
+            ? DynamicSchemeVariant.vibrant
+            : DynamicSchemeVariant.tonalSpot,
+      );
 
   /// The full theme for [scheme].
   static ThemeData build(ColorScheme scheme) {
@@ -36,6 +46,16 @@ abstract final class AirChatTheme {
     return base.copyWith(
       scaffoldBackgroundColor: scheme.surface,
       extensions: [ChatColors.from(scheme)],
+      // Platform defaults (predictive back on Android, slides on Apple),
+      // but on Windows and Linux the current Android fade-through rather
+      // than the older zoom.
+      pageTransitionsTheme: PageTransitionsTheme(
+        builders: {
+          ...const PageTransitionsTheme().builders,
+          TargetPlatform.windows: const FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.linux: const FadeForwardsPageTransitionsBuilder(),
+        },
+      ),
       appBarTheme: AppBarTheme(
         backgroundColor: scheme.surface,
         foregroundColor: scheme.onSurface,

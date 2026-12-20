@@ -13,7 +13,6 @@ follows the app lifecycle.
 | `features/home/widgets/chat_list.dart` | **Chats**: conversations with presence, last message, time and unread count |
 | `features/home/widgets/nearby_list.dart` | **Nearby**: devices on the network, the discovery switch, connect by address |
 | `features/home/widgets/call_log_list.dart` | **Calls**: call history with call-back buttons |
-| `features/home/widgets/empty_state.dart` | Icon, title, explanation and action for empty lists |
 | `features/home/widgets/connect_by_address_dialog.dart` | **Connect by address**: IP and port of another device, and this device's own addresses to read out |
 
 ## Layout

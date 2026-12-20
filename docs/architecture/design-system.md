@@ -9,12 +9,17 @@ AirChat uses Material 3. Everything visual comes from one place,
 build the whole theme from **one seed colour** with
 `ColorScheme.fromSeed`:
 
-- the brand colour, deep muted blue `#1B3C53` (`AirChatTheme.brandSeed`), or
+- the brand colour, the logo blue `#005CAE` (`AirChatTheme.brandSeed`, the
+  same blue as `Brand.blue`). It uses the *vibrant* scheme variant, so in
+  light mode `primary` is the logo blue (`#005EB2`, a tone away from
+  `#005CAE`) instead of a greyed-out version of it; or
 - the **system accent** when *Settings → Appearance → Match system colours* is on. That
   is the wallpaper-based colour on Android 12+, and the accent colour on
   Windows, macOS and Linux (GTK). `loadSystemAccent()` reads it once at
   startup into `systemAccentProvider`. Where the platform has none (iOS,
-  older Android), the switch is hidden and the brand colour is used.
+  older Android), the switch is hidden and the brand colour is used. A
+  system accent uses the standard *tonal spot* variant, which softens
+  loud wallpaper colours.
 
 Use colour **roles**, never literal colours:
 
@@ -32,9 +37,10 @@ Chat-specific colours are a theme extension, `ChatColors`
 
 | Field | Used for |
 |---|---|
-| `outgoingBubble` / `onOutgoingBubble` | messages you sent (`primary` / `onPrimary`) |
+| `outgoingBubble` / `onOutgoingBubble` | messages you sent: `primary` / `onPrimary` in light mode, `primaryContainer` / `onPrimaryContainer` in dark (a deep tone in both, so white text and a light read tick work) |
 | `incomingBubble` / `onIncomingBubble` | messages you received (`surfaceContainerHigh` / `onSurface`) |
-| `tickSent`, `tickRead` | ✓ / ✓✓ and blue ✓✓ |
+| `tickSent`, `tickRead` | ✓ / ✓✓ and blue ✓✓ on the page background (chat list, stickers) |
+| `tickReadOnBubble` | read ✓✓ inside a sent bubble and on photos: a light cyan |
 | `online`, `available` | presence dot: connected, or on the network |
 | `failed` | "Failed · Tap to retry" |
 
@@ -45,7 +51,34 @@ Container(color: chat.outgoingBubble, child: Text('Hi', style: TextStyle(color: 
 
 `test/app/theme/app_theme_test.dart` checks, for the brand colour and five
 sample accents in light and dark, that bubble text meets WCAG AA (4.5:1)
-and ticks, presence and errors meet 3:1 against the background.
+and ticks, presence and errors meet 3:1 against the background. Inside
+a sent bubble, the time (75 % of the text colour) and the read tick also
+meet 3:1.
+
+## Chat background
+
+Behind the messages of every chat (`ChatWallpaperView`,
+`app/theme/chat_wallpaper.dart`), chosen in *Settings → Appearance* and
+held by `chatWallpaperProvider` (`app/providers/wallpaper_provider.dart`):
+
+| Choice | Looks like |
+|---|---|
+| **Doodles** (default) | Small line icons (chat, heart, camera, Wi-Fi…) in `primary` at 8 % (10 % in dark) on `surface`, slightly turned. `DoodlePainter` places them once with a fixed seed in a 220 px tile that repeats without seams |
+| **Plain** | `surface` |
+| **Blue, Green, Sand, Rose, Violet** | The colour at 13 % (16 % in dark) over `surface`, so it suits both modes and any theme colour |
+| **Photo** | The user's photo, cropped to fill, darkened by 40 % in dark mode. Copied to `<app data>/wallpaper/` (next to the database), stored by file name. If it can't be read, the doodles show instead |
+
+It paints in its own layer (`RepaintBoundary`), so scrolling doesn't
+repaint it. To keep everything readable on any background:
+
+- in light mode, on a colour or photo, received bubbles are white
+  (`ChatWallpaperColors` overrides `ChatColors.incomingBubble` with
+  `surfaceContainerLowest`); the previews in Settings do the same;
+- text under bubbles ("Waiting for connection", transfers, failures) sits
+  on a translucent `surface` pill (`StatusPill`);
+- day chips, app notices, reactions and the empty-chat card are opaque.
+
+Search results show on the plain page colour.
 
 ## Type
 
@@ -66,7 +99,18 @@ Use the text theme's roles (`textTheme.titleLarge`, `bodyMedium`,
 | `Spacing` | `xxs` 2, `xs` 4, `s` 8, `m` 12, `l` 16, `xl` 24, `xxl` 32, `xxxl` 48 |
 | `Radii` | `s` 8, `m` 12, `l` 16, `xl` 24, `full`; plus `smallAll` … `extraLargeAll` |
 
-Motion uses the framework's Material 3 `Durations` and `Easing`.
+Motion uses the framework's Material 3 `Durations` and `Easing`. Every
+animation below is skipped (shown at its end) when the system asks for
+reduced motion (`MediaQuery.disableAnimationsOf`).
+
+| Where | What moves |
+|---|---|
+| New message in an open chat | Opens room at the bottom so older messages glide up, while it rises and fades in from its side (`_ArrivingMessage` in `chat_view.dart`, `Durations.medium2`, ease-out cubic). Only messages that arrive below the newest one shown (`_Arrivals`); opening a chat, loading older messages and messages that sort into the past (a peer's clock behind) don't move |
+| Delivery tick | ✓ → ✓✓ → blue ✓✓ pops in over the old one (`BubbleMeta`, `AnimatedSwitcher`, scale from 0.5 with ease-out back) |
+| Chat header status | Crossfades between *Connected*, *typing* and *Last seen…*; while typing, three dots rise in turn (`TypingDots`, `shared/widgets/typing_dots.dart`, hidden from screen readers) |
+| Reaction chips | Pop in with an elastic scale |
+| Empty and error screens | Fade in while rising 12 px (`EntranceFade`) |
+| Pages | Android: predictive back. iPhone, Mac: the native slide. Windows, Linux: Android's fade-through (`FadeForwardsPageTransitionsBuilder`), set in `AirChatTheme.build`. Photos open with a fade and grow out of their bubble (Hero) |
 
 Component themes (app bar, inputs, buttons, cards, list tiles, navigation
 bar and rail, FAB, dialogs, bottom sheets, snack bars, dividers, tooltips)
@@ -108,6 +152,31 @@ way:
 
 File names made from a time (photos, voice notes) keep a sortable 24-hour
 stamp; they aren't shown as times.
+
+## Avatars
+
+`PeerAvatar` shows a contact's first character (a whole emoji, not half
+of one) on a colour picked from their name: one of eight hues (blue,
+teal, green, amber, orange, pink, purple, indigo), turned into a theme
+container and its letter colour with `ColorScheme.fromSeed` (vibrant
+pastels in light mode, the calmer tonal spot in dark). The name is hashed
+with FNV-1a after trimming and lower-casing, so a contact keeps the same
+colour on every screen (chat list, chat header, contact info, call
+screens) and every start. Every pair meets 4.5:1
+(`test/shared/widgets/peer_avatar_test.dart`).
+
+## Empty and error screens
+
+`EmptyState` (`shared/widgets/empty_state.dart`): a picture, a title, a
+line of explanation and an optional action, centred and at most 360 wide.
+The picture is `EmptyIcon`, the icon in a circle of `primaryContainer`
+with a fainter ring (error screens, `error: true`, use
+`errorContainer`; in dark mode the circle is mixed into the page so it
+stays calm), or an `illustration` (the logo on the desktop's "pick a
+chat" pane). It fades in while rising 12 px (`EntranceFade`), not at all
+when the system asks for reduced motion. Used by the chat list, Nearby,
+Calls, Share, the chat's media gallery tabs and, as `EmptyIcon` on a
+card, the empty chat.
 
 ## Accessibility
 

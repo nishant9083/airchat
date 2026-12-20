@@ -7,7 +7,7 @@ then the sections in two groups:
 | Section | Route | What's in it |
 |---|---|---|
 | Profile | `/settings/profile` | Your name, *My QR code* (opened by tapping the profile card) |
-| Appearance | `/settings/appearance` | Theme, *Match system colours* |
+| Appearance | `/settings/appearance` | Theme, *Match system colours*, chat background |
 | Notifications and calls | `/settings/notifications` | Message notifications; the phone's call screen (Android, iOS) |
 | Storage and media | `/settings/media` | Gallery / Photos switch (phones), media folder |
 | Connection | `/settings/connection` | This device's addresses, connect by address; *In the background*: stay reachable and battery optimisation (Android), keep running in the tray (desktop) |
@@ -39,6 +39,7 @@ heading whose options are all hidden is left out.
 | Profile | My QR code | — | Shows this device's [QR code](qr.md) for another device to scan. Also the QR button on the profile card |
 | Appearance | Theme | `themeMode` | Applied immediately through `themeModeProvider` |
 | Appearance | Match system colours | `useSystemColors` | Builds the colours from the platform accent instead of the brand blue. Shown only where the platform has an accent (Android 12+, Windows, macOS, Linux). See [design system](../architecture/design-system.md) |
+| Appearance | Chat background | `chatWallpaper` (default `doodles`), `chatWallpaperPhoto` | A row of previews, each a tiny chat on that background: Doodles, Plain, Blue, Green, Sand, Rose, Violet, and Photo. Photo opens the photo picker (a file dialog on desktop); the picked photo is copied into the app, and picking another replaces it. Once a photo was picked, tapping Photo uses it again and a second tap changes it. Applies to every chat at once. See [design system](../architecture/design-system.md#chat-background) |
 | Notifications and calls | Message notifications | `messageNotifications` (default on) | When off, no notification is shown for new messages. Incoming call alerts are not affected. Turning it on asks for the system permission where needed |
 | Notifications and calls | Use the phone's call screen | `systemCallScreen` (default on) | Android and iOS only. Incoming calls ring with the [system call screen](calls.md#system-call-screen) while AirChat is in the background. Turning it on asks Android 14+ for the full-screen permission |
 | Storage and media | Show media in the gallery (Android) / Save media to Photos (iPhone) | `showMediaInGallery` (default on) | Phones only. Received photos and videos appear in Gallery as *AirChat Images* and *AirChat Video*, or are saved to the *AirChat* album in Photos. Turning it off hides media from then on; what the gallery or Photos already shows stays. Turning it back on on Android shows every received photo and video again (they're rescanned); on iPhone it only saves new ones. See [media folders](../data/storage.md#media-folders) |

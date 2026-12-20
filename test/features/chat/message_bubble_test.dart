@@ -1,7 +1,10 @@
 import 'package:airchat/app/theme/app_theme.dart';
 import 'package:airchat/data/db/app_database.dart';
+import 'package:airchat/features/chat/widgets/bubble_meta.dart';
+import 'package:airchat/features/chat/widgets/bubble_shape.dart';
 import 'package:airchat/features/chat/widgets/message_bubble.dart';
 import 'package:airchat/features/home/widgets/chat_list.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -108,6 +111,162 @@ void main() {
       );
       expect(find.text('2:05 PM'), findsOneWidget);
       expect(find.byIcon(Icons.done), findsNothing);
+    });
+  });
+
+  group('time inside the bubble', () {
+    testWidgets('a short message has its time and tick in the bubble', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        MessageBubble(msg: msg(delivery: DeliveryStatus.read)),
+      );
+      final bubble = find.byWidgetPredicate(
+        (w) => w is DecoratedBox && w.decoration is ShapeDecoration,
+      );
+      final time = find.text('2:05 PM');
+      expect(time, findsOneWidget);
+      expect(find.descendant(of: bubble, matching: time), findsOneWidget);
+      expect(
+        find.byWidgetPredicate((w) => w is Icon && w.semanticLabel == 'Read'),
+        findsOneWidget,
+      );
+      // After the text, and a little lower: in the bubble's corner, but
+      // not on a line of its own.
+      final hi = find.text('hi');
+      expect(
+        tester.getBottomLeft(time).dy,
+        greaterThan(tester.getBottomLeft(hi).dy),
+      );
+      expect(tester.getTopLeft(time).dy, lessThan(tester.getBottomLeft(hi).dy));
+      expect(
+        tester.getTopLeft(time).dx,
+        greaterThan(tester.getTopRight(find.text('hi')).dx),
+      );
+    });
+
+    testWidgets('a full last line puts the time on a line of its own', (
+      tester,
+    ) async {
+      // Long enough to fill the bubble's width on every line.
+      await pump(tester, MessageBubble(msg: msg(body: 'word ' * 60)));
+      final text = find.textContaining('word');
+      expect(
+        tester.getTopLeft(find.text('2:05 PM')).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(text).dy - 1),
+      );
+    });
+
+    testWidgets('edited messages say so next to the time', (tester) async {
+      await pump(
+        tester,
+        MessageBubble(
+          msg: msg().copyWith(editedAt: Value(DateTime(2026, 12, 13, 14, 6))),
+        ),
+      );
+      expect(find.text('edited 2:05 PM'), findsOneWidget);
+    });
+
+    testWidgets('all is well: nothing under the bubble', (tester) async {
+      await pump(tester, MessageStatusLine(msg: msg(), timeInBubble: true));
+      expect(find.byType(Text), findsNothing);
+    });
+
+    testWidgets('waiting and failed are still spelled out under it', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        MessageStatusLine(
+          msg: msg(delivery: DeliveryStatus.queued),
+          timeInBubble: true,
+        ),
+      );
+      expect(find.text('Waiting for connection'), findsOneWidget);
+      expect(find.text('2:05 PM'), findsNothing);
+
+      await pump(
+        tester,
+        MessageStatusLine(
+          msg: msg(delivery: DeliveryStatus.failed),
+          timeInBubble: true,
+          onRetry: () {},
+        ),
+      );
+      expect(find.text('Failed · Tap to retry'), findsOneWidget);
+    });
+
+    testWidgets('a photo without a caption has its time on the picture', (
+      tester,
+    ) async {
+      await pump(tester, MessageBubble(msg: msg(kind: MessageKind.image)));
+      final meta = find.byType(BubbleMeta);
+      expect(meta, findsOneWidget);
+      expect(tester.widget<BubbleMeta>(meta).placement, MetaPlacement.overlay);
+    });
+  });
+
+  testWidgets('a new tick pops in over the old one', (tester) async {
+    await pump(tester, MessageBubble(msg: msg()));
+    expect(find.byIcon(Icons.done), findsOneWidget);
+    await pump(
+      tester,
+      MessageBubble(msg: msg(delivery: DeliveryStatus.delivered)),
+    );
+    // Mid-change both show, crossfading; then only the new one.
+    await tester.pump(Durations.short2);
+    expect(find.byIcon(Icons.done), findsOneWidget);
+    expect(find.byIcon(Icons.done_all), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.done), findsNothing);
+    expect(find.byIcon(Icons.done_all), findsOneWidget);
+  });
+
+  group('grouping', () {
+    MessageRow at(int minute, {bool outgoing = true}) => msg(
+      outgoing: outgoing,
+    ).copyWith(createdAt: DateTime(2026, 12, 13, 14, minute));
+
+    test('same side within five minutes is one group', () {
+      expect(sameBubbleGroup(at(0), at(5)), isTrue);
+      expect(sameBubbleGroup(at(0), at(6)), isFalse);
+      expect(sameBubbleGroup(at(0), at(1, outgoing: false)), isFalse);
+      expect(
+        sameBubbleGroup(
+          at(59),
+          at(0).copyWith(createdAt: DateTime(2026, 12, 14, 0, 1)),
+        ),
+        isFalse,
+        reason: 'a new day starts a new group',
+      );
+      expect(
+        sameBubbleGroup(at(0), at(1).copyWith(kind: MessageKind.system)),
+        isFalse,
+      );
+    });
+
+    test('only the last bubble of a group has a tail', () {
+      const rect = Rect.fromLTWH(0, 0, 100, 40);
+      Rect bounds(BubbleGroupPosition p) => BubbleShape(
+        outgoing: true,
+        position: p,
+      ).getOuterPath(rect).getBounds();
+      expect(bounds((first: true, last: true)).right, greaterThan(100));
+      expect(bounds((first: false, last: false)).right, 100);
+      expect(bounds((first: true, last: false)).right, 100);
+      // Theirs: on the left.
+      expect(
+        const BubbleShape(outgoing: false).getOuterPath(rect).getBounds().left,
+        lessThan(0),
+      );
+    });
+
+    test('a new group starts with a gap, grouped bubbles sit close', () {
+      expect(
+        bubbleTopGap((first: true, last: true)),
+        greaterThan(bubbleTopGap((first: false, last: true))),
+      );
     });
   });
 

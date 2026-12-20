@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:airchat/app/providers/connection_state_provider.dart';
+import 'package:airchat/app/providers/wallpaper_provider.dart';
 import 'package:airchat/app/router.dart';
 import 'package:airchat/app/shortcuts.dart';
+import 'package:airchat/app/theme/chat_wallpaper.dart';
 import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/providers.dart';
@@ -14,6 +16,7 @@ import 'package:airchat/features/chat/reaction_usage.dart';
 import 'package:airchat/features/chat/send_files.dart';
 import 'package:airchat/features/chat/typing.dart';
 import 'package:airchat/features/chat/widgets/album_bubble.dart';
+import 'package:airchat/features/chat/widgets/bubble_shape.dart';
 import 'package:airchat/features/chat/widgets/chat_dialogs.dart';
 import 'package:airchat/features/chat/widgets/composer.dart';
 import 'package:airchat/features/chat/widgets/message_bubble.dart';
@@ -24,8 +27,10 @@ import 'package:airchat/shared/emoji/emoji_panel.dart';
 import 'package:airchat/shared/format/message_format.dart';
 import 'package:airchat/shared/format/time_format.dart';
 import 'package:airchat/shared/media/voice_playback.dart';
+import 'package:airchat/shared/widgets/empty_state.dart';
 import 'package:airchat/shared/widgets/peer_avatar.dart';
 import 'package:airchat/shared/widgets/snackbar_util.dart';
+import 'package:airchat/shared/widgets/typing_dots.dart';
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -60,6 +65,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
   static const _pageSize = 100;
 
   final _scroll = ScrollController();
+
+  /// Which messages are new since the list was last drawn, to animate them.
+  final _arrivals = _Arrivals();
 
   /// Selected messages by id.
   final _selected = <String, MessageRow>{};
@@ -422,51 +430,55 @@ class _ChatViewState extends ConsumerState<ChatView> {
                       name: name,
                       onTap: (m) => _jumpTo(m.id),
                     )
-                  : messages.isEmpty
-                  ? _EmptyChat(name: name)
-                  : Stack(
-                      key: _listArea,
-                      children: [
-                        _MessageList(
-                          messages: messages,
-                          controller: _scroll,
-                          selected: _selected,
-                          highlight: _highlight,
-                          highlightKey: _highlightKey,
-                          onTap: (msg) => _selecting
-                              ? _toggle(msg)
-                              : msg.kind == MessageKind.call
-                              ? _callBack(msg, name)
-                              : openAttachment(context, msg, messages),
-                          onLongPress: _longPress,
-                          onReactionTap: _onReactionChip,
-                          reactionTarget: _barTarget(messages)?.id,
-                          reactionLink: _reactionLink,
-                          reactionAnchor: _reactionAnchor,
-                          onRetry: (msg) => ref
-                              .read(chatServiceProvider)
-                              .retry(_peerId, msg.id),
-                          onCancel: (msg) => ref
-                              .read(chatServiceProvider)
-                              .cancelTransfer(_peerId, msg.id),
-                          onQuoteTap: _jumpTo,
-                          // Not while selecting: then a drag is just a drag.
-                          canReply: (msg) => !_selecting && _isMessage(msg),
-                          onReply: _reply,
-                        ),
-                        if (_barTarget(messages) case final m?)
-                          _ReactionBarPosition(
-                            link: _reactionLink,
-                            outgoing: m.outgoing,
-                            above: _barAbove,
-                            child: ReactionBar(
-                              key: ValueKey(m.id),
-                              current: m.myReaction,
-                              onReact: (emoji) => _reactWith(m, emoji),
-                              onMore: () => _pickReaction(m),
+                  : _WithWallpaper(
+                      child: messages.isEmpty
+                          ? _EmptyChat(name: name)
+                          : Stack(
+                              key: _listArea,
+                              children: [
+                                _MessageList(
+                                  messages: messages,
+                                  arrivals: _arrivals,
+                                  controller: _scroll,
+                                  selected: _selected,
+                                  highlight: _highlight,
+                                  highlightKey: _highlightKey,
+                                  onTap: (msg) => _selecting
+                                      ? _toggle(msg)
+                                      : msg.kind == MessageKind.call
+                                      ? _callBack(msg, name)
+                                      : openAttachment(context, msg, messages),
+                                  onLongPress: _longPress,
+                                  onReactionTap: _onReactionChip,
+                                  reactionTarget: _barTarget(messages)?.id,
+                                  reactionLink: _reactionLink,
+                                  reactionAnchor: _reactionAnchor,
+                                  onRetry: (msg) => ref
+                                      .read(chatServiceProvider)
+                                      .retry(_peerId, msg.id),
+                                  onCancel: (msg) => ref
+                                      .read(chatServiceProvider)
+                                      .cancelTransfer(_peerId, msg.id),
+                                  onQuoteTap: _jumpTo,
+                                  // Not while selecting: then a drag is just a drag.
+                                  canReply: (msg) =>
+                                      !_selecting && _isMessage(msg),
+                                  onReply: _reply,
+                                ),
+                                if (_barTarget(messages) case final m?)
+                                  _ReactionBarPosition(
+                                    link: _reactionLink,
+                                    outgoing: m.outgoing,
+                                    above: _barAbove,
+                                    child: ReactionBar(
+                                      key: ValueKey(m.id),
+                                      current: m.myReaction,
+                                      onReact: (emoji) => _reactWith(m, emoji),
+                                      onMore: () => _pickReaction(m),
+                                    ),
+                                  ),
+                              ],
                             ),
-                          ),
-                      ],
                     ),
             ),
             Composer(
@@ -652,14 +664,37 @@ class _ChatViewState extends ConsumerState<ChatView> {
                     ),
                     Semantics(
                       liveRegion: typing,
-                      child: Text(
-                        status,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: typing
-                              ? theme.colorScheme.primary
-                              : theme.colorScheme.onSurfaceVariant,
+                      // Connected → typing → last seen: a quick crossfade.
+                      child: AnimatedSwitcher(
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : Durations.short4,
+                        layoutBuilder: (current, previous) => Stack(
+                          alignment: AlignmentDirectional.centerStart,
+                          children: [...previous, ?current],
+                        ),
+                        child: Row(
+                          key: ValueKey(status),
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                // The dots say the rest.
+                                typing ? 'typing' : status,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: typing
+                                      ? theme.colorScheme.primary
+                                      : theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                            if (typing) ...[
+                              const SizedBox(width: Spacing.xxs),
+                              TypingDots(color: theme.colorScheme.primary),
+                            ],
+                          ],
                         ),
                       ),
                     ),
@@ -768,6 +803,7 @@ class _DropOverlay extends StatelessWidget {
 class _MessageList extends StatelessWidget {
   const _MessageList({
     required this.messages,
+    required this.arrivals,
     required this.controller,
     required this.selected,
     required this.onTap,
@@ -787,6 +823,7 @@ class _MessageList extends StatelessWidget {
 
   /// Newest first.
   final List<MessageRow> messages;
+  final _Arrivals arrivals;
   final ScrollController controller;
   final Map<String, MessageRow> selected;
   final void Function(MessageRow) onTap;
@@ -816,6 +853,8 @@ class _MessageList extends StatelessWidget {
   Widget build(BuildContext context) {
     final entries = groupIntoEntries(messages);
     final marked = {...selected.keys, ?highlight};
+    // Entries that weren't here last time are marked to animate in.
+    arrivals.note(entries);
     return ListView.builder(
       controller: controller,
       reverse: true,
@@ -832,6 +871,13 @@ class _MessageList extends StatelessWidget {
         final entry = entries[i];
         final msg = entry.newest;
         final older = i + 1 < entries.length ? entries[i + 1].newest : null;
+        final newer = i > 0 ? entries[i - 1].oldest : null;
+        // Runs from the same side are drawn as a group: close together,
+        // with a tail only on the last bubble.
+        final position = (
+          first: older == null || !sameBubbleGroup(older, entry.oldest),
+          last: newer == null || !sameBubbleGroup(msg, newer),
+        );
         final highlighted = highlight != null && entry.contains(highlight!);
         Widget item = switch (entry) {
           AlbumEntry() => AlbumBubble(
@@ -842,6 +888,7 @@ class _MessageList extends StatelessWidget {
             onRetry: entry.outgoing ? (msgs) => msgs.forEach(onRetry) : null,
             onCancel: (msgs) => msgs.forEach(onCancel),
             onReactionTap: onReactionTap,
+            position: position,
           ),
           SingleEntry() when msg.kind == MessageKind.system => SystemNotice(
             msg: msg,
@@ -855,6 +902,7 @@ class _MessageList extends StatelessWidget {
             onCancel: () => onCancel(msg),
             onQuoteTap: onQuoteTap,
             onReactionTap: (emoji) => onReactionTap(msg, emoji),
+            position: position,
           ),
         };
         // Every item has a target, so the tree keeps its shape (and state)
@@ -880,10 +928,14 @@ class _MessageList extends StatelessWidget {
         // Reversed list: a widget above the item comes before it in time.
         if (older != null &&
             isSameDay(older.createdAt, entry.oldest.createdAt)) {
-          return KeyedSubtree(key: ValueKey(msg.id), child: item);
+          return _ArrivingMessage(
+            key: ValueKey(msg.id),
+            arrivals: arrivals,
+            outgoing: msg.outgoing,
+            child: item,
+          );
         }
-        return Column(
-          key: ValueKey(msg.id),
+        final withDay = Column(
           // Stretch, or the bubble shrinks to its own width and the
           // Column centres it: the first message of every day sat in the
           // middle instead of at its side.
@@ -893,7 +945,145 @@ class _MessageList extends StatelessWidget {
             item,
           ],
         );
+        return _ArrivingMessage(
+          key: ValueKey(msg.id),
+          arrivals: arrivals,
+          outgoing: msg.outgoing,
+          child: withDay,
+        );
       },
+    );
+  }
+}
+
+/// Tells which messages arrived while the chat was open: those that show
+/// up below the newest one the list had drawn. Messages loaded further back
+/// (scrolling up) and the first look at a chat don't count.
+///
+/// An arrival stays marked until its item takes it ([take]): the list can
+/// be rebuilt again (marking it read) before the item is first built.
+class _Arrivals {
+  String? _newest;
+  final _fresh = <String>{};
+
+  /// Marks the entries of [entries] (newest first) that are new since the
+  /// last call.
+  void note(List<ChatEntry> entries) {
+    if (entries.isEmpty) return;
+    final previous = _newest;
+    _newest = entries.first.newest.id;
+    if (previous == null) return;
+    final at = entries.indexWhere((e) => e.contains(previous));
+    // Not found: the chat changed or the message was deleted. Animate
+    // nothing rather than everything.
+    for (final e in entries.take(at < 0 ? 0 : at)) {
+      _fresh.add(e.newest.id);
+    }
+  }
+
+  /// Whether the entry keyed [id] just arrived; only true once.
+  bool take(String id) => _fresh.remove(id);
+}
+
+/// A message that just arrived: it opens up room at the bottom of the
+/// chat, so the older ones glide up, and rises and fades in from its side.
+/// Shown at once when it didn't just arrive, and when the system asks for
+/// reduced motion.
+class _ArrivingMessage extends StatefulWidget {
+  const _ArrivingMessage({
+    required ValueKey<String> super.key,
+    required this.arrivals,
+    required this.outgoing,
+    required this.child,
+  });
+
+  final _Arrivals arrivals;
+  final bool outgoing;
+  final Widget child;
+
+  @override
+  State<_ArrivingMessage> createState() => _ArrivingMessageState();
+}
+
+class _ArrivingMessageState extends State<_ArrivingMessage>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _controller;
+  late final Animation<double> _curve;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Only decided once, when the message first appears.
+    if (_decided) return;
+    _decided = true;
+    final id = (widget.key! as ValueKey<String>).value;
+    if (!widget.arrivals.take(id) || MediaQuery.disableAnimationsOf(context)) {
+      return;
+    }
+    final controller = AnimationController(
+      vsync: this,
+      duration: Durations.medium2,
+    );
+    _controller = controller;
+    _curve = CurvedAnimation(parent: controller, curve: Curves.easeOutCubic);
+    controller
+      ..forward()
+      ..addStatusListener((status) {
+        // Done: drop the transitions so the message is an ordinary item.
+        if (status == AnimationStatus.completed && mounted) {
+          setState(() => _done = true);
+        }
+      });
+  }
+
+  bool _decided = false;
+  bool _done = false;
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_controller == null || _done) return widget.child;
+    final slide = Tween<Offset>(
+      begin: Offset(widget.outgoing ? 0.04 : -0.04, 0.35),
+      end: Offset.zero,
+    ).animate(_curve);
+    return SizeTransition(
+      sizeFactor: _curve,
+      alignment: Alignment.topCenter,
+      child: FadeTransition(
+        opacity: _curve,
+        child: SlideTransition(position: slide, child: widget.child),
+      ),
+    );
+  }
+}
+
+/// The chat background the user chose, behind [child].
+class _WithWallpaper extends ConsumerWidget {
+  const _WithWallpaper({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final wallpaper = ref.watch(chatWallpaperProvider);
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: ChatWallpaperView(
+            id: wallpaper.id,
+            photoPath: wallpaper.photoPath,
+          ),
+        ),
+        Positioned.fill(
+          child: ChatWallpaperColors(id: wallpaper.id, child: child),
+        ),
+      ],
     );
   }
 }
@@ -906,29 +1096,30 @@ class _EmptyChat extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // On a card, so it reads on any chat background.
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(Spacing.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.lock_outline,
-              size: 40,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-            const SizedBox(height: Spacing.m),
-            Text('Say hi to $name', style: theme.textTheme.titleMedium),
-            const SizedBox(height: Spacing.xs),
-            Text(
-              'Messages are end-to-end encrypted and never leave your '
-              'local network.',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+      child: Card(
+        margin: const EdgeInsets.all(Spacing.xl),
+        color: theme.colorScheme.surfaceContainerLow.withValues(alpha: 0.92),
+        child: Padding(
+          padding: const EdgeInsets.all(Spacing.xl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const EmptyIcon(icon: Icons.lock_outline_rounded, size: 80),
+              const SizedBox(height: Spacing.m),
+              Text('Say hi to $name', style: theme.textTheme.titleMedium),
+              const SizedBox(height: Spacing.xs),
+              Text(
+                'Messages are end-to-end encrypted and never leave your '
+                'local network.',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

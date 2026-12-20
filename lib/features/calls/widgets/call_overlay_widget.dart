@@ -4,6 +4,7 @@ import 'package:airchat/features/calls/call_peer.dart';
 import 'package:airchat/features/calls/call_state_provider.dart';
 import 'package:airchat/features/calls/call_window.dart';
 import 'package:airchat/features/calls/widgets/call_media_badges.dart';
+import 'package:airchat/shared/widgets/peer_avatar.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -110,7 +111,7 @@ class CallOverlayWidget extends StatelessWidget {
                             backgroundColor: Colors.white,
                             radius: 22,
                             child: Text(
-                              user.name.isNotEmpty ? user.name[0] : '?',
+                              PeerAvatar.initialOf(user.name),
                               style: TextStyle(
                                 color: bgColor,
                                 fontSize: 22,

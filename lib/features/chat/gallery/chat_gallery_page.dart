@@ -7,6 +7,7 @@ import 'package:airchat/features/chat/widgets/message_bubble.dart';
 import 'package:airchat/shared/format/time_format.dart';
 import 'package:airchat/shared/media/audio_player.dart';
 import 'package:airchat/shared/media/voice_playback.dart';
+import 'package:airchat/shared/widgets/empty_state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -57,6 +58,10 @@ class ChatGalleryPage extends ConsumerWidget {
             _Grouped(
               items: split.media,
               empty: 'No photos or videos yet',
+              emptyIcon: Icons.photo_library_outlined,
+              emptyMessage:
+                  'Photos and videos you send or receive in '
+                  'this chat show here.',
               grid: true,
               itemBuilder: (m) => MediaTile(
                 msg: m,
@@ -66,6 +71,10 @@ class ChatGalleryPage extends ConsumerWidget {
             _Grouped(
               items: split.files,
               empty: 'No files yet',
+              emptyIcon: Icons.folder_outlined,
+              emptyMessage:
+                  'Documents and other files from this chat '
+                  'show here.',
               itemBuilder: (m) => _FileTile(
                 msg: m,
                 onTap: () => openAttachment(context, m, split.files),
@@ -74,6 +83,8 @@ class ChatGalleryPage extends ConsumerWidget {
             _Grouped(
               items: split.voice,
               empty: 'No voice notes yet',
+              emptyIcon: Icons.mic_none_rounded,
+              emptyMessage: 'Voice notes from this chat show here.',
               itemBuilder: (m) => _VoiceTile(msg: m),
             ),
           ],
@@ -120,12 +131,16 @@ class _Grouped extends StatelessWidget {
   const _Grouped({
     required this.items,
     required this.empty,
+    required this.emptyIcon,
+    required this.emptyMessage,
     required this.itemBuilder,
     this.grid = false,
   });
 
   final List<MessageRow> items;
   final String empty;
+  final IconData emptyIcon;
+  final String emptyMessage;
   final bool grid;
   final Widget Function(MessageRow) itemBuilder;
 
@@ -133,14 +148,7 @@ class _Grouped extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     if (items.isEmpty) {
-      return Center(
-        child: Text(
-          empty,
-          style: theme.textTheme.bodyLarge?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-      );
+      return EmptyState(icon: emptyIcon, title: empty, message: emptyMessage);
     }
     final groups = <String, List<MessageRow>>{};
     for (final m in items) {

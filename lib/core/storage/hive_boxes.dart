@@ -31,6 +31,15 @@ abstract final class SettingsKeys {
   /// default false).
   static const String useSystemColors = 'useSystemColors';
 
+  /// The chat background: an id from `ChatWallpapers` (String, default
+  /// 'doodles').
+  static const String chatWallpaper = 'chatWallpaper';
+
+  /// File name of the photo chosen as chat background, in the app's
+  /// private `wallpaper` folder (String). Only the name, since the folder's
+  /// path can change (iPhone app updates).
+  static const String chatWallpaperPhoto = 'chatWallpaperPhoto';
+
   /// Show a notification for new messages while the app is in the
   /// background (bool, default true).
   static const String messageNotifications = 'messageNotifications';

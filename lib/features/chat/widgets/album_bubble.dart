@@ -4,6 +4,8 @@ import 'package:airchat/app/theme/chat_colors.dart';
 import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/features/chat/albums.dart';
+import 'package:airchat/features/chat/widgets/bubble_meta.dart';
+import 'package:airchat/features/chat/widgets/bubble_shape.dart';
 import 'package:airchat/features/chat/widgets/message_bubble.dart';
 import 'package:airchat/shared/media/video_thumbnail.dart';
 import 'package:airchat/shared/media/viewer/media_item.dart';
@@ -22,6 +24,7 @@ class AlbumBubble extends StatelessWidget {
     this.onRetry,
     this.onCancel,
     this.onReactionTap,
+    this.position = soloBubble,
   });
 
   /// Width of the grid on roomy screens.
@@ -42,21 +45,24 @@ class AlbumBubble extends StatelessWidget {
   final void Function(List<MessageRow> msgs)? onCancel;
   final void Function(MessageRow msg, String emoji)? onReactionTap;
 
+  /// Where the album sits in a run of messages from the same side.
+  final BubbleGroupPosition position;
+
   @override
   Widget build(BuildContext context) {
     final chat = ChatColors.of(context);
     final me = album.outgoing;
-    const r = Radius.circular(Radii.l);
-    const tail = Radius.circular(Spacing.xs);
     final reacted = [
       for (final m in album.items)
         if (m.myReaction != null || m.theirReaction != null) m,
     ];
 
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: Spacing.l,
-        vertical: Spacing.xxs,
+      padding: EdgeInsets.fromLTRB(
+        Spacing.l,
+        bubbleTopGap(position),
+        Spacing.l,
+        0,
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -70,14 +76,9 @@ class AlbumBubble extends StatelessWidget {
                 label: '${album.items.length} photos and videos',
                 container: true,
                 child: DecoratedBox(
-                  decoration: BoxDecoration(
+                  decoration: ShapeDecoration(
                     color: me ? chat.outgoingBubble : chat.incomingBubble,
-                    borderRadius: BorderRadius.only(
-                      topLeft: r,
-                      topRight: r,
-                      bottomLeft: me ? r : tail,
-                      bottomRight: me ? tail : r,
-                    ),
+                    shape: BubbleShape(outgoing: me, position: position),
                   ),
                   child: Padding(
                     padding: const EdgeInsets.all(Spacing.xs),
@@ -85,7 +86,19 @@ class AlbumBubble extends StatelessWidget {
                       borderRadius: Radii.mediumAll,
                       child: SizedBox(
                         width: w - Spacing.xs * 2,
-                        child: _grid(),
+                        child: Stack(
+                          children: [
+                            _grid(),
+                            PositionedDirectional(
+                              end: Spacing.s,
+                              bottom: Spacing.s,
+                              child: BubbleMeta(
+                                msg: albumMetaMessage(album),
+                                placement: MetaPlacement.overlay,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -274,7 +287,8 @@ class _Tile extends StatelessWidget {
 }
 
 /// Under an album: "Sending 2 of 5" while photos are on their way, a
-/// retry for failed ones, otherwise the time and ticks.
+/// retry for failed ones, otherwise nothing (the time and ticks are on the
+/// grid).
 class _AlbumStatus extends StatelessWidget {
   const _AlbumStatus({required this.album, this.onRetry, this.onCancel});
 
@@ -314,27 +328,32 @@ class _AlbumStatus extends StatelessWidget {
           left: Spacing.xs,
           right: Spacing.xs,
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              paused
-                  ? 'Paused · $done of ${items.length} · resumes when connected'
-                  : '${album.outgoing ? 'Sending' : 'Receiving'} '
-                        '$done of ${items.length}',
-              style: style,
-            ),
-            if (onCancel != null)
-              IconButton(
-                onPressed: () => onCancel!(unfinished),
-                tooltip: 'Cancel the rest',
-                visualDensity: VisualDensity.compact,
-                iconSize: 16,
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                padding: EdgeInsets.zero,
-                icon: Icon(Icons.close_rounded, color: style?.color),
+        child: StatusPill(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                paused
+                    ? 'Paused · $done of ${items.length} · resumes when connected'
+                    : '${album.outgoing ? 'Sending' : 'Receiving'} '
+                          '$done of ${items.length}',
+                style: style,
               ),
-          ],
+              if (onCancel != null)
+                IconButton(
+                  onPressed: () => onCancel!(unfinished),
+                  tooltip: 'Cancel the rest',
+                  visualDensity: VisualDensity.compact,
+                  iconSize: 16,
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
+                  ),
+                  padding: EdgeInsets.zero,
+                  icon: Icon(Icons.close_rounded, color: style?.color),
+                ),
+            ],
+          ),
         ),
       );
     }
@@ -342,21 +361,27 @@ class _AlbumStatus extends StatelessWidget {
     if (failed.isNotEmpty) {
       return MessageStatusLine(
         msg: failed.first,
+        timeInBubble: true,
         onRetry: album.outgoing && onRetry != null
             ? () => onRetry!(failed)
             : null,
       );
     }
 
-    // Time of the newest, ticks of the least far along (all were sent
-    // together; the album is "read" once every photo is).
-    final shown = album.outgoing
-        ? items.reduce((a, b) => _rank(b.delivery) < _rank(a.delivery) ? b : a)
-        : album.newest;
-    return MessageStatusLine(
-      msg: shown.copyWith(createdAt: album.newest.createdAt),
-    );
+    final queued = albumMetaMessage(album);
+    return MessageStatusLine(msg: queued, timeInBubble: true);
   }
+}
+
+/// The message whose time and ticks stand for [album]: the newest one's
+/// time with the ticks of the least far along (all were sent together; the
+/// album is "read" once every photo is).
+MessageRow albumMetaMessage(AlbumEntry album) {
+  final items = album.items;
+  final shown = album.outgoing
+      ? items.reduce((a, b) => _rank(b.delivery) < _rank(a.delivery) ? b : a)
+      : album.newest;
+  return shown.copyWith(createdAt: album.newest.createdAt);
 }
 
 /// How far along an outgoing message is, for picking the album's ticks.

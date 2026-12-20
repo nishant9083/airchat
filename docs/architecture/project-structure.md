@@ -127,8 +127,11 @@ airchat/
 | `shared/media/viewer/media_item.dart` | A viewer item and the Hero tag it shares with its bubble |
 | `shared/media/video_thumbnails.dart` | Video stills and lengths, made once and cached on disk |
 | `shared/media/video_thumbnail.dart` | A video's still with its length badge |
+| `app/theme/chat_wallpaper.dart` | Chat backgrounds: the choices, `ChatWallpaperView`, the doodle pattern, white bubbles on colours (`ChatWallpaperColors`) |
+| `app/providers/wallpaper_provider.dart` | The chosen chat background and its photo |
 | `shared/widgets/airchat_logo.dart` | The logo: `Brand.blue`, `AirChatLogoPainter` (every icon is rendered from it, see [branding](branding.md)), `AirChatLogo` |
-| `shared/widgets/peer_avatar.dart` | Avatar with initial and presence dot; the `Presence` enum |
+| `shared/widgets/peer_avatar.dart` | Avatar with initial and presence dot, coloured per contact; the `Presence` enum |
+| `shared/widgets/empty_state.dart` | Empty and error screens: `EmptyState`, its circled icon `EmptyIcon`, and `EntranceFade` |
 | `shared/widgets/snackbar_util.dart` | Consistent snackbars (floating, at most 480 wide on large windows) |
 
 ## `test/`

@@ -5,9 +5,9 @@ import 'package:airchat/data/providers.dart';
 import 'package:airchat/data/repositories/message_repository.dart';
 import 'package:airchat/features/calls/call_log_text.dart';
 import 'package:airchat/features/chat/widgets/message_bubble.dart';
-import 'package:airchat/features/home/widgets/empty_state.dart';
 import 'package:airchat/shared/format/message_format.dart';
 import 'package:airchat/shared/format/time_format.dart';
+import 'package:airchat/shared/widgets/empty_state.dart';
 import 'package:airchat/shared/widgets/peer_avatar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -63,6 +63,7 @@ class ChatList extends ConsumerWidget {
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => EmptyState(
         icon: Icons.error_outline,
+        error: true,
         title: 'Could not load chats',
         message: '$e',
       ),

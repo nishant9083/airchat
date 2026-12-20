@@ -165,7 +165,7 @@ class CallKitSystemCallUi implements SystemCallUi {
           isCustomNotification: true,
           isShowLogo: false,
           isShowFullLockedScreen: true,
-          backgroundColor: '#1B3C53',
+          backgroundColor: '#005CAE',
           actionColor: '#4CAF50',
           textColor: '#FFFFFF',
           incomingCallNotificationChannelName: 'Incoming calls',

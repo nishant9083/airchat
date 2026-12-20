@@ -56,7 +56,8 @@ void main() {
   Future<void> settle(WidgetTester tester) async {
     for (var i = 0; i < 4; i++) {
       await tester.runAsync(() => Future<void>.delayed(Durations.short2));
-      await tester.pump();
+      // Also on the test clock, so new messages finish sliding in.
+      await tester.pump(Durations.short2);
     }
   }
 
@@ -201,7 +202,14 @@ void main() {
     // 'Library at 5?' is the oldest message, so it carries the day header.
     // Theirs: against the left edge. Ours ('helo'): against the right.
     expect(tester.getTopLeft(find.text('Library at 5?')).dx, lessThan(60));
-    expect(tester.getTopRight(find.text('helo')).dx, greaterThan(440));
+    // The bubble, not the text: the time sits between text and edge.
+    final bubble = find.ancestor(
+      of: find.text('helo'),
+      matching: find.byWidgetPredicate(
+        (w) => w is DecoratedBox && w.decoration is ShapeDecoration,
+      ),
+    );
+    expect(tester.getTopRight(bubble).dx, greaterThan(440));
     await unmount(tester);
   });
 
@@ -348,6 +356,41 @@ void main() {
     await tester.tapAt(const Offset(250, 50)); // outside the sheet
     await tester.pumpAndSettle();
     expect(find.byType(EmojiPanel), findsNothing);
+    await unmount(tester);
+  });
+
+  testWidgets('only messages that arrive while open slide in', (tester) async {
+    await pumpChat(tester);
+    // Includes items still at zero height, which count as offstage.
+    Finder sliding(String text) => find.ancestor(
+      of: find.text(text, skipOffstage: false),
+      matching: find.byType(SizeTransition, skipOffstage: false),
+    );
+    // The chat as it opened: still.
+    expect(sliding('helo'), findsNothing);
+
+    await tester.runAsync(
+      () => repo.insert(
+        textMessage(
+          'bob',
+          'new1',
+          // After every other message: it lands at the bottom.
+          at: DateTime(2026, 12, 13, 23),
+          body: 'just now',
+          isRead: true,
+        ),
+      ),
+    );
+    await tester.runAsync(() => Future<void>.delayed(Durations.short2));
+    await tester.pump();
+    expect(sliding('just now'), findsOneWidget);
+    expect(sliding('helo'), findsNothing);
+
+    // Once in, an ordinary item again.
+    await tester.pump(Durations.medium4);
+    await tester.pump();
+    expect(sliding('just now'), findsNothing);
+    expect(find.text('just now'), findsOneWidget);
     await unmount(tester);
   });
 

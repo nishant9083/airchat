@@ -2,8 +2,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-/// AirChat's brand colours. The blue is the logo's; the app's own theme
-/// has its own seed (see app_theme.dart).
+/// AirChat's brand colours. The blue is the logo's, and it is also the
+/// seed of the app's theme (`AirChatTheme.brandSeed`).
 abstract final class Brand {
   /// The logo blue: icon backgrounds, splash screens, the mark itself.
   static const blue = Color(0xFF005CAE);

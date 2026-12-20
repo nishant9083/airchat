@@ -201,7 +201,29 @@ calls). Features marked *updated devices* need this version on both sides.
   (monochrome) version, a white status-bar notification icon, a sharp
   Windows icon at every size, a macOS-shaped icon, and a blue launch
   screen that looks the same in dark mode. The logo also shows on the
-  welcome screen and in About.
+  welcome screen and in About. The app's own colours now come from the
+  same blue, so buttons, sent bubbles and the incoming-call screen match
+  the icon.
+- **Redesigned chat bubbles.** The time and ticks sit inside the bubble,
+  at the end of the last line, instead of on a line of their own under
+  every message, so a chat shows far more at once. On photos they sit on
+  the picture. Messages sent in a row are grouped: closer together, with
+  a tail only on the last one. In dark mode, sent bubbles are a deeper
+  blue.
+- **Chat backgrounds** (Settings → Appearance): a subtle doodle pattern
+  in the app's colour (the new default), plain, five soft colours, or a
+  photo of your own, darkened in dark mode. Previews show how each looks
+  with bubbles on it.
+- **Colourful avatars**: each contact gets one of eight soft colours,
+  the same on every screen, call screens included.
+- **Friendlier empty screens**: an icon in a soft circle that fades in,
+  red for errors, the logo on the desktop's "pick a chat" pane, and the
+  same look in the chat's media gallery tabs.
+- **Smoother chats**: new messages slide in at the bottom instead of
+  appearing all at once, ticks pop as they turn to ✓✓ and blue, and
+  "typing" shows animated dots. Windows and Linux get the same page
+  transition as Android. All of it is switched off when the system asks
+  for reduced motion.
 - **Times on the 12-hour clock** (`2:05 PM`) everywhere, always in the
   time zone the device is in. Lengths of time read naturally: call lengths
   as "1 min 5 sec", time left on a transfer as "3 min left", and running

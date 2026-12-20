@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:airchat/app/theme/chat_colors.dart';
 import 'package:airchat/app/theme/tokens.dart';
@@ -6,6 +7,8 @@ import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/providers.dart';
 import 'package:airchat/data/transfer_meter.dart';
 import 'package:airchat/features/calls/call_log_text.dart';
+import 'package:airchat/features/chat/widgets/bubble_meta.dart';
+import 'package:airchat/features/chat/widgets/bubble_shape.dart';
 import 'package:airchat/shared/emoji/emoji_text.dart';
 import 'package:airchat/shared/format/message_format.dart';
 import 'package:airchat/shared/format/time_format.dart';
@@ -32,7 +35,9 @@ bool isGif(MessageRow msg) {
 bool _transferring(MessageRow msg) =>
     msg.transferState == TransferState.inProgress;
 
-/// One message in a conversation: the bubble and the status line under it.
+/// One message in a conversation: the bubble, with its time and ticks in
+/// the corner, and under it reactions and any problem (failed, waiting,
+/// transferring).
 ///
 /// Colours come from [ChatColors]; see docs/features/chat.md.
 class MessageBubble extends StatelessWidget {
@@ -46,10 +51,15 @@ class MessageBubble extends StatelessWidget {
     this.onQuoteTap,
     this.onCancel,
     this.onReactionTap,
+    this.position = soloBubble,
   });
 
   final MessageRow msg;
   final bool selected;
+
+  /// Where the bubble sits in a run of messages from the same side: decides
+  /// the gap above it, its corners and whether it has a tail.
+  final BubbleGroupPosition position;
 
   /// Cancels a running or paused file transfer.
   final VoidCallback? onCancel;
@@ -82,8 +92,6 @@ class MessageBubble extends StatelessWidget {
     final me = msg.outgoing;
     final bg = me ? chat.outgoingBubble : chat.incomingBubble;
     final fg = me ? chat.onOutgoingBubble : chat.onIncomingBubble;
-    const r = Radius.circular(Radii.l);
-    const tail = Radius.circular(Spacing.xs);
     final bigEmoji = bigEmojiCount(msg);
     // Stickers, like big emoji, stand on their own without a bubble.
     final sticker =
@@ -101,9 +109,11 @@ class MessageBubble extends StatelessWidget {
         // Right-click selects too, like a long press.
         onSecondaryTap: onLongPress,
         child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: Spacing.l,
-            vertical: Spacing.xxs,
+          padding: EdgeInsets.fromLTRB(
+            Spacing.l,
+            bubbleTopGap(position),
+            Spacing.l,
+            0,
           ),
           child: LayoutBuilder(
             builder: (context, constraints) => Column(
@@ -120,13 +130,11 @@ class MessageBubble extends StatelessWidget {
                       : sticker
                       ? _Sticker(msg: msg)
                       : DecoratedBox(
-                          decoration: BoxDecoration(
+                          decoration: ShapeDecoration(
                             color: bg,
-                            borderRadius: BorderRadius.only(
-                              topLeft: r,
-                              topRight: r,
-                              bottomLeft: me ? r : tail,
-                              bottomRight: me ? tail : r,
+                            shape: BubbleShape(
+                              outgoing: me,
+                              position: position,
                             ),
                           ),
                           child: DefaultTextStyle.merge(
@@ -134,7 +142,7 @@ class MessageBubble extends StatelessWidget {
                             child: IconTheme.merge(
                               data: IconThemeData(color: fg),
                               child: msg.deletedAt != null
-                                  ? _Deleted(foreground: fg)
+                                  ? _Deleted(msg: msg, foreground: fg)
                                   : Column(
                                       mainAxisSize: MainAxisSize.min,
                                       crossAxisAlignment:
@@ -156,10 +164,20 @@ class MessageBubble extends StatelessWidget {
                           ),
                         ),
                 ),
+                // Big emoji and stickers have no bubble to hold the time.
+                if (bigEmoji != null || sticker)
+                  Padding(
+                    padding: const EdgeInsets.only(top: Spacing.xxs),
+                    child: BubbleMeta(
+                      msg: msg,
+                      placement: MetaPlacement.standalone,
+                    ),
+                  ),
                 if (msg.myReaction != null || msg.theirReaction != null)
                   ReactionChips(msg: msg, onTap: onReactionTap),
                 MessageStatusLine(
                   msg: msg,
+                  timeInBubble: true,
                   onRetry: onRetry,
                   onCancel: onCancel,
                 ),
@@ -174,18 +192,22 @@ class MessageBubble extends StatelessWidget {
 
 /// Where a message deleted for everyone was.
 class _Deleted extends StatelessWidget {
-  const _Deleted({required this.foreground});
+  const _Deleted({required this.msg, required this.foreground});
 
+  final MessageRow msg;
   final Color foreground;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(
-      horizontal: Spacing.m,
-      vertical: Spacing.s,
+    padding: const EdgeInsets.fromLTRB(
+      Spacing.m,
+      Spacing.s,
+      _metaInset,
+      Spacing.s,
     ),
     child: Row(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         Icon(Icons.block, size: 16, color: foreground.withValues(alpha: 0.7)),
         const SizedBox(width: Spacing.xs),
@@ -198,8 +220,119 @@ class _Deleted extends StatelessWidget {
             ),
           ),
         ),
+        const SizedBox(width: Spacing.s),
+        BubbleMeta(msg: msg, foreground: foreground),
       ],
     ),
+  );
+}
+
+/// Space between the meta and the bubble's side.
+const double _metaInset = Spacing.s + Spacing.xxs;
+
+/// How far the meta sits below the bottom of the last line of text.
+const double _metaDrop = Spacing.xs + 1;
+
+/// Text with the bubble's time and ticks at the end of its last line, or
+/// on a line of their own when the last line is too full, as in WhatsApp.
+class _TextWithMeta extends StatelessWidget {
+  const _TextWithMeta({
+    required this.msg,
+    required this.span,
+    required this.foreground,
+    required this.padding,
+  });
+
+  final MessageRow msg;
+  final TextSpan span;
+  final Color foreground;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final maxWidth = math.max(0.0, constraints.maxWidth - padding.horizontal);
+      final painter = TextPainter(
+        text: span,
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout(maxWidth: maxWidth);
+      final lines = painter.computeLineMetrics();
+      final lastLine = lines.isEmpty ? 0.0 : lines.last.width;
+      final textWidth = painter.width;
+      painter.dispose();
+
+      final metaWidth = BubbleMeta.widthOf(context, msg);
+      final inlineWidth = lastLine + Spacing.s + metaWidth;
+      final inline = inlineWidth <= maxWidth;
+      final meta = BubbleMeta(msg: msg, foreground: foreground);
+      final text = Text.rich(span);
+      return Padding(
+        padding: padding,
+        child: SizedBox(
+          width: math.min(
+            maxWidth,
+            math.max(textWidth, inline ? inlineWidth : metaWidth),
+          ),
+          child: inline
+              ? Stack(
+                  // The meta hangs a little below the last line, into the
+                  // bubble's bottom padding: in the corner, not on the line.
+                  clipBehavior: Clip.none,
+                  children: [
+                    text,
+                    PositionedDirectional(
+                      end: 0,
+                      bottom: -_metaDrop,
+                      child: meta,
+                    ),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: text,
+                    ),
+                    meta,
+                  ],
+                ),
+        ),
+      );
+    },
+  );
+}
+
+/// Content with the bubble's time and ticks under it at the end (files,
+/// calls, voice notes).
+class _MetaBelow extends StatelessWidget {
+  const _MetaBelow({
+    required this.msg,
+    required this.foreground,
+    required this.child,
+  });
+
+  final MessageRow msg;
+  final Color foreground;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.end,
+    children: [
+      child,
+      Padding(
+        padding: const EdgeInsets.fromLTRB(
+          Spacing.m,
+          0,
+          _metaInset,
+          Spacing.xs + Spacing.xxs,
+        ),
+        child: BubbleMeta(msg: msg, foreground: foreground),
+      ),
+    ],
   );
 }
 
@@ -442,29 +575,38 @@ class _Content extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     switch (msg.kind) {
       case MessageKind.text:
-        return Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: Spacing.m,
-            vertical: Spacing.s,
+        return _TextWithMeta(
+          msg: msg,
+          foreground: foreground,
+          padding: const EdgeInsets.fromLTRB(
+            Spacing.m,
+            Spacing.s,
+            _metaInset,
+            Spacing.s,
           ),
-          child: Text.rich(
-            formattedMessage(
-              msg.body,
-              style: text.bodyLarge!.copyWith(color: foreground),
-              accent: Theme.of(context).colorScheme.primary,
-            ),
+          span: formattedMessage(
+            msg.body,
+            style: text.bodyLarge!.copyWith(color: foreground),
+            // The bubble's own text colour: the theme's primary is the
+            // sent bubble's background.
+            accent: foreground,
           ),
         );
       // Only inside a bubble when it's a reply (a v1 peer can't send one,
       // but be safe): then it's a small picture like any other.
       case MessageKind.sticker:
-        return Padding(
-          padding: const EdgeInsets.all(Spacing.xs),
-          child: _Sticker(msg: msg),
+        return _MetaBelow(
+          msg: msg,
+          foreground: foreground,
+          child: Padding(
+            padding: const EdgeInsets.all(Spacing.xs),
+            child: _Sticker(msg: msg),
+          ),
         );
       case MessageKind.image:
         return _Media(
           msg: msg,
+          foreground: foreground,
           child: isAttachmentReady(msg) && msg.filePath != null
               // The viewer's page has the same tag: it grows out of here.
               ? Hero(
@@ -484,6 +626,7 @@ class _Content extends StatelessWidget {
       case MessageKind.video:
         return _Media(
           msg: msg,
+          foreground: foreground,
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -505,21 +648,32 @@ class _Content extends StatelessWidget {
           ),
         );
       case MessageKind.audio:
-        if (isAttachmentReady(msg) && msg.filePath != null) {
-          return SizedBox(
-            width: 280,
-            child: AudioPlayerWidget(
-              peerId: msg.peerId,
-              filePath: msg.filePath!,
-              isMe: msg.outgoing,
-            ),
-          );
-        }
-        return _FileRow(msg: msg, icon: Icons.mic_none_rounded);
+        return _MetaBelow(
+          msg: msg,
+          foreground: foreground,
+          child: isAttachmentReady(msg) && msg.filePath != null
+              ? SizedBox(
+                  width: 280,
+                  child: AudioPlayerWidget(
+                    peerId: msg.peerId,
+                    filePath: msg.filePath!,
+                    isMe: msg.outgoing,
+                  ),
+                )
+              : _FileRow(msg: msg, icon: Icons.mic_none_rounded),
+        );
       case MessageKind.file:
-        return _FileRow(msg: msg, icon: fileIconFor(msg.fileName));
+        return _MetaBelow(
+          msg: msg,
+          foreground: foreground,
+          child: _FileRow(msg: msg, icon: fileIconFor(msg.fileName)),
+        );
       case MessageKind.call:
-        return _CallEntry(msg: msg, foreground: foreground);
+        return _MetaBelow(
+          msg: msg,
+          foreground: foreground,
+          child: _CallEntry(msg: msg, foreground: foreground),
+        );
       case MessageKind.system:
         return const SizedBox.shrink();
     }
@@ -609,39 +763,45 @@ String? plainCaptionOf(MessageRow m) =>
     captionOf(m) == null ? null : plainMessage(m.body);
 
 /// An image or video: fixed size, rounded, with transfer progress on top,
-/// and its caption below.
+/// and its caption below. The time sits on the picture, or at the end of
+/// the caption.
 class _Media extends StatelessWidget {
-  const _Media({required this.msg, required this.child});
+  const _Media({
+    required this.msg,
+    required this.foreground,
+    required this.child,
+  });
 
   final MessageRow msg;
+  final Color foreground;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final caption = captionOf(msg);
-    if (caption == null) return _frame();
+    if (caption == null) return _frame(withMeta: true);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _frame(),
+        _frame(withMeta: false),
         SizedBox(
           width: 248,
-          child: Padding(
+          child: _TextWithMeta(
+            msg: msg,
+            foreground: foreground,
             padding: const EdgeInsets.fromLTRB(
               Spacing.s,
               0,
               Spacing.s,
               Spacing.s,
             ),
-            child: Text.rich(
-              formattedMessage(
-                caption,
-                style: Theme.of(context).textTheme.bodyLarge!.copyWith(
-                  color: DefaultTextStyle.of(context).style.color,
-                ),
-                accent: Theme.of(context).colorScheme.primary,
-              ),
+            span: formattedMessage(
+              caption,
+              style: Theme.of(
+                context,
+              ).textTheme.bodyLarge!.copyWith(color: foreground),
+              accent: foreground,
             ),
           ),
         ),
@@ -649,7 +809,7 @@ class _Media extends StatelessWidget {
     );
   }
 
-  Widget _frame() => Padding(
+  Widget _frame({required bool withMeta}) => Padding(
     padding: const EdgeInsets.all(Spacing.xs),
     child: ClipRRect(
       borderRadius: Radii.mediumAll,
@@ -671,6 +831,12 @@ class _Media extends StatelessWidget {
                     backgroundColor: Colors.white24,
                   ),
                 ),
+              ),
+            if (withMeta)
+              PositionedDirectional(
+                end: Spacing.s,
+                bottom: Spacing.s,
+                child: BubbleMeta(msg: msg, placement: MetaPlacement.overlay),
               ),
           ],
         ),
@@ -862,15 +1028,22 @@ IconData fileIconFor(String? fileName) => switch (p
 ///
 /// Ticks: ✓ sent, ✓✓ delivered, coloured ✓✓ read. Peers on protocol v1 send
 /// no receipts, so their messages stay at ✓.
+///
+/// With [timeInBubble] the bubble shows the time and ticks itself
+/// ([BubbleMeta]), and this line only appears for problems and transfers.
 class MessageStatusLine extends StatelessWidget {
   const MessageStatusLine({
     super.key,
     required this.msg,
+    this.timeInBubble = false,
     this.onRetry,
     this.onCancel,
   });
 
   final MessageRow msg;
+
+  /// The time and ticks are in the bubble: show nothing when all is well.
+  final bool timeInBubble;
   final VoidCallback? onRetry;
 
   /// Shown as a cancel button while a file transfers or is paused.
@@ -883,14 +1056,20 @@ class MessageStatusLine extends StatelessWidget {
     final style = Theme.of(
       context,
     ).textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant);
-    Widget line(List<Widget> children) => Padding(
-      padding: const EdgeInsets.only(
-        top: Spacing.xxs,
-        left: Spacing.xs,
-        right: Spacing.xs,
-      ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: children),
-    );
+    Widget line(List<Widget> children) {
+      final row = Row(mainAxisSize: MainAxisSize.min, children: children);
+      return Padding(
+        padding: const EdgeInsets.only(
+          top: Spacing.xxs,
+          left: Spacing.xs,
+          right: Spacing.xs,
+        ),
+        // In the chat it sits on the chat background: a pill keeps it
+        // readable on a photo.
+        child: timeInBubble ? StatusPill(child: row) : row,
+      );
+    }
+
     final time = Text(
       msg.editedAt != null && msg.deletedAt == null
           ? 'edited · ${formatClock(msg.createdAt)}'
@@ -961,6 +1140,11 @@ class MessageStatusLine extends StatelessWidget {
         if (onCancel != null) cancelButton(),
       ]);
     }
+    if (timeInBubble) {
+      return msg.outgoing && msg.delivery == DeliveryStatus.queued
+          ? line([Text('Waiting for connection', style: style)])
+          : const SizedBox.shrink();
+    }
     if (!msg.outgoing) return line([time]);
 
     final (IconData icon, Color color, String label) = switch (msg.delivery) {
@@ -986,6 +1170,26 @@ class MessageStatusLine extends StatelessWidget {
       Icon(icon, size: 15, color: color, semanticLabel: label),
     ]);
   }
+}
+
+/// A translucent pill of the page colour behind a line of status under a
+/// bubble, so it reads on any chat background.
+class StatusPill extends StatelessWidget {
+  const StatusPill({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.85),
+      borderRadius: Radii.mediumAll,
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: Spacing.s),
+      child: child,
+    ),
+  );
 }
 
 /// "45% · 1.2 MB/s · 12 s left" for a running transfer.

@@ -19,6 +19,8 @@ One conversation: text, images, video, voice notes, files and the call log.
 | `features/chat/media_editor/` | The photo editor: draw and write on a photo before sending ([photo editor](photo-editor.md)) |
 | `features/chat/widgets/composer_button.dart` | The 48 px round send/save/record button |
 | `features/chat/widgets/message_bubble.dart` | Bubbles for every message type, the status line, day separators, system notices |
+| `features/chat/widgets/bubble_shape.dart` | The bubble outline (grouped corners, tail) and which messages group (`sameBubbleGroup`) |
+| `features/chat/widgets/bubble_meta.dart` | The time, *edited* and tick inside a bubble, on a photo, or under a sticker |
 | `features/chat/widgets/composer.dart` | The field (emoji, text, attach, camera) and the send or record button |
 | `features/chat/widgets/contact_info.dart` | Contact details, security code, shared media and files |
 | `features/chat/widgets/chat_dialogs.dart` | Confirmations for deleting messages and clearing or deleting a chat |
@@ -51,6 +53,42 @@ one came in unanswered), a direction arrow, and the length or *No answer* /
 (`features/calls/call_log_text.dart` holds the wording the chat, the chat
 list and the Calls tab share). Long-press selects it like any message; it
 can be deleted but not replied to, forwarded or reacted to.
+
+## Bubbles
+
+**Time and ticks sit inside the bubble** (`BubbleMeta`), like WhatsApp
+and Telegram: in the bottom-right corner, beside the end of the last line
+of text and a few pixels below it (`_metaDrop`), when it fits; on a line
+of their own at the bottom right when it doesn't. The bubble measures its
+text to decide (`_TextWithMeta`), so no invisible characters are added to
+the text that copy or screen readers would pick up.
+
+| Message | Where the time goes |
+|---|---|
+| Text, caption, deleted | End of the last line |
+| Photo or video without a caption, album | On the picture, white on a dark pill |
+| File, voice note, call, sticker in a reply | Bottom right, under the content |
+| Big emoji, sticker | Under it, on a small pill (there is no bubble) |
+
+Edited messages show *edited 2:05 PM*. The line **under** a bubble only
+appears when something needs saying: "Waiting for connection", "Failed ·
+Tap to retry", transfer progress, *Paused* or *Cancelled*
+(`MessageStatusLine(timeInBubble: true)`).
+
+**Arriving messages** slide in at the bottom; ticks pop in as they
+change; the header shows animated dots while the other side types. See
+[motion](../architecture/design-system.md#spacing-shape-and-motion).
+
+**Background.** Every chat shows the background chosen in *Settings →
+Appearance*: doodles (default), plain, a soft colour or a photo. See
+[design system](../architecture/design-system.md#chat-background).
+
+**Grouping.** Messages from the same side, on the same day, at most five
+minutes apart (`bubbleGroupGap`) form a group. Inside a group the bubbles
+sit 2 px apart (8 px before a new group), the corners where they meet are
+tightened, and only the last one has a **tail**: a small hook at its
+bottom corner, drawn by `BubbleShape` just outside the bubble. Albums
+group like any other message; app notices never do.
 
 ## Loading messages
 
@@ -266,12 +304,14 @@ replies to its newest photo. Reactions show under the album. Each tile
 shows its own state: a progress ring while it transfers, pause, cancelled
 or failed icons, a play button on videos.
 
-**Status line:** "Sending 2 of 5" (or "Receiving…", or "Paused · … ·
-resumes when connected") while any are unfinished, with **Cancel the
-rest**; "Failed · Tap to retry" if any failed or were cancelled (retry
-sends all of those again); otherwise the newest one's time and the ticks
-of the one least far along, so the album reads ✓✓ once every photo was
-delivered.
+**Time and ticks** sit on the grid's bottom corner: the newest one's time
+and the ticks of the one least far along, so the album reads ✓✓ once
+every photo was delivered (`albumMetaMessage`).
+
+**Status line** under the album: "Sending 2 of 5" (or "Receiving…", or
+"Paused · … · resumes when connected") while any are unfinished, with
+**Cancel the rest**; "Failed · Tap to retry" if any failed or were
+cancelled (retry sends all of those again); otherwise nothing.
 
 ## Sending while offline
 
@@ -353,16 +393,17 @@ which Android 13+ always denies, so recording failed there.
 
 ## Message status labels
 
-Outgoing messages show a tick under the bubble (with a screen-reader label):
+Outgoing messages show a tick next to the time inside the bubble (with a
+screen-reader label); problems are also spelled out under the bubble:
 
 | `delivery` | Shown as |
 |---|---|
-| `queued` | clock + "Waiting for connection" |
+| `queued` | clock, and "Waiting for connection" under the bubble |
 | `sending` | clock |
 | `sent` | ✓ |
 | `delivered` | ✓✓ |
-| `read` | blue ✓✓ |
-| `failed` (or `transfer_state = failed`) | **Failed · Tap to retry** |
+| `read` | blue ✓✓ (light cyan inside a sent bubble) |
+| `failed` (or `transfer_state = failed`) | ⓘ, and **Failed · Tap to retry** under the bubble |
 
 Also: `transfer_state = inProgress` shows a progress indicator,
 `canceled` shows **Cancelled**, and `paused` shows **Paused at N% · resumes

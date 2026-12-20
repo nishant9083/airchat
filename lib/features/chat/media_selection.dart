@@ -19,6 +19,16 @@ Future<List<String>> pickGalleryMedia() async {
   return [for (final f in picked) f.path];
 }
 
+/// One photo (for a chat background): the system photo picker on phones,
+/// a file dialog for pictures on desktop. Null if nothing was picked.
+Future<String?> pickOnePhoto() async {
+  if (isDesktop) {
+    final files = await FilePicker.pickFiles(type: FileType.image);
+    return files.isEmpty ? null : files.first.path;
+  }
+  return (await ImagePicker().pickImage(source: ImageSource.gallery))?.path;
+}
+
 /// Any files, or audio files only, several at once. Files the platform
 /// can't give a path for (some cloud providers) are left out; [unreadable]
 /// gets how many.

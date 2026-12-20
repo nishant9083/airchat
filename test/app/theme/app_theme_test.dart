@@ -1,5 +1,6 @@
 import 'package:airchat/app/theme/app_theme.dart';
 import 'package:airchat/app/theme/chat_colors.dart';
+import 'package:airchat/shared/widgets/airchat_logo.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -56,6 +57,24 @@ void main() {
         expect(contrast(chat.tickSent, surface), greaterThanOrEqualTo(3));
         expect(contrast(chat.online, surface), greaterThanOrEqualTo(3));
         expect(contrast(chat.failed, surface), greaterThanOrEqualTo(3));
+        // Time and ticks inside a sent bubble (3:1, non-text UI and
+        // small secondary text drawn at 75 % of the bubble's text colour).
+        expect(
+          contrast(chat.tickReadOnBubble, chat.outgoingBubble),
+          greaterThanOrEqualTo(3),
+          reason: 'read tick on sent bubble',
+        );
+        expect(
+          contrast(
+            Color.alphaBlend(
+              chat.onOutgoingBubble.withValues(alpha: 0.75),
+              chat.outgoingBubble,
+            ),
+            chat.outgoingBubble,
+          ),
+          greaterThanOrEqualTo(3),
+          reason: 'time on sent bubble',
+        );
         // Outgoing and incoming bubbles look different.
         expect(chat.outgoingBubble, isNot(chat.incomingBubble));
       });
@@ -67,6 +86,15 @@ void main() {
       AirChatTheme.light().colorScheme.primary,
       AirChatTheme.light(seed: AirChatTheme.brandSeed).colorScheme.primary,
     );
+  });
+
+  test('the brand theme matches the logo blue', () {
+    expect(AirChatTheme.brandSeed, Brand.blue);
+    final primary = AirChatTheme.light().colorScheme.primary;
+    // Vibrant keeps the seed's colour; allow a small tone shift.
+    expect((primary.r - Brand.blue.r).abs(), lessThan(0.03));
+    expect((primary.g - Brand.blue.g).abs(), lessThan(0.03));
+    expect((primary.b - Brand.blue.b).abs(), lessThan(0.03));
   });
 
   test('ChatColors interpolate between themes', () {
