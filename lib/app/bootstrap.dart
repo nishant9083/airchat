@@ -23,6 +23,7 @@ import 'package:airchat/data/providers.dart';
 import 'package:airchat/data/repositories/identity_repository.dart';
 import 'package:airchat/data/repositories/message_repository.dart';
 import 'package:airchat/data/repositories/peer_repository.dart';
+import 'package:airchat/features/chat/media_editor/photo_export.dart';
 import 'package:airchat/features/share/share_inbox.dart';
 import 'package:airchat/features/whats_new/whats_new.dart';
 import 'package:airchat/hive_registrar.g.dart';
@@ -101,6 +102,13 @@ Future<ProviderContainer> bootstrap([List<String> args = const []]) async {
     media
         .prepare(visible: MediaLibrary.visibleSetting)
         .catchError((Object e) => log('Preparing media folders failed: $e')),
+  );
+  // Edited photos left from a send that was cut short (sent ones were
+  // copied into the Sent folder).
+  unawaited(
+    clearEditedPhotos().catchError(
+      (Object e) => log('Clearing edited photos failed: $e'),
+    ),
   );
 
   // The hooks read UI state through the container, created just below.

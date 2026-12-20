@@ -56,6 +56,7 @@ Settings → Help → Keyboard shortcuts).
 | Ctrl+V | Paste text, an image or copied files |
 | Ctrl+B / Ctrl+I | Bold / italic for the selected text ([formatting](../features/chat.md#formatting)) |
 | Ctrl+Shift+X / Ctrl+Shift+M | Strikethrough / monospace |
+| Ctrl+Z / Ctrl+Shift+Z or Ctrl+Y | Undo / redo in the [photo editor](../features/photo-editor.md) |
 | Enter | Send |
 | Shift+Enter | New line |
 | Esc | Cancel reply or edit, close search, close the chat |

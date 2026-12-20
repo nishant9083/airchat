@@ -29,6 +29,8 @@ dependencies:
   audio_session: ^0.2.2
   camera: ^0.12.2
   file_picker: ^13.6.1
+  # Photo editor: JPEG encoding of edited photos.
+  image: ^4.13.1
   image_picker: ^1.1.2
   just_audio: ^0.10.4
   just_audio_media_kit: ^2.1.0

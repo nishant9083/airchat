@@ -7,6 +7,7 @@ import 'package:airchat/core/logging/log.dart';
 import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/providers.dart';
 import 'package:airchat/features/chat/camera/camera_page.dart';
+import 'package:airchat/features/chat/media_editor/photo_export.dart';
 import 'package:airchat/features/chat/media_selection.dart';
 import 'package:airchat/features/chat/send_files.dart';
 import 'package:airchat/features/chat/typing.dart';
@@ -287,11 +288,13 @@ class _ComposerState extends ConsumerState<Composer> {
       context,
       camera: _hasCamera,
       deviceGallery: _hasCamera,
+      recipient: _recipient,
+      addMore: pickGalleryMedia,
     );
     if (result == null || !mounted) return;
     switch (result) {
-      case SendAttachments(:final items, :final caption):
-        await _guard('send', () => _sendPicked(items, caption));
+      case SendAttachments(:final items, :final caption, :final captions):
+        await _guard('send', () => _sendPicked(items, caption, captions));
       case OpenAttachmentPicker(source: AttachmentSource.gallery):
         await _guard(
           'open the gallery',
@@ -307,12 +310,19 @@ class _ComposerState extends ConsumerState<Composer> {
   }
 
   /// Sends what was picked in the attach sheet, in the order picked: files
-  /// as they are, copied text as a message. A caption goes with a single
-  /// photo or video; otherwise it follows as a message of its own.
-  Future<void> _sendPicked(List<AttachmentItem> items, String caption) async {
+  /// as they are, copied text as a message. Photos and videos that went
+  /// through the send preview carry their [captions] from it. Otherwise a
+  /// caption goes with a single photo or video, or follows as a message of
+  /// its own.
+  Future<void> _sendPicked(
+    List<AttachmentItem> items,
+    String caption,
+    Map<String, String?>? captions,
+  ) async {
     final chat = ref.read(chatServiceProvider);
     final paths = [for (final i in items) ?i.path];
     final captionOnFile =
+        captions == null &&
         caption.isNotEmpty &&
         items.length == 1 &&
         paths.length == 1 &&
@@ -331,12 +341,19 @@ class _ComposerState extends ConsumerState<Composer> {
         chat,
         widget.peerId,
         [path],
-        captions: {if (captionOnFile) path: caption},
+        captions: {
+          if (captionOnFile)
+            path: caption
+          else if (captions != null)
+            path: captions[path],
+        },
       );
     }
     if (caption.isNotEmpty && !captionOnFile) {
       await chat.sendText(widget.peerId, caption);
     }
+    // Sent copies are in the Sent folder now.
+    await deleteEditedCopies(paths);
   }
 
   /// The camera: tap for a photo, hold for a video; then the preview.
@@ -357,12 +374,17 @@ class _ComposerState extends ConsumerState<Composer> {
     );
     if (chosen == null || chosen.isEmpty || !mounted) return;
     widget.onSent?.call();
-    await sendFiles(
-      ref.read(chatServiceProvider),
-      widget.peerId,
-      [for (final m in chosen) m.path],
-      captions: {for (final m in chosen) m.path: m.caption},
-    );
+    final sent = [for (final m in chosen) m.path];
+    try {
+      await sendFiles(
+        ref.read(chatServiceProvider),
+        widget.peerId,
+        sent,
+        captions: {for (final m in chosen) m.path: m.caption},
+      );
+    } finally {
+      await deleteEditedCopies(sent);
+    }
   }
 
   /// Documents and audio: listed with their sizes to confirm, then sent.

@@ -15,7 +15,8 @@ One conversation: text, images, video, voice notes, files and the call log.
 | `features/chat/widgets/attachment_sheet.dart` | The attach sheet (tabs Gallery, Files, Audio, Recent, Clipboard; picking and the send bar) |
 | `features/chat/widgets/device_gallery.dart` | The phone's photos and videos in the sheet's Gallery: access, limited access, paging; the pickable tile and its order badge |
 | `features/chat/camera/camera_page.dart` | The camera: tap for a photo, hold for a video |
-| `features/chat/widgets/media_send_preview.dart` | Full-screen preview of photos and videos before sending: remove, add more, send |
+| `features/chat/widgets/media_send_preview.dart` | Full-screen preview of photos and videos before sending: remove, add more, edit photos, send |
+| `features/chat/media_editor/` | The photo editor: draw and write on a photo before sending ([photo editor](photo-editor.md)) |
 | `features/chat/widgets/composer_button.dart` | The 48 px round send/save/record button |
 | `features/chat/widgets/message_bubble.dart` | Bubbles for every message type, the status line, day separators, system notices |
 | `features/chat/widgets/composer.dart` | The field (emoji, text, attach, camera) and the send or record button |
@@ -153,9 +154,20 @@ picked. A **send bar** slides up with the count, the total size and an
 **Original quality** tag (AirChat sends files as they are), a caption
 field and Send. Picked items go out in order, each as its own message;
 copied text is sent as a text message, and a copied image is saved as a PNG
-first. A caption goes with the photo or video if it is the only item;
-otherwise it follows as a text message. Things picked in the sheet skip the
-full-screen preview.
+first.
+
+When photos or videos are picked, Send becomes **Next**: the full-screen
+preview opens over the sheet with every file picked, for captions and the
+[photo editor](photo-editor.md). Other files picked with them (documents,
+audio) show there too, as an icon with their name, type and size. Only
+copied text stays out. Its Send sends everything: the files as they came
+back from the preview (some may have been removed, added or edited) take
+the place of the first one picked; copied text keeps its place. Back from the preview
+returns to the sheet with the picks kept. If only photos and videos are
+picked, a caption typed in the sheet moves onto the first of them in the
+preview. With files or text picked too, it's sent as a text message.
+Without photos or videos, Send sends straight from the sheet, the caption
+as a text message.
 
 The system pickers and the camera:
 
@@ -180,8 +192,13 @@ show full screen on black, "Send to Bob" and "2 of 5" on top. Swipe
 between them or tap a thumbnail; pinch to zoom a photo. **Remove** takes
 the current one out (removing the last one cancels); **Add more** (the +
 after the thumbnails) opens the gallery again and appends what wasn't
-picked yet. The send button shows the count. Videos show their first
-frame; they aren't played here.
+picked yet. A file that isn't a photo or video shows as its icon with its
+name, type and size ("PDF · 2.0 MB"); files have no caption (captions
+show only under photos and videos), so the field gives way to "Files are
+sent without a caption". **Edit** (photos only, not GIFs or videos) opens the
+[photo editor](photo-editor.md); the edited photo replaces the original
+and keeps its caption. The send button shows the count. Videos show their
+first frame; they aren't played here.
 
 ### Captions
 

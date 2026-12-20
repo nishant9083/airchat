@@ -38,7 +38,7 @@ to work on it.
 - [Home](features/home.md) · [Chat](features/chat.md) · [Calls](features/calls.md) ·
   [Settings](features/settings.md) · [QR codes](features/qr.md) ·
   [Onboarding](features/onboarding.md) · [Sharing to AirChat](features/share.md) ·
-  [Troubleshooter](features/troubleshooter.md)
+  [Photo editor](features/photo-editor.md) · [Troubleshooter](features/troubleshooter.md)
 
 **Platforms**
 - [Support matrix](platforms/README.md) · [Android](platforms/android.md) ·

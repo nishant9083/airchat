@@ -9,6 +9,7 @@ import 'package:airchat/data/chat_service.dart';
 import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/providers.dart';
 import 'package:airchat/data/repositories/message_repository.dart';
+import 'package:airchat/features/chat/media_editor/photo_export.dart';
 import 'package:airchat/features/chat/send_files.dart';
 import 'package:airchat/features/chat/widgets/media_send_preview.dart';
 import 'package:airchat/features/chat/widgets/message_bubble.dart'
@@ -124,6 +125,7 @@ class _SharePageState extends ConsumerState<SharePage> {
         text: _message.text,
       );
     } catch (e) {
+      unawaited(deleteEditedCopies(media));
       if (!mounted) return;
       setState(() => _sending = false);
       ScaffoldMessenger.of(
@@ -131,6 +133,8 @@ class _SharePageState extends ConsumerState<SharePage> {
       ).showSnackBar(SnackBar(content: Text('Could not send: $e')));
       return;
     }
+    // Sent to every chat: the edited copies are in the Sent folder now.
+    unawaited(deleteEditedCopies(media));
     _sent = true;
     if (!mounted) return;
     if (peerIds.length == 1) {

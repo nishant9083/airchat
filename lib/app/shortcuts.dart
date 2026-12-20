@@ -26,6 +26,7 @@ List<(String, String)> shortcutList() {
     ('$m+V', 'Paste text, an image or copied files'),
     ('$m+B / $m+I', 'Bold / italic for the selected text'),
     ('$m+Shift+X / $m+Shift+M', 'Strikethrough / monospace'),
+    ('$m+Z / $m+Shift+Z', 'Undo / redo in the photo editor'),
     ('Enter', 'Send'),
     ('Shift+Enter', 'New line'),
     ('Esc', 'Cancel reply or edit, close search, close the chat'),

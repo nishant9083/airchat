@@ -7,6 +7,7 @@ import 'package:airchat/data/providers.dart';
 import 'package:airchat/data/repositories/message_repository.dart';
 import 'package:airchat/features/chat/send_files.dart';
 import 'package:airchat/features/chat/widgets/device_gallery.dart';
+import 'package:airchat/features/chat/widgets/media_send_preview.dart';
 import 'package:airchat/features/chat/widgets/message_bubble.dart';
 import 'package:airchat/shared/format/time_format.dart';
 import 'package:airchat/shared/media/video_thumbnail.dart';
@@ -35,12 +36,18 @@ class OpenAttachmentPicker extends AttachmentResult {
 
 /// Send what was picked in the sheet, in [items]' order, with [caption].
 class SendAttachments extends AttachmentResult {
-  const SendAttachments(this.items, {this.caption = ''});
+  const SendAttachments(this.items, {this.caption = '', this.captions});
 
   final List<AttachmentItem> items;
 
-  /// Trimmed; empty for none.
+  /// Trimmed; empty for none. With [captions] it's sent as a message of its
+  /// own (a caption for the photos went into the preview instead).
   final String caption;
+
+  /// Set when the photos and videos went through the send preview: each
+  /// one's caption, by path. Edited photos are then edited copies; delete
+  /// them once sent (deleteEditedCopies).
+  final Map<String, String?>? captions;
 }
 
 /// One thing picked in the sheet: a file on disk, text, or an image from
@@ -110,11 +117,19 @@ enum AttachmentTab {
 /// its send bar; "All photos", "Browse" and the camera hand over to the
 /// system pickers and the camera. On phones ([deviceGallery]) Gallery shows
 /// the phone's own photos and videos. Completes with null if dismissed.
+///
+/// With [recipient], Send becomes Next when photos or videos are picked: the
+/// send preview opens over the sheet for captions and the photo editor
+/// ([addMore] adds more there), with any other files picked shown there
+/// too. Back from the preview returns to the sheet
+/// with the picks kept.
 Future<AttachmentResult?> showAttachmentSheet(
   BuildContext context, {
   required bool camera,
   bool deviceGallery = false,
   ClipboardReader? readClipboard,
+  String? recipient,
+  Future<List<String>> Function()? addMore,
 }) => showModalBottomSheet<AttachmentResult>(
   context: context,
   isScrollControlled: true,
@@ -133,6 +148,8 @@ Future<AttachmentResult?> showAttachmentSheet(
       camera: camera,
       deviceGallery: deviceGallery,
       readClipboard: readClipboard ?? readClipboardItems,
+      recipient: recipient,
+      addMore: addMore,
     ),
   ),
 );
@@ -169,12 +186,18 @@ class AttachmentSheet extends ConsumerStatefulWidget {
     required this.camera,
     required this.readClipboard,
     this.deviceGallery = false,
+    this.recipient,
+    this.addMore,
   });
 
   final ScrollController scrollController;
   final bool camera;
   final bool deviceGallery;
   final ClipboardReader readClipboard;
+
+  /// Who it's for, shown in the send preview; null sends without one.
+  final String? recipient;
+  final Future<List<String>> Function()? addMore;
 
   @override
   ConsumerState<AttachmentSheet> createState() => _AttachmentSheetState();
@@ -230,10 +253,81 @@ class _AttachmentSheetState extends ConsumerState<AttachmentSheet> {
   void _open(AttachmentSource source) =>
       Navigator.pop(context, OpenAttachmentPicker(source));
 
-  void _send() => Navigator.pop(
-    context,
-    SendAttachments(List.of(_picked), caption: _caption.text.trim()),
-  );
+  /// Whether Send opens the send preview first.
+  bool get _previewFirst =>
+      widget.recipient != null && _picked.any(_isPhotoOrVideo);
+
+  bool _previewing = false;
+
+  Future<void> _send() async {
+    final caption = _caption.text.trim();
+    if (!_previewFirst) {
+      Navigator.pop(
+        context,
+        SendAttachments(List.of(_picked), caption: caption),
+      );
+      return;
+    }
+    if (_previewing) return;
+    _previewing = true;
+    try {
+      await _previewAndSend(caption);
+    } finally {
+      _previewing = false;
+    }
+  }
+
+  /// Shows the files picked (photos and videos, and any other files with
+  /// them) in the send preview, then completes the sheet with everything
+  /// picked: the files as they came back from the preview (some removed,
+  /// added or edited), in place of the first one picked; copied text where
+  /// it was.
+  Future<void> _previewAndSend(String caption) async {
+    // A copied image needs a file to be shown and edited.
+    final items = [
+      for (final i in _picked)
+        if (i.imageBytes case final bytes?)
+          AttachmentItem.file(await savePastedImage(bytes), size: i.size)
+        else
+          i,
+    ];
+    if (!mounted) return;
+    // Every file picked shows in the preview (others as an icon, name and
+    // size); only copied text stays out.
+    final files = [for (final i in items) ?i.path];
+    // Only photos and videos: the caption goes on the first, where it can
+    // still be changed. Otherwise it stays a message of its own.
+    final captionOnMedia = items.every(_isPhotoOrVideo) && caption.isNotEmpty;
+    final chosen = await showMediaSendPreview(
+      context,
+      paths: files,
+      recipient: widget.recipient!,
+      addMore: widget.addMore,
+      captions: {if (captionOnMedia) files.first: caption},
+    );
+    if (chosen == null || chosen.isEmpty || !mounted) return;
+    final byPath = {for (final i in items) ?i.path: i};
+    final previewed = [
+      for (final m in chosen)
+        byPath[m.path] ??
+            AttachmentItem.file(m.path, size: File(m.path).lengthSync()),
+    ];
+    // The files as they came back, in place of the first one picked;
+    // copied text where it was.
+    final first = items.indexWhere((i) => i.path != null);
+    Navigator.pop(
+      context,
+      SendAttachments(
+        [
+          ...items.take(first),
+          ...previewed,
+          ...items.skip(first).where((i) => i.path == null),
+        ],
+        caption: captionOnMedia ? '' : caption,
+        captions: {for (final m in chosen) m.path: m.caption},
+      ),
+    );
+  }
 
   void _selectTab(AttachmentTab tab) => setState(() {
     _tab = tab;
@@ -273,7 +367,8 @@ class _AttachmentSheetState extends ConsumerState<AttachmentSheet> {
                     count: _picked.length,
                     bytes: _picked.fold(0, (s, i) => s + i.size),
                     caption: _caption,
-                    onSend: _send,
+                    next: _previewFirst,
+                    onSend: () => unawaited(_send()),
                   ),
           ),
           _TabBar(selected: _tab, counts: counts, onSelect: _selectTab),
@@ -902,12 +997,16 @@ class _SendBar extends StatelessWidget {
     required this.bytes,
     required this.caption,
     required this.onSend,
+    this.next = false,
   });
 
   final int count;
   final int bytes;
   final TextEditingController caption;
   final VoidCallback onSend;
+
+  /// Send opens the send preview: shown as Next.
+  final bool next;
 
   @override
   Widget build(BuildContext context) {
@@ -1003,13 +1102,15 @@ class _SendBar extends StatelessWidget {
                   textColor: scheme.primary,
                   offset: const Offset(-2, -2),
                   child: IconButton.filled(
-                    tooltip: 'Send',
+                    tooltip: next ? 'Next' : 'Send',
                     iconSize: 22,
                     style: IconButton.styleFrom(
                       minimumSize: const Size.square(48),
                     ),
                     onPressed: onSend,
-                    icon: const Icon(Icons.send_rounded),
+                    icon: Icon(
+                      next ? Icons.arrow_forward_rounded : Icons.send_rounded,
+                    ),
                   ),
                 ),
               ],
@@ -1134,4 +1235,15 @@ class _TabButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A photo or video (a copied image counts), as opposed to a file or text.
+bool _isPhotoOrVideo(AttachmentItem item) {
+  if (item.imageBytes != null) return true;
+  final path = item.path;
+  return path != null &&
+      switch (messageKindForPath(path)) {
+        MessageKind.image || MessageKind.video => true,
+        _ => false,
+      };
 }
