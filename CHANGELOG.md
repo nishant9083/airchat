@@ -29,10 +29,11 @@ calls). Features marked *updated devices* need this version on both sides.
 - **Captions on photos and videos.** Add one per item in the send
   preview; it shows under the picture, in the viewer, in the chat list,
   and search finds it. Older (1.x) devices get the photo without it.
-- **Draw and write on photos before sending.** Edit in the send preview
-  opens a photo editor: pen, highlighter and text in ten colours; text can
-  be moved, resized and turned; undo and redo, which carry on when the
-  photo is edited again. The photo on your device stays as it was. Photos and videos picked in the attach sheet now go through the
+- **Crop, rotate, draw and write on photos before sending.** Edit in the
+  send preview opens a photo editor: crop (free or to a shape such as
+  square or 16:9) and turn the photo; pen, highlighter and text in ten
+  colours; text can be moved, resized and turned; undo and redo, which
+  carry on when the photo is edited again. The photo on your device stays as it was. Photos and videos picked in the attach sheet now go through the
   send preview too.
 - **Emoji everywhere.** An emoji panel in the composer with categories,
   search, recently used and skin tones; it takes the keyboard's place on

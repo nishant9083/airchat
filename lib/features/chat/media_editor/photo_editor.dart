@@ -1,24 +1,28 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:airchat/app/shortcuts.dart';
 import 'package:airchat/app/theme/tokens.dart';
+import 'package:airchat/features/chat/media_editor/crop_box.dart';
 import 'package:airchat/features/chat/media_editor/mark_painter.dart';
 import 'package:airchat/features/chat/media_editor/marks.dart';
 import 'package:airchat/features/chat/media_editor/photo_export.dart';
+import 'package:airchat/features/chat/media_editor/photo_frame.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The result of editing a photo: the file to send, and the marks with
-/// their undo and redo history, to open it again with everything still
-/// editable.
+/// The result of editing a photo: the file to send, and the edits (marks,
+/// crop, turn) with their undo and redo history, to open it again with
+/// everything still editable.
 ///
-/// With no marks [path] is the original photo; with marks unchanged (only
-/// undone and redone back) it's the copy the editor was opened with.
-typedef PhotoEdit = ({String path, MarkHistory history});
+/// With nothing done [path] is the original photo; with the edits as they
+/// were (only undone and redone back) it's the copy the editor was opened
+/// with.
+typedef PhotoEdit = ({String path, EditHistory history});
 
-/// Opens the photo at [path] (the original) in the photo editor, to draw
-/// and write on it before sending, starting from [history] (an earlier
+/// Opens the photo at [path] (the original) in the photo editor, to crop,
+/// turn, draw and write on it before sending, starting from [history] (an earlier
 /// edit of it, whose saved copy is [editedPath]). Completes with the
 /// result, or null if the user cancelled or changed nothing. The original
 /// file is never changed. See docs/features/photo-editor.md.
@@ -26,7 +30,7 @@ Future<PhotoEdit?> showPhotoEditor(
   BuildContext context, {
   required String path,
   String? editedPath,
-  MarkHistory history = const MarkHistory(),
+  EditHistory history = const EditHistory(),
 }) => Navigator.of(context).push<PhotoEdit>(
   MaterialPageRoute(
     fullscreenDialog: true,
@@ -35,7 +39,7 @@ Future<PhotoEdit?> showPhotoEditor(
   ),
 );
 
-/// What a touch on the photo does.
+/// What a touch on the photo does. Crop is a mode of its own, not a tool.
 enum EditorTool { pen, highlighter, text }
 
 /// Colours to draw and write in.
@@ -83,18 +87,18 @@ class PhotoEditor extends StatefulWidget {
     super.key,
     required this.path,
     this.editedPath,
-    this.history = const MarkHistory(),
+    this.history = const EditHistory(),
   });
 
   /// The original photo.
   final String path;
 
-  /// The copy saved by an earlier edit, if any: [history]'s marks drawn on
-  /// [path].
+  /// The copy saved by an earlier edit, if any: [history]'s state applied
+  /// to [path].
   final String? editedPath;
 
-  /// Marks, undo and redo from an earlier edit, to start with.
-  final MarkHistory history;
+  /// Edits, undo and redo from an earlier edit, to start with.
+  final EditHistory history;
 
   @override
   State<PhotoEditor> createState() => _PhotoEditorState();
@@ -105,22 +109,32 @@ class _PhotoEditorState extends State<PhotoEditor> {
   bool _loadFailed = false;
   bool _saving = false;
 
-  /// What's on the photo, with undo and redo. Each change makes a new
-  /// list of marks (never changed in place) and a new history.
-  late MarkHistory _history = widget.history;
+  /// What's been done to the photo, with undo and redo. Each change makes
+  /// a new state (marks are never changed in place) and a new history.
+  late EditHistory _history = widget.history;
 
-  List<Mark> get _marks => _history.marks;
+  EditState get _state => _history.state;
+  List<Mark> get _marks => _state.marks;
 
   /// Replaces the marks without an undo step (during a gesture).
-  set _marks(List<Mark> marks) => _history = _history.withMarks(marks);
+  set _marks(List<Mark> marks) =>
+      _history = _history.withState(_state.copyWith(marks: marks));
 
   EditorTool _tool = EditorTool.pen;
   Color _color = editorColors[2];
   double _penWidth = 0.01;
   bool _filled = false;
 
-  /// The size the photo is shown at, for turning touches into fractions.
-  Size _canvas = Size.zero;
+  /// The size the edited photo is shown at, for turning touches into
+  /// places on the photo.
+  Size _out = Size.zero;
+
+  /// Crop mode: the crop being set, as fractions of the photo turned
+  /// [_draftTurns] times, and the shape it's held to.
+  bool _cropping = false;
+  Rect _draftRect = EditState.fullCrop;
+  int _draftTurns = 0;
+  CropAspect _aspect = CropAspect.free;
 
   /// The stroke being drawn, as fractions of the photo.
   List<Offset>? _drawing;
@@ -163,27 +177,102 @@ class _PhotoEditorState extends State<PhotoEditor> {
     super.dispose();
   }
 
-  Offset _fraction(Offset local) =>
-      Offset(local.dx / _canvas.width, local.dy / _canvas.height);
+  Size get _photoSize =>
+      Size(_photo!.width.toDouble(), _photo!.height.toDouble());
 
-  /// A change, as one undo step.
-  void _commit(List<Mark> marks) => _history = _history.push(marks);
+  /// How the photo is shown now: cropped and turned.
+  PhotoFrame get _frame => PhotoFrame.of(_photoSize, _state);
+
+  /// The whole photo's size on screen, in which marks are placed.
+  Size get _whole => _frame.photoCanvas(_out);
+
+  /// A point on screen, on the whole photo drawn at [_whole] size.
+  Offset _onWhole(Offset local) => _frame.toPhoto(local, _out);
+
+  /// A point on screen as fractions of the photo.
+  Offset _fraction(Offset local) {
+    final p = _onWhole(local);
+    final whole = _whole;
+    return Offset(p.dx / whole.width, p.dy / whole.height);
+  }
+
+  int? _textAt(Offset local) =>
+      textMarkAt(_marks, _whole, _onWhole(local), slop: _textSlop);
+
+  /// A change to the marks, as one undo step.
+  void _commit(List<Mark> marks) =>
+      _history = _history.push(_state.copyWith(marks: marks));
+
+  bool get _busy => _editing != null || _cropping;
 
   void _undoLast() {
-    if (!_history.canUndo || _editing != null) return;
+    if (!_history.canUndo || _busy) return;
     setState(() => _history = _history.undone());
   }
 
   void _redoLast() {
-    if (!_history.canRedo || _editing != null) return;
+    if (!_history.canRedo || _busy) return;
     setState(() => _history = _history.redone());
   }
+
+  // Crop.
+
+  /// The photo's width/height once turned [turns] times.
+  double _pictureRatio(int turns) {
+    final size = _photoSize;
+    return turns.isOdd ? size.height / size.width : size.width / size.height;
+  }
+
+  void _startCrop() {
+    _finishText();
+    setState(() {
+      _cropping = true;
+      _draftTurns = _state.quarterTurns;
+      _draftRect = turnRect(_state.crop, _draftTurns);
+      _aspect = CropAspect.free;
+    });
+  }
+
+  void _cancelCrop() => setState(() => _cropping = false);
+
+  /// The crop and turn set, as one undo step.
+  void _applyCrop() {
+    final crop = turnRect(_draftRect, -_draftTurns);
+    setState(() {
+      _cropping = false;
+      if (crop != _state.crop || _draftTurns != _state.quarterTurns) {
+        _history = _history.push(
+          _state.copyWith(crop: crop, quarterTurns: _draftTurns),
+        );
+      }
+    });
+  }
+
+  void _turnLeft() => setState(() {
+    _draftTurns = (_draftTurns + 3) % 4;
+    _draftRect = turnRectAnticlockwise(_draftRect);
+    _aspect = _aspect.turned;
+  });
+
+  void _resetCrop() => setState(() {
+    _draftTurns = 0;
+    _draftRect = EditState.fullCrop;
+    _aspect = CropAspect.free;
+  });
+
+  void _setAspect(CropAspect aspect) => setState(() {
+    _aspect = aspect;
+    final picture = _pictureRatio(_draftTurns);
+    if (aspect.ratio(picture) case final ratio?) {
+      _draftRect = fitCropRatio(_draftRect, ratio, picture);
+    }
+  });
 
   // Touches on the photo.
 
   void _onScaleStart(ScaleStartDetails d) {
     if (_editing != null) return;
-    final hit = textMarkAt(_marks, _canvas, d.localFocalPoint, slop: _textSlop);
+    final hit = _textAt(d.localFocalPoint);
     if (hit != null) {
       _moving = hit;
       _movingFrom = _marks[hit] as TextMark;
@@ -201,13 +290,15 @@ class _PhotoEditorState extends State<PhotoEditor> {
   void _onScaleUpdate(ScaleUpdateDetails d) {
     if (_moving case final i?) {
       final from = _movingFrom!;
-      final moved = d.localFocalPoint - _gestureStart;
+      // Moved on the photo, which may be turned on screen.
+      final moved = _onWhole(d.localFocalPoint) - _onWhole(_gestureStart);
+      final whole = _whole;
       setState(() {
         _marks = [..._marks]
           ..[i] = from.copyWith(
             center:
                 from.center +
-                Offset(moved.dx / _canvas.width, moved.dy / _canvas.height),
+                Offset(moved.dx / whole.width, moved.dy / whole.height),
             scale: (from.scale * d.scale).clamp(0.3, 8.0),
             rotation: from.rotation + d.rotation,
           );
@@ -237,9 +328,13 @@ class _PhotoEditorState extends State<PhotoEditor> {
       if (d.pointerCount == 0) {
         _beforeGesture = null;
         // The whole gesture as one step, from where it started.
-        final moved = _marks;
-        if (!identical(before, moved)) {
-          setState(() => _history = _history.withMarks(before).push(moved));
+        final moved = _state;
+        if (!identical(before, moved.marks)) {
+          setState(
+            () => _history = _history
+                .withState(moved.copyWith(marks: before))
+                .push(moved),
+          );
         }
       }
       return;
@@ -252,18 +347,23 @@ class _PhotoEditorState extends State<PhotoEditor> {
     });
   }
 
+  // Widths are fractions of the whole photo's width; a cropped photo shows
+  // a part of it larger, so new marks are made thinner by as much to look
+  // the same size on screen.
   StrokeMark _strokeFrom(List<Offset> points) => StrokeMark(
     points: List.unmodifiable(points),
     color: _color,
-    width: _tool == EditorTool.highlighter
-        ? _penWidth * _highlighterFactor
-        : _penWidth,
+    width:
+        _frame.relativeWidth *
+        (_tool == EditorTool.highlighter
+            ? _penWidth * _highlighterFactor
+            : _penWidth),
     highlighter: _tool == EditorTool.highlighter,
   );
 
   void _onTapUp(TapUpDetails d) {
     if (_editing != null) return;
-    final hit = textMarkAt(_marks, _canvas, d.localPosition, slop: _textSlop);
+    final hit = _textAt(d.localPosition);
     if (hit != null) {
       _startEditing(hit);
     } else if (_tool == EditorTool.text) {
@@ -325,6 +425,10 @@ class _PhotoEditorState extends State<PhotoEditor> {
             color: _color,
             center: edit.center,
             filled: _filled,
+            // The same size on screen whatever the crop, and upright
+            // whatever the turn.
+            scale: _frame.relativeWidth,
+            rotation: -_state.quarterTurns * math.pi / 2,
           ),
         ]);
       }
@@ -340,7 +444,7 @@ class _PhotoEditorState extends State<PhotoEditor> {
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Discard changes?'),
-          content: const Text('Your drawing on this photo will be lost.'),
+          content: const Text('Your changes to this photo will be lost.'),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -363,13 +467,13 @@ class _PhotoEditorState extends State<PhotoEditor> {
       Navigator.pop(context);
       return;
     }
-    if (history.marks.isEmpty) {
+    if (history.state.isOriginal) {
       // Everything taken off: back to the original (Redo can still bring
       // it back next time).
       Navigator.pop<PhotoEdit>(context, (path: widget.path, history: history));
       return;
     }
-    if (identical(history.marks, widget.history.marks)) {
+    if (identical(history.state, widget.history.state)) {
       // Undone and redone back to what was saved: the same copy will do.
       Navigator.pop<PhotoEdit>(context, (
         path: widget.editedPath ?? widget.path,
@@ -379,7 +483,7 @@ class _PhotoEditorState extends State<PhotoEditor> {
     }
     setState(() => _saving = true);
     try {
-      final bytes = await renderEditedPhoto(photo, history.marks);
+      final bytes = await renderEditedPhoto(photo, history.state);
       final path = await saveEditedPhoto(bytes, originalPath: widget.path);
       if (mounted) {
         Navigator.pop<PhotoEdit>(context, (path: path, history: history));
@@ -405,9 +509,13 @@ class _PhotoEditorState extends State<PhotoEditor> {
         ),
       ),
       child: PopScope(
-        canPop: !_changed && !_saving,
+        canPop: !_changed && !_saving && !_cropping,
         onPopInvokedWithResult: (didPop, _) async {
           if (didPop || _saving) return;
+          if (_cropping) {
+            _cancelCrop();
+            return;
+          }
           if (_editing != null) {
             _finishText();
             return;
@@ -425,48 +533,57 @@ class _PhotoEditorState extends State<PhotoEditor> {
             autofocus: true,
             child: Scaffold(
               backgroundColor: Colors.black,
-              appBar: AppBar(
-                backgroundColor: Colors.black,
-                leading: IconButton(
-                  tooltip: 'Cancel',
-                  icon: const Icon(Icons.close),
-                  onPressed: () => unawaited(Navigator.maybePop(context)),
-                ),
-                actions: [
-                  IconButton(
-                    tooltip: 'Undo',
-                    icon: const Icon(Icons.undo_rounded),
-                    onPressed: !_history.canUndo || _editing != null
-                        ? null
-                        : _undoLast,
-                  ),
-                  IconButton(
-                    tooltip: 'Redo',
-                    icon: const Icon(Icons.redo_rounded),
-                    onPressed: !_history.canRedo || _editing != null
-                        ? null
-                        : _redoLast,
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(right: Spacing.s),
-                    child: FilledButton(
-                      onPressed: _photo == null || _saving
-                          ? null
-                          : () => unawaited(_done()),
-                      child: _saving
-                          ? const SizedBox.square(
-                              dimension: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Text('Done'),
+              appBar: _cropping
+                  ? _buildCropBar()
+                  : AppBar(
+                      backgroundColor: Colors.black,
+                      leading: IconButton(
+                        tooltip: 'Cancel',
+                        icon: const Icon(Icons.close),
+                        onPressed: () => unawaited(Navigator.maybePop(context)),
+                      ),
+                      actions: [
+                        IconButton(
+                          tooltip: 'Undo',
+                          icon: const Icon(Icons.undo_rounded),
+                          onPressed: !_history.canUndo || _busy
+                              ? null
+                              : _undoLast,
+                        ),
+                        IconButton(
+                          tooltip: 'Redo',
+                          icon: const Icon(Icons.redo_rounded),
+                          onPressed: !_history.canRedo || _busy
+                              ? null
+                              : _redoLast,
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(right: Spacing.s),
+                          child: FilledButton(
+                            onPressed: _photo == null || _saving
+                                ? null
+                                : () => unawaited(_done()),
+                            child: _saving
+                                ? const SizedBox.square(
+                                    dimension: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Text('Done'),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                ],
-              ),
               body: Column(
                 children: [
-                  Expanded(child: _buildCanvas()),
-                  SafeArea(top: false, child: _buildTools()),
+                  Expanded(
+                    child: _cropping ? _buildCropCanvas() : _buildCanvas(),
+                  ),
+                  SafeArea(
+                    top: false,
+                    child: _cropping ? _buildCropTools() : _buildTools(),
+                  ),
                 ],
               ),
             ),
@@ -486,15 +603,11 @@ class _PhotoEditorState extends State<PhotoEditor> {
     }
     return LayoutBuilder(
       builder: (context, box) {
-        // The largest size with the photo's shape that fits.
-        final aspect = photo.width / photo.height;
-        var width = box.maxWidth;
-        var height = width / aspect;
-        if (height > box.maxHeight) {
-          height = box.maxHeight;
-          width = height * aspect;
-        }
-        _canvas = Size(width, height);
+        final frame = _frame;
+        // The largest size with the edited photo's shape that fits.
+        final out = _fit(box.biggest, frame.aspectRatio);
+        final width = out.width, height = out.height;
+        _out = out;
         final editing = _editing;
         // The mark being typed into shows in the field, not on the photo.
         final shown = switch (editing?.index) {
@@ -519,10 +632,13 @@ class _PhotoEditorState extends State<PhotoEditor> {
                       fit: StackFit.expand,
                       children: [
                         RepaintBoundary(
-                          child: CustomPaint(painter: _PhotoPainter(photo)),
+                          child: CustomPaint(
+                            painter: _PhotoPainter(photo, frame),
+                          ),
                         ),
                         CustomPaint(
                           painter: _MarksPainter(
+                            frame: frame,
                             marks: shown,
                             drawing: drawing == null
                                 ? null
@@ -536,21 +652,138 @@ class _PhotoEditorState extends State<PhotoEditor> {
               ),
             ),
             if (editing != null)
-              Positioned.fill(child: _buildTextEntry(editing, width)),
+              Positioned.fill(
+                child: _buildTextEntry(
+                  editing,
+                  canvasWidth: width,
+                  photoWidth: _whole.width,
+                ),
+              ),
           ],
         );
       },
     );
   }
 
+  /// The largest size of [aspect] (width/height) that fits [box].
+  static Size _fit(Size box, double aspect) {
+    var width = box.width;
+    var height = width / aspect;
+    if (height > box.height) {
+      height = box.height;
+      width = height * aspect;
+    }
+    return Size(width, height);
+  }
+
+  PreferredSizeWidget _buildCropBar() => AppBar(
+    backgroundColor: Colors.black,
+    leading: IconButton(
+      tooltip: 'Cancel crop',
+      icon: const Icon(Icons.close),
+      onPressed: _cancelCrop,
+    ),
+    title: const Text('Crop and rotate'),
+    actions: [
+      Padding(
+        padding: const EdgeInsets.only(right: Spacing.s),
+        child: FilledButton(onPressed: _applyCrop, child: const Text('Apply')),
+      ),
+    ],
+  );
+
+  /// Crop mode: the whole photo, turned as set, with the crop frame on it.
+  Widget _buildCropCanvas() {
+    final photo = _photo!;
+    final frame = PhotoFrame(_photoSize, quarterTurns: _draftTurns);
+    return LayoutBuilder(
+      builder: (context, box) {
+        // Room around it, so the corner grips can be reached.
+        final out = _fit(
+          Size(
+            math.max(1, box.maxWidth - Spacing.xl * 2),
+            math.max(1, box.maxHeight - Spacing.xl * 2),
+          ),
+          frame.aspectRatio,
+        );
+        return Center(
+          child: SizedBox.fromSize(
+            size: out,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                CustomPaint(painter: _PhotoPainter(photo, frame)),
+                CustomPaint(
+                  painter: _MarksPainter(frame: frame, marks: _marks),
+                ),
+                CropBox(
+                  rect: _draftRect,
+                  ratio: _aspect.ratio(_pictureRatio(_draftTurns)),
+                  onChanged: (r) => setState(() => _draftRect = r),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildCropTools() => Padding(
+    padding: const EdgeInsets.fromLTRB(
+      Spacing.m,
+      Spacing.s,
+      Spacing.m,
+      Spacing.m,
+    ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          height: 40,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [
+              for (final a in CropAspect.values)
+                Padding(
+                  padding: const EdgeInsets.only(right: Spacing.s),
+                  child: ChoiceChip(
+                    label: Text(a.label),
+                    selected: a == _aspect,
+                    onSelected: (_) => _setAspect(a),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: Spacing.s),
+        Row(
+          children: [
+            IconButton(
+              tooltip: 'Rotate left',
+              icon: const Icon(Icons.rotate_left_rounded),
+              onPressed: _turnLeft,
+            ),
+            const Spacer(),
+            TextButton(onPressed: _resetCrop, child: const Text('Reset')),
+          ],
+        ),
+      ],
+    ),
+  );
+
   /// The text field over the photo while a text mark is typed.
-  Widget _buildTextEntry(_TextEdit edit, double canvasWidth) {
+  Widget _buildTextEntry(
+    _TextEdit edit, {
+    required double canvasWidth,
+    required double photoWidth,
+  }) {
     final scale = switch (edit.index) {
       final i? => (_marks[i] as TextMark).scale,
-      null => 1.0,
+      null => _frame.relativeWidth,
     };
     // Shown at the size it'll have on the photo, within readable limits.
-    final fontSize = (textMarkFontFraction * canvasWidth * scale).clamp(
+    final fontSize = (textMarkFontFraction * photoWidth * scale).clamp(
       20.0,
       48.0,
     );
@@ -655,7 +888,13 @@ class _PhotoEditorState extends State<PhotoEditor> {
                 selected: texting,
                 onPressed: _editing != null
                     ? null
-                    : () => _startNewText(const Offset(0.5, 0.5)),
+                    : () => _startNewText(_state.crop.center),
+              ),
+              _ToolButton(
+                tooltip: 'Crop and rotate',
+                icon: Icons.crop_rotate_rounded,
+                selected: false,
+                onPressed: _editing != null ? null : _startCrop,
               ),
               const SizedBox(width: Spacing.s),
               Expanded(
@@ -685,21 +924,31 @@ class _PhotoEditorState extends State<PhotoEditor> {
   }
 }
 
+/// The photo, framed (cropped and turned) to fill the canvas.
 class _PhotoPainter extends CustomPainter {
-  _PhotoPainter(this.photo);
+  _PhotoPainter(this.photo, this.frame);
 
   final ui.Image photo;
+  final PhotoFrame frame;
 
   @override
-  void paint(Canvas canvas, Size size) => paintPhoto(canvas, size, photo);
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    frame.apply(canvas, size);
+    paintPhoto(canvas, frame.photoCanvas(size), photo);
+    canvas.restore();
+  }
 
   @override
-  bool shouldRepaint(_PhotoPainter old) => old.photo != photo;
+  bool shouldRepaint(_PhotoPainter old) =>
+      old.photo != photo || old.frame != frame;
 }
 
+/// The marks, framed like the photo under them.
 class _MarksPainter extends CustomPainter {
-  _MarksPainter({required this.marks, this.drawing});
+  _MarksPainter({required this.frame, required this.marks, this.drawing});
 
+  final PhotoFrame frame;
   final List<Mark> marks;
 
   /// The stroke still being drawn, on top.
@@ -707,8 +956,12 @@ class _MarksPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    paintMarks(canvas, size, marks);
-    if (drawing case final d?) paintStrokeMark(canvas, size, d);
+    canvas.save();
+    frame.apply(canvas, size);
+    final whole = frame.photoCanvas(size);
+    paintMarks(canvas, whole, marks);
+    if (drawing case final d?) paintStrokeMark(canvas, whole, d);
+    canvas.restore();
   }
 
   // A new painter comes with every change; repainting marks is cheap.

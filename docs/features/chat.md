@@ -16,7 +16,7 @@ One conversation: text, images, video, voice notes, files and the call log.
 | `features/chat/widgets/device_gallery.dart` | The phone's photos and videos in the sheet's Gallery: access, limited access, paging; the pickable tile and its order badge |
 | `features/chat/camera/camera_page.dart` | The camera: tap for a photo, hold for a video |
 | `features/chat/widgets/media_send_preview.dart` | Full-screen preview of photos and videos before sending: remove, add more, edit photos, send |
-| `features/chat/media_editor/` | The photo editor: draw and write on a photo before sending ([photo editor](photo-editor.md)) |
+| `features/chat/media_editor/` | The photo editor: crop, turn, draw and write on a photo before sending ([photo editor](photo-editor.md)) |
 | `features/chat/widgets/composer_button.dart` | The 48 px round send/save/record button |
 | `features/chat/widgets/message_bubble.dart` | Bubbles for every message type, the status line, day separators, system notices |
 | `features/chat/widgets/bubble_shape.dart` | The bubble outline (grouped corners, tail) and which messages group (`sameBubbleGroup`) |

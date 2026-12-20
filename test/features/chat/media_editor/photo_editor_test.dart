@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:airchat/features/chat/media_editor/crop_box.dart';
 import 'package:airchat/features/chat/media_editor/marks.dart';
 import 'package:airchat/features/chat/media_editor/photo_editor.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -115,7 +116,7 @@ void main() {
       MaterialApp(
         home: PhotoEditor(
           path: photoPath,
-          history: const MarkHistory().push(const [stroke]),
+          history: const EditHistory().push(const EditState(marks: [stroke])),
         ),
       ),
     );
@@ -167,5 +168,79 @@ void main() {
     await tester.tap(find.text('Keep editing'));
     await tester.pumpAndSettle();
     expect(find.byType(PhotoEditor), findsOneWidget);
+  });
+
+  testWidgets('crop and rotate: a mode of its own, applied as one step', (
+    tester,
+  ) async {
+    await open(tester);
+    VoidCallback? button(IconData icon) => tester
+        .widget<IconButton>(find.widgetWithIcon(IconButton, icon))
+        .onPressed;
+
+    await tester.tap(find.byTooltip('Crop and rotate'));
+    await tester.pump();
+    expect(find.text('Crop and rotate'), findsOneWidget, reason: 'title');
+    expect(find.byTooltip('Undo'), findsNothing);
+    expect(find.text('Square'), findsOneWidget);
+
+    // A square crop, turned left, applied.
+    await tester.tap(find.text('Square'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Rotate left'));
+    await tester.pump();
+    await tester.tap(find.text('Apply'));
+    await tester.pump();
+    expect(find.text('Done'), findsOneWidget, reason: 'back to editing');
+    expect(button(Icons.undo_rounded), isNotNull);
+
+    // The photo shown is square now (the 300 × 200 photo, cropped).
+    final shown = tester.getSize(canvas());
+    expect(shown.width, closeTo(shown.height, 1));
+
+    await tester.tap(find.byTooltip('Undo'));
+    await tester.pump();
+    final back = tester.getSize(canvas());
+    expect(back.width / back.height, closeTo(1.5, 0.01));
+  });
+
+  testWidgets('cancelling a crop changes nothing', (tester) async {
+    await open(tester);
+    await tester.tap(find.byTooltip('Crop and rotate'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Rotate left'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Cancel crop'));
+    await tester.pump();
+    final size = tester.getSize(canvas());
+    expect(size.width / size.height, closeTo(1.5, 0.01));
+    expect(
+      tester
+          .widget<IconButton>(
+            find.widgetWithIcon(IconButton, Icons.undo_rounded),
+          )
+          .onPressed,
+      isNull,
+    );
+  });
+
+  testWidgets('dragging a corner of the crop frame makes it smaller', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.tap(find.byTooltip('Crop and rotate'));
+    await tester.pump();
+    final box = find.byType(CropBox);
+    final rect = tester.getRect(box);
+    await tester.dragFrom(
+      rect.topLeft + const Offset(4, 4),
+      const Offset(60, 30),
+    );
+    await tester.pump();
+    final crop = tester.widget<CropBox>(box).rect;
+    expect(crop.left, greaterThan(0));
+    expect(crop.top, greaterThan(0));
+    expect(crop.right, 1);
+    expect(crop.bottom, 1);
   });
 }

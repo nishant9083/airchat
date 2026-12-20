@@ -57,14 +57,20 @@ void main() {
   testWidgets('renders the marks into the saved photo', (tester) async {
     await tester.runAsync(() async {
       final photo = await _photo(200, 100);
-      final bytes = await renderEditedPhoto(photo, const [
-        // A thick red line across the middle.
-        StrokeMark(
-          points: [Offset(0.1, 0.5), Offset(0.9, 0.5)],
-          color: Color(0xFFFF0000),
-          width: 0.1,
+      final bytes = await renderEditedPhoto(
+        photo,
+        const EditState(
+          marks: [
+            // A thick red line across the middle.
+            StrokeMark(
+              points: [Offset(0.1, 0.5), Offset(0.9, 0.5)],
+              color: Color(0xFFFF0000),
+              width: 0.1,
+            ),
+          ],
         ),
-      ], maxSide: 100);
+        maxSide: 100,
+      );
       photo.dispose();
 
       final codec = await ui.instantiateImageCodec(bytes);
@@ -75,6 +81,60 @@ void main() {
       expect((out.width, out.height), (100, 50));
       _expectNear(await _pixel(out, 50, 25), const Color(0xFFFF0000));
       _expectNear(await _pixel(out, 50, 2), const Color(0xFF808080));
+      out.dispose();
+    });
+  });
+
+  /// A 200 × 100 photo: red on the left half, blue on the right.
+  Future<ui.Image> halves() {
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder)
+      ..drawRect(
+        const Rect.fromLTWH(0, 0, 100, 100),
+        Paint()..color = const Color(0xFFFF0000),
+      )
+      ..drawRect(
+        const Rect.fromLTWH(100, 0, 100, 100),
+        Paint()..color = const Color(0xFF0000FF),
+      );
+    return recorder.endRecording().toImage(200, 100);
+  }
+
+  Future<ui.Image> decode(Uint8List bytes) async {
+    final codec = await ui.instantiateImageCodec(bytes);
+    final image = (await codec.getNextFrame()).image;
+    codec.dispose();
+    return image;
+  }
+
+  testWidgets('saves only the part cropped', (tester) async {
+    await tester.runAsync(() async {
+      final photo = await halves();
+      final out = await decode(
+        await renderEditedPhoto(
+          photo,
+          const EditState(crop: Rect.fromLTRB(0.5, 0, 1, 1)),
+        ),
+      );
+      photo.dispose();
+      expect((out.width, out.height), (100, 100));
+      _expectNear(await _pixel(out, 5, 50), const Color(0xFF0000FF));
+      _expectNear(await _pixel(out, 95, 50), const Color(0xFF0000FF));
+      out.dispose();
+    });
+  });
+
+  testWidgets('saves it turned', (tester) async {
+    await tester.runAsync(() async {
+      final photo = await halves();
+      final out = await decode(
+        await renderEditedPhoto(photo, const EditState(quarterTurns: 1)),
+      );
+      photo.dispose();
+      // Turned clockwise: the left (red) half is on top now.
+      expect((out.width, out.height), (100, 200));
+      _expectNear(await _pixel(out, 50, 20), const Color(0xFFFF0000));
+      _expectNear(await _pixel(out, 50, 180), const Color(0xFF0000FF));
       out.dispose();
     });
   });

@@ -79,10 +79,10 @@ class _MediaSendPreviewState extends State<MediaSendPreview> {
   );
 
   /// Edited photos: the original of each edited copy in [_paths], and the
-  /// marks with their undo and redo by original, so editing again picks up
+  /// edits (marks, crop, turn) with their undo and redo by original, so editing again picks up
   /// where Done left off. Kept until the preview is sent or cancelled.
   final _originals = <String, String>{};
-  final _histories = <String, MarkHistory>{};
+  final _histories = <String, EditHistory>{};
 
   /// Whether Send was pressed: the edited copies are then the caller's.
   bool _sent = false;
@@ -124,7 +124,7 @@ class _MediaSendPreviewState extends State<MediaSendPreview> {
       context,
       path: original,
       editedPath: current == original ? null : current,
-      history: _histories[original] ?? const MarkHistory(),
+      history: _histories[original] ?? const EditHistory(),
     );
     if (edit == null || !mounted) return;
     final i = _paths.indexOf(current);

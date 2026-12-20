@@ -1,4 +1,4 @@
-import 'dart:ui' show Color, Offset;
+import 'dart:ui' show Color, Offset, Rect;
 
 /// One mark drawn on a photo in the photo editor: a [StrokeMark] or a
 /// [TextMark].
@@ -77,55 +77,90 @@ final class TextMark extends Mark {
   );
 }
 
-/// A photo's marks with their undo and redo history. Never changed in
-/// place: every step makes a new one, so the editor can hand it back and
-/// get it again later with nothing lost. The lists share their marks, so a
-/// long history costs little.
-final class MarkHistory {
-  const MarkHistory({
+/// Everything done to a photo in the editor: the [marks] on it, the part
+/// kept ([crop]) and how far it's turned ([quarterTurns]). Immutable.
+final class EditState {
+  const EditState({
     this.marks = const [],
+    this.crop = fullCrop,
+    this.quarterTurns = 0,
+  });
+
+  /// The whole photo.
+  static const fullCrop = Rect.fromLTRB(0, 0, 1, 1);
+
+  final List<Mark> marks;
+
+  /// The part of the photo kept, as fractions of the original (unturned)
+  /// photo's width and height.
+  final Rect crop;
+
+  /// Clockwise quarter turns (0–3), applied after [crop].
+  final int quarterTurns;
+
+  /// Nothing done: the photo as it was.
+  bool get isOriginal =>
+      marks.isEmpty && crop == fullCrop && quarterTurns % 4 == 0;
+
+  EditState copyWith({List<Mark>? marks, Rect? crop, int? quarterTurns}) =>
+      EditState(
+        marks: marks ?? this.marks,
+        crop: crop ?? this.crop,
+        quarterTurns: (quarterTurns ?? this.quarterTurns) % 4,
+      );
+}
+
+/// A photo's [EditState] with its undo and redo history. Never changed in
+/// place: every step makes a new one, so the editor can hand it back and
+/// get it again later with nothing lost. The states share their marks, so
+/// a long history costs little.
+final class EditHistory {
+  const EditHistory({
+    this.state = const EditState(),
     this.undo = const [],
     this.redo = const [],
   });
 
-  /// What's on the photo now.
-  final List<Mark> marks;
+  /// The photo as it is now.
+  final EditState state;
 
-  /// Earlier [marks], oldest first; the last is what Undo goes back to.
-  final List<List<Mark>> undo;
+  /// Earlier states, oldest first; the last is what Undo goes back to.
+  final List<EditState> undo;
 
-  /// Undone [marks], the last undone last; the last is what Redo brings
+  /// Undone states, the last undone last; the last is what Redo brings
   /// back.
-  final List<List<Mark>> redo;
+  final List<EditState> redo;
+
+  List<Mark> get marks => state.marks;
 
   bool get canUndo => undo.isNotEmpty;
   bool get canRedo => redo.isNotEmpty;
 
-  /// Nothing on the photo and nothing to undo or redo.
-  bool get isEmpty => marks.isEmpty && undo.isEmpty && redo.isEmpty;
+  /// Nothing done and nothing to undo or redo.
+  bool get isEmpty => state.isOriginal && undo.isEmpty && redo.isEmpty;
 
   /// A change to [next]. What was undone can't be redone after it.
-  MarkHistory push(List<Mark> next) => identical(next, marks)
+  EditHistory push(EditState next) => identical(next, state)
       ? this
-      : MarkHistory(marks: next, undo: [...undo, marks]);
+      : EditHistory(state: next, undo: [...undo, state]);
 
-  /// [marks] replaced without a step of its own: a gesture under way, made
+  /// [state] replaced without a step of its own: a gesture under way, made
   /// one step with [push] when it ends.
-  MarkHistory withMarks(List<Mark> next) =>
-      MarkHistory(marks: next, undo: undo, redo: redo);
+  EditHistory withState(EditState next) =>
+      EditHistory(state: next, undo: undo, redo: redo);
 
-  MarkHistory undone() => canUndo
-      ? MarkHistory(
-          marks: undo.last,
+  EditHistory undone() => canUndo
+      ? EditHistory(
+          state: undo.last,
           undo: undo.sublist(0, undo.length - 1),
-          redo: [...redo, marks],
+          redo: [...redo, state],
         )
       : this;
 
-  MarkHistory redone() => canRedo
-      ? MarkHistory(
-          marks: redo.last,
-          undo: [...undo, marks],
+  EditHistory redone() => canRedo
+      ? EditHistory(
+          state: redo.last,
+          undo: [...undo, state],
           redo: redo.sublist(0, redo.length - 1),
         )
       : this;

@@ -10,6 +10,7 @@ import 'dart:ui' as ui;
 
 import 'package:airchat/features/chat/media_editor/mark_painter.dart';
 import 'package:airchat/features/chat/media_editor/marks.dart';
+import 'package:airchat/features/chat/media_editor/photo_frame.dart';
 import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -52,28 +53,40 @@ Future<ui.Image> decodePhoto(String path) async {
   );
 }
 
-/// [photo] with [marks] drawn on it, as JPEG bytes, shrunk to [maxSide].
+/// [photo] edited as [state] says (cropped, turned, with its marks drawn
+/// on), as JPEG bytes, shrunk to [maxSide].
 ///
 /// The engine draws it; the JPEG is encoded on a background isolate, so
 /// the UI keeps running. JPEG has no transparency: see-through parts of a
 /// photo (a PNG with a transparent background) come out white.
 Future<Uint8List> renderEditedPhoto(
   ui.Image photo,
-  List<Mark> marks, {
+  EditState state, {
   int maxSide = maxEditedPhotoSide,
 }) async {
-  final out = exportSize(photo.width, photo.height, maxSide: maxSide);
+  final frame = PhotoFrame.of(
+    Size(photo.width.toDouble(), photo.height.toDouble()),
+    state,
+  );
+  final pixels = frame.outputPixels;
+  final out = exportSize(
+    math.max(1, pixels.width.round()),
+    math.max(1, pixels.height.round()),
+    maxSide: maxSide,
+  );
   final size = Size(out.width.toDouble(), out.height.toDouble());
+  final whole = frame.photoCanvas(size);
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder)
     ..drawRect(Offset.zero & size, Paint()..color = const Color(0xFFFFFFFF));
+  frame.apply(canvas, size);
   canvas.drawImageRect(
     photo,
     Rect.fromLTWH(0, 0, photo.width.toDouble(), photo.height.toDouble()),
-    Offset.zero & size,
+    Offset.zero & whole,
     Paint()..filterQuality = FilterQuality.high,
   );
-  paintMarks(canvas, size, marks);
+  paintMarks(canvas, whole, state.marks);
   final picture = recorder.endRecording();
   final image = await picture.toImage(out.width, out.height);
   picture.dispose();
