@@ -107,6 +107,73 @@ void main() {
     });
   });
 
+  group('probes', () {
+    test('probe and here are sightings from a probe', () {
+      for (final type in ['probe', 'here']) {
+        final (_, s) = UdpDiscovery.parsePacket(
+          packet({'type': type, 'userId': 'bob', 'name': 'Bob', 'port': 7}),
+          from: '10.20.1.7',
+        )!;
+        expect(
+          (s!.host, s.port, s.source),
+          ('10.20.1.7', 7, SightingSource.probe),
+        );
+      }
+      expect(UdpDiscovery.packetType(packet({'type': 'probe'})), 'probe');
+      expect(UdpDiscovery.packetType([1, 2, 3]), isNull);
+    });
+
+    test('a running discovery answers a probe to the sender alone', () async {
+      final free = await RawDatagramSocket.bind(
+        InternetAddress.loopbackIPv4,
+        0,
+      );
+      final port = free.port;
+      free.close();
+      final udp = UdpDiscovery(
+        port: port,
+        interval: const Duration(hours: 1),
+        targets: () async => const [],
+      );
+      await udp.start(
+        const Announcement(userId: 'me', name: 'Me', tcpPort: 40402),
+      );
+      addTearDown(udp.stop);
+      final heard = udp.sightings.first;
+
+      final asker = await RawDatagramSocket.bind(
+        InternetAddress.loopbackIPv4,
+        0,
+      );
+      addTearDown(asker.close);
+      final answers = asker
+          .where((e) => e == RawSocketEvent.read)
+          .map((_) => asker.receive())
+          .where((d) => d != null)
+          .map((d) => jsonDecode(utf8.decode(d!.data)) as Map)
+          .first;
+      asker.send(
+        packet({'type': 'probe', 'userId': 'bob', 'name': 'Bob', 'port': 5000}),
+        InternetAddress.loopbackIPv4,
+        port,
+      );
+      final answer = await answers.timeout(const Duration(seconds: 5));
+      expect(answer, {
+        'type': 'here',
+        'userId': 'me',
+        'name': 'Me',
+        'port': 40402,
+      });
+      // The prober is listed too: it told its port.
+      final s = await heard.timeout(const Duration(seconds: 5));
+      expect((s.userId, s.port, s.source), ('bob', 5000, SightingSource.probe));
+    });
+
+    test('probe() sends nothing while discovery is stopped', () {
+      expect(UdpDiscovery().probe(InternetAddress.loopbackIPv4), isFalse);
+    });
+  });
+
   group('mDNS services', () {
     test('address choice prefers routable IPv4', () {
       expect(

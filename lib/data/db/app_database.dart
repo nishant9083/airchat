@@ -14,7 +14,9 @@ part 'app_database.g.dart';
 ///
 /// Schema changes need a new [schemaVersion] and a step in [migration].
 /// See docs/data/storage.md.
-@DriftDatabase(tables: [Peers, Messages, PeerIdentities, PendingActions])
+@DriftDatabase(
+  tables: [Peers, Messages, PeerIdentities, PendingActions, PeerAddresses],
+)
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
@@ -27,7 +29,7 @@ class AppDatabase extends _$AppDatabase {
   );
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -49,6 +51,12 @@ class AppDatabase extends _$AppDatabase {
       if (from < 4) {
         // Video calls in the call log.
         await m.addColumn(messages, messages.callVideo);
+      }
+      if (from < 5) {
+        // Auto-connect and remembered addresses. Existing chats were all
+        // connected before, so they auto-connect (the column's default).
+        await m.addColumn(peers, peers.autoConnect);
+        await m.createTable(peerAddresses);
       }
     },
     beforeOpen: (details) async {

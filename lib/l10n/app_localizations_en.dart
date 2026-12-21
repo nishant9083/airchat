@@ -130,11 +130,38 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get troubleServerOk => 'Other devices can connect to this one';
+
+  @override
+  String troubleServerOkDetail(int port) {
+    return 'AirChat answers on port $port.';
+  }
+
+  @override
+  String get troubleServerProblem => 'Other devices can\'t connect to this one';
+
+  @override
+  String troubleServerPortFix(int port) {
+    return 'Port $port couldn\'t be opened. Close other apps that may use it, or restart the device.';
+  }
+
+  @override
+  String get troubleServerStuckFix =>
+      'AirChat stopped answering connections. Close it completely and open it again.';
+
+  @override
   String get troubleTipsTitle => 'Things to check on both devices';
 
   @override
   String get troubleTipSameNetwork =>
       'Both are on the same Wi-Fi: not a guest network, and not one on mobile data.';
+
+  @override
+  String get troubleTipSubnets =>
+      'On a large network (office, campus) devices on different routers don\'t see each other. Connect once by address, or scan the range the other device is in; after that AirChat reconnects by itself.';
+
+  @override
+  String get troubleScanRange => 'Scan network range';
 
   @override
   String get troubleTipIsolation =>
@@ -149,7 +176,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get troubleTipWindows =>
-      'Windows: the network is set to Private, and AirChat is allowed through the firewall.';
+      'Windows: the network is set to Private, and AirChat is allowed through the firewall. On office PCs the network may be a Domain network, where the company\'s firewall rules apply.';
 
   @override
   String get troubleTipApple =>

@@ -50,6 +50,20 @@ void main() {
     expect(dir.peers.value.map((p) => p.userId), ['direct']);
   });
 
+  test('devices found by a probe stay listed longer', () {
+    dir = PeerDirectory(
+      staleAfter: const Duration(seconds: 10),
+      probeStaleAfter: const Duration(minutes: 2),
+      clock: () => now,
+    )..add(seen('p', source: SightingSource.probe));
+    now = now.add(const Duration(seconds: 90));
+    dir.sweep();
+    expect(dir.find('p'), isNotNull);
+    now = now.add(const Duration(seconds: 31));
+    dir.sweep();
+    expect(dir.find('p'), isNull);
+  });
+
   test('a direct entry starts expiring when its connection closes', () {
     dir.add(seen('d', source: SightingSource.direct));
     dir.expireDirect('d');

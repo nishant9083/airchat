@@ -57,6 +57,8 @@ class FakePeer {
     bool forgeSignature = false,
     int? announcePort,
     bool sendReady = true,
+    List<String>? addrs,
+    List<String>? features,
   }) async => handshakeV2(
     await Socket.connect(InternetAddress.loopbackIPv4, port),
     userId,
@@ -64,6 +66,8 @@ class FakePeer {
     forgeSignature: forgeSignature,
     announcePort: announcePort,
     sendReady: sendReady,
+    addrs: addrs,
+    features: features,
   );
 
   /// Runs the v2 handshake on an open [socket], either side: the protocol
@@ -75,6 +79,8 @@ class FakePeer {
     bool forgeSignature = false,
     int? announcePort,
     bool sendReady = true,
+    List<String>? addrs,
+    List<String>? features,
   }) async {
     final peer = FakePeer._(
       userId,
@@ -93,6 +99,8 @@ class FakePeer {
           'identityKey': identity.publicKeyBase64,
           'name': 'Fake',
           'port': ?announcePort,
+          'addrs': ?addrs,
+          'features': ?features,
         }),
       ),
     );
@@ -102,6 +110,7 @@ class FakePeer {
     final server =
         jsonDecode(utf8.decode(init.payload)) as Map<String, dynamic>;
     expect(server['protocol'], 2);
+    peer.serverInit = server;
     peer.serverIdentityKey = base64Decode(server['identityKey'] as String);
 
     final key = await peer.next();
@@ -141,7 +150,8 @@ class FakePeer {
     return peer;
   }
 
-  /// Set by [connectV2].
+  /// Set by [connectV2]: the service's CONN_INIT.
+  Map<String, dynamic>? serverInit;
   List<int>? serverIdentityKey;
   bool? serverSignatureValid;
 

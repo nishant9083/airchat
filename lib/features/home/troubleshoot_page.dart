@@ -5,9 +5,12 @@ import 'package:airchat/app/providers/connection_state_provider.dart';
 import 'package:airchat/app/router.dart';
 import 'package:airchat/app/theme/tokens.dart';
 import 'package:airchat/features/home/widgets/connect_by_address_dialog.dart';
+import 'package:airchat/features/home/widgets/scan_range_dialog.dart';
 import 'package:airchat/features/qr/qr_flow.dart';
 import 'package:airchat/l10n/l10n.dart';
 import 'package:airchat/transport/connection_service.dart';
+import 'package:airchat/transport/lan/lan_connection_service.dart'
+    show ServerStatus;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -54,6 +57,7 @@ class _TroubleshootPageState extends ConsumerState<TroubleshootPage> {
     _addresses =
         widget.loadAddresses?.call() ??
         ref.read(connectionServiceProvider).localAddresses();
+    unawaited(ref.read(connectionServiceProvider).checkServerNow());
   }
 
   Future<void> _connectByAddress() async {
@@ -72,6 +76,7 @@ class _TroubleshootPageState extends ConsumerState<TroubleshootPage> {
     final platform = widget.platform ?? TipPlatform.current;
     final tips = [
       l10n.troubleTipSameNetwork,
+      l10n.troubleTipSubnets,
       l10n.troubleTipIsolation,
       l10n.troubleTipVpn,
       l10n.troubleTipOpen,
@@ -120,6 +125,33 @@ class _TroubleshootPageState extends ConsumerState<TroubleshootPage> {
                     );
             },
           ),
+          ValueListenableBuilder(
+            valueListenable: ref.read(connectionServiceProvider).serverStatus,
+            builder: (context, status, _) {
+              // Known once the server has been started (any status but
+              // stopped).
+              int port() => ref.read(connectionServiceProvider).lan.tcpPort;
+              return switch (status) {
+                // Not started yet (the home screen starts it).
+                ServerStatus.stopped => const SizedBox.shrink(),
+                ServerStatus.listening => _Check(
+                  state: _State.ok,
+                  title: l10n.troubleServerOk,
+                  detail: l10n.troubleServerOkDetail(port()),
+                ),
+                ServerStatus.notListening => _Check(
+                  state: _State.problem,
+                  title: l10n.troubleServerProblem,
+                  detail: l10n.troubleServerPortFix(port()),
+                ),
+                ServerStatus.notResponding => _Check(
+                  state: _State.problem,
+                  title: l10n.troubleServerProblem,
+                  detail: l10n.troubleServerStuckFix,
+                ),
+              };
+            },
+          ),
           conn.discovering
               ? _Check(
                   state: _State.ok,
@@ -165,6 +197,11 @@ class _TroubleshootPageState extends ConsumerState<TroubleshootPage> {
                   onPressed: () => showMyCodeSheet(context, ref),
                   icon: const Icon(Icons.qr_code_2),
                   label: Text(l10n.troubleShowCode),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => unawaited(showScanRangeDialog(context)),
+                  icon: const Icon(Icons.radar),
+                  label: Text(l10n.troubleScanRange),
                 ),
               ],
             ),

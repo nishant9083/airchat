@@ -289,6 +289,36 @@ abstract class AppLocalizations {
   /// **'{count, plural, =0{No devices found yet} =1{1 device found} other{{count} devices found}}'**
   String troubleFoundCount(int count);
 
+  /// No description provided for @troubleServerOk.
+  ///
+  /// In en, this message translates to:
+  /// **'Other devices can connect to this one'**
+  String get troubleServerOk;
+
+  /// No description provided for @troubleServerOkDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'AirChat answers on port {port}.'**
+  String troubleServerOkDetail(int port);
+
+  /// No description provided for @troubleServerProblem.
+  ///
+  /// In en, this message translates to:
+  /// **'Other devices can\'t connect to this one'**
+  String get troubleServerProblem;
+
+  /// No description provided for @troubleServerPortFix.
+  ///
+  /// In en, this message translates to:
+  /// **'Port {port} couldn\'t be opened. Close other apps that may use it, or restart the device.'**
+  String troubleServerPortFix(int port);
+
+  /// No description provided for @troubleServerStuckFix.
+  ///
+  /// In en, this message translates to:
+  /// **'AirChat stopped answering connections. Close it completely and open it again.'**
+  String get troubleServerStuckFix;
+
   /// No description provided for @troubleTipsTitle.
   ///
   /// In en, this message translates to:
@@ -300,6 +330,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Both are on the same Wi-Fi: not a guest network, and not one on mobile data.'**
   String get troubleTipSameNetwork;
+
+  /// No description provided for @troubleTipSubnets.
+  ///
+  /// In en, this message translates to:
+  /// **'On a large network (office, campus) devices on different routers don\'t see each other. Connect once by address, or scan the range the other device is in; after that AirChat reconnects by itself.'**
+  String get troubleTipSubnets;
+
+  /// No description provided for @troubleScanRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan network range'**
+  String get troubleScanRange;
 
   /// No description provided for @troubleTipIsolation.
   ///
@@ -322,7 +364,7 @@ abstract class AppLocalizations {
   /// No description provided for @troubleTipWindows.
   ///
   /// In en, this message translates to:
-  /// **'Windows: the network is set to Private, and AirChat is allowed through the firewall.'**
+  /// **'Windows: the network is set to Private, and AirChat is allowed through the firewall. On office PCs the network may be a Domain network, where the company\'s firewall rules apply.'**
   String get troubleTipWindows;
 
   /// No description provided for @troubleTipApple.

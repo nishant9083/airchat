@@ -542,7 +542,7 @@ class MessageRepository {
           '''
 SELECT p.id AS p_id, p.display_name AS p_display_name,
        p.last_seen_at AS p_last_seen_at, p.created_at AS p_created_at,
-       p.pinned_at AS p_pinned_at,
+       p.pinned_at AS p_pinned_at, p.auto_connect AS p_auto_connect,
        (SELECT COUNT(*) FROM messages u
          WHERE u.peer_id = p.id AND u.outgoing = 0 AND u.is_read = 0) AS unread,
        m.*
@@ -567,6 +567,7 @@ ORDER BY p.pinned_at IS NULL, p.pinned_at DESC,
       'last_seen_at': data['p_last_seen_at'],
       'created_at': data['p_created_at'],
       'pinned_at': data['p_pinned_at'],
+      'auto_connect': data['p_auto_connect'],
     });
     final last = data['id'] == null ? null : _db.messages.map(data);
     return ChatSummary(

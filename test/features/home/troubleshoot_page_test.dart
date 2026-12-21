@@ -15,13 +15,24 @@ void main() {
     required List<String> addresses,
     bool discovering = false,
     TipPlatform platform = TipPlatform.windows,
+    ServerStatus server = ServerStatus.stopped,
   }) async {
-    final state = ConnectionStateProvider(
-      ConnectionService(LanConnectionService(), audio: FakeAudio()),
-    )..setDiscovering(discovering);
+    // Tall enough for every check and tip without scrolling.
+    tester.view
+      ..physicalSize = const Size(800, 1600)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final lan = LanConnectionService()..tcpPort = 40402;
+    lan.serverStatus.value = server;
+    final connection = ConnectionService(lan, audio: FakeAudio());
+    final state = ConnectionStateProvider(connection)
+      ..setDiscovering(discovering);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [connectionStateProvider.overrideWith((_) => state)],
+        overrides: [
+          connectionServiceProvider.overrideWithValue(connection),
+          connectionStateProvider.overrideWith((_) => state),
+        ],
         child: MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
@@ -71,5 +82,32 @@ void main() {
     await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
     await expectLater(tester, meetsGuideline(textContrastGuideline));
     handle.dispose();
+  });
+
+  testWidgets('says whether other devices can connect to this one', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      addresses: const ['192.168.1.20'],
+      server: ServerStatus.listening,
+    );
+    expect(find.text('Other devices can connect to this one'), findsOneWidget);
+
+    await pump(
+      tester,
+      addresses: const ['192.168.1.20'],
+      server: ServerStatus.notResponding,
+    );
+    expect(
+      find.text("Other devices can't connect to this one"),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Close it completely'), findsOneWidget);
+  });
+
+  testWidgets('suggests connecting by address across routers', (tester) async {
+    await pump(tester, addresses: const ['192.168.1.20']);
+    expect(find.textContaining("different routers don't see"), findsOneWidget);
   });
 }

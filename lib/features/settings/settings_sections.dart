@@ -15,6 +15,7 @@ import 'package:airchat/core/storage/storage_paths.dart';
 import 'package:airchat/features/calls/system_call_ui.dart';
 import 'package:airchat/features/chat/send_files.dart' show isDesktop;
 import 'package:airchat/features/home/widgets/connect_by_address_dialog.dart';
+import 'package:airchat/features/home/widgets/scan_range_dialog.dart';
 import 'package:airchat/features/qr/qr_flow.dart';
 import 'package:airchat/features/settings/settings_screen.dart';
 import 'package:airchat/features/settings/widgets/battery_optimization_tile.dart';
@@ -25,6 +26,8 @@ import 'package:airchat/shared/widgets/airchat_logo.dart';
 import 'package:airchat/shared/widgets/peer_avatar.dart';
 import 'package:airchat/shared/widgets/snackbar_util.dart';
 import 'package:airchat/transport/connection_service.dart';
+import 'package:airchat/transport/lan/lan_connection_service.dart'
+    show ServerStatus;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:material_ui/material_ui.dart';
@@ -336,6 +339,31 @@ class _ConnectionSettingsState extends ConsumerState<_ConnectionSettings> {
   late final Future<List<String>> _addresses = ref
       .read(connectionServiceProvider)
       .localAddresses();
+  bool _checking = false;
+
+  Future<void> _checkServer() async {
+    setState(() => _checking = true);
+    final status = await ref.read(connectionServiceProvider).checkServerNow();
+    if (!mounted) return;
+    setState(() => _checking = false);
+    SnackbarUtil.show(
+      context,
+      message: status == ServerStatus.listening
+          ? 'Other devices can connect to this one'
+          : "Other devices can't connect to this one. See the connection log.",
+    );
+  }
+
+  static String _serverText(ServerStatus status, int port) => switch (status) {
+    ServerStatus.listening =>
+      'Other devices can connect to this one (port $port)',
+    ServerStatus.stopped => 'Starting…',
+    ServerStatus.notListening =>
+      "Port $port couldn't be opened: another app may be using it, or it "
+          'is blocked',
+    ServerStatus.notResponding =>
+      'Not answering, even after restarting the server. Restart AirChat.',
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -358,11 +386,58 @@ class _ConnectionSettingsState extends ConsumerState<_ConnectionSettings> {
           );
         },
       ),
+      ValueListenableBuilder(
+        valueListenable: connection.serverStatus,
+        builder: (context, status, _) {
+          final ok =
+              status == ServerStatus.listening ||
+              status == ServerStatus.stopped;
+          return ListTile(
+            leading: Icon(
+              ok ? Icons.call_received : Icons.error_outline,
+              color: ok ? null : Theme.of(context).colorScheme.error,
+            ),
+            title: const Text('Receiving connections'),
+            subtitle: Text(_serverText(status, connection.tcpPort)),
+            trailing: _checking
+                ? const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : TextButton(
+                    onPressed: () => unawaited(_checkServer()),
+                    child: const Text('Check'),
+                  ),
+          );
+        },
+      ),
+      ListTile(
+        leading: const Icon(Icons.receipt_long_outlined),
+        title: const Text('Connection log'),
+        subtitle: const Text(
+          'Connections, failed attempts and network changes',
+        ),
+        onTap: () => unawaited(context.openConnectionLog()),
+      ),
       ListTile(
         leading: const Icon(Icons.add_link),
         title: const Text('Connect by address'),
         subtitle: const Text('For networks that block discovery'),
         onTap: () => unawaited(showConnectByAddressDialog(context)),
+      ),
+      ListTile(
+        leading: const Icon(Icons.radar),
+        title: const Text('Scan network range'),
+        subtitle: const Text('Find devices on other parts of a large network'),
+        onTap: () => unawaited(showScanRangeDialog(context)),
+      ),
+      const _SettingSwitch(
+        settingKey: SettingsKeys.searchKnownRanges,
+        icon: Icons.travel_explore,
+        title: 'Look for contacts where they were last seen',
+        subtitle:
+            'When a contact can\'t be reached, ask the addresses around '
+            'where it was last seen, now and then',
       ),
       if (AndroidKeepAlive.supported || DesktopTray.supported)
         const _Heading('In the background'),

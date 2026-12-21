@@ -36,6 +36,25 @@ DNS-SD, so it isn't repeated here.
 
 The sender's IP address is taken from the datagram's source address.
 
+### 1.1 Probes (since 2.0)
+
+Routers don't forward broadcasts, but they do forward unicast. A probe is
+the same object with `"type": "probe"`, sent to one address on port
+40401. A device that hears it (discovery on) lists the prober, and
+answers the probe's source address and port alone with
+`"type": "here"`:
+
+```json
+{"type": "probe", "userId": "<uuid v4>", "name": "<display name>", "port": 40402}
+{"type": "here",  "userId": "<uuid v4>", "name": "<display name>", "port": 40402}
+```
+
+Answers are as small as the probe and capped at 20 a second, so a device
+can't be used to flood another. Older versions ignore both types. Probes
+are sent by **Scan network range** and when looking for a contact in the
+/24 block it was last seen in (see
+[discovery](discovery.md#scanning)).
+
 ## 2. TCP framing (port 40402)
 
 The TCP stream is a sequence of frames:
@@ -186,7 +205,7 @@ fields.
 {"type": "connection-init", "userId": "<uuid>", "connectionId": "<uuid v4>",
  "timestamp": 1734000000000,
  "protocol": 2, "identityKey": "<base64 Ed25519 public key>", "name": "<display name>",
- "port": 40402}
+ "port": 40402, "addrs": ["192.168.0.115"], "features": ["peers"]}
 ```
 
 | Field | Meaning |
@@ -196,6 +215,8 @@ fields.
 | `connectionId` | Fresh random id for this connection. Already sent by v1, now used in the signature |
 | `name` | Display name, so a notice can name the peer even before discovery |
 | `port` | The TCP port the sender's server listens on, so the receiver can list it and reconnect later even if discovery never finds it |
+| `addrs` | Since 2.0: the sender's own IPv4 addresses (at most 8). A connection that arrives from an address not in this list came through NAT ([4.9](#49-nat-and-peer-exchange)) |
+| `features` | Since 2.0: optional extras the sender understands. `peers`: peer exchange ([4.9](#49-nat-and-peer-exchange)) |
 
 If the peer's `CONN_INIT` has `protocol ≥ 2`, an `identityKey` and a
 `connectionId`, and this device has an identity, the connection uses v2.
@@ -502,6 +523,46 @@ Media then flows as DTLS-SRTP on UDP ports chosen by WebRTC, host
 candidates only (no STUN/TURN). Because the DTLS fingerprints travel inside
 the authenticated connection (4.2), the media keys are bound to the
 devices' identity keys.
+
+### 4.9 NAT and peer exchange
+
+**NAT.** A peer whose incoming connection comes from an address that isn't
+among its `addrs` came through NAT: its router rewrote the address. The
+receiver doesn't save that address (it is the router's and can't be
+dialled back) and shows that only the peer can connect. A peer that sends
+no `addrs` (older versions) is never treated as NAT.
+
+**Peer exchange** lets a device that moved be found again through a third
+device that can still see it. It is used only between v2 peers that both
+announce the `peers` feature, with encrypted messages (same envelope as
+4.7):
+
+```json
+{"type": "peers_want", "ids": ["<userId>", ...]}
+{"type": "peers", "peers": [{"userId": "<uuid>", "port": 40402,
+                             "addrs": ["10.20.1.7", "192.168.1.30"]}]}
+```
+
+- `peers_want` lists the devices the sender is trying to reach (wanted or
+  auto-connect, not connected), at most 100. It is sent after the
+  handshake, when the sender's network changes, when a connection drops
+  and when a device is added to auto-connect. Each one replaces the last.
+- The receiver answers with `peers` for the asked devices that are
+  connected to it now, and sends a new `peers` entry when one of them
+  connects later. An entry gives where the receiver reached that device
+  (left out if it came through NAT) plus the addresses that device
+  announced, and its server port.
+- Only devices the asker named by id are described, so nobody learns
+  about devices it didn't already know.
+- The receiver of `peers` ignores entries for devices it isn't looking
+  for, entries about itself or the sender, and malformed ones (port not
+  1–65535, addresses that aren't IPv4; at most 100 entries, 8 addresses
+  each). It tries the others at once, after addresses from discovery and
+  before remembered ones, for 10 minutes. These are only hints: the signed
+  handshake still decides who answers.
+
+Receivers that don't know `peers_want` or `peers` never get them, because
+senders check `features` first.
 
 ## Versioning
 

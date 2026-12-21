@@ -58,6 +58,10 @@ abstract final class SettingsKeys {
   /// (bool, default true).
   static const String stayReachable = 'stayReachable';
 
+  /// Look for contacts that can't be reached by probing the address blocks
+  /// they were last seen in (bool, default true).
+  static const String searchKnownRanges = 'searchKnownRanges';
+
   /// The app version (e.g. `2.0.0`) whose "what's new" was last shown, or
   /// that was installed fresh. Missing on installs from before 2.0.
   static const String lastSeenVersion = 'lastSeenVersion';

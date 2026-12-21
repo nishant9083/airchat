@@ -11,6 +11,11 @@ enum SightingSource {
   /// mDNS / DNS-SD (Bonjour).
   mdns,
 
+  /// A unicast probe or its answer (scan, or looking for a contact on
+  /// another subnet). Expires after [PeerDirectory.probeStaleAfter], since
+  /// devices found this way don't keep announcing themselves.
+  probe,
+
   /// The user typed the address, or a connection was made to or from it.
   /// Not expired by time: it stays until discovery stops or it is replaced.
   direct,
@@ -49,10 +54,14 @@ class PeerSighting {
 class PeerDirectory {
   PeerDirectory({
     this.staleAfter = const Duration(seconds: 10),
+    this.probeStaleAfter = const Duration(minutes: 2),
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
   final Duration staleAfter;
+
+  /// How long a device found by a probe stays listed.
+  final Duration probeStaleAfter;
   final DateTime Function() _clock;
 
   final Map<String, _Entry> _entries = {};
@@ -85,10 +94,12 @@ class PeerDirectory {
         old == null || old.peer != peer || old.peer.name != peer.name;
     _entries[s.userId] = _Entry(
       peer,
-      expires: s.source == SightingSource.direct
-          // Keep a direct entry's "no expiry", unless a timed source wins.
-          ? null
-          : _clock().add(staleAfter),
+      expires: switch (s.source) {
+        // Keep a direct entry's "no expiry", unless a timed source wins.
+        SightingSource.direct => null,
+        SightingSource.probe => _clock().add(probeStaleAfter),
+        _ => _clock().add(staleAfter),
+      },
     );
     if (changed) _publish();
     _ensureSweeper();

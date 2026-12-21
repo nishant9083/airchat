@@ -46,8 +46,35 @@ class Peers extends Table {
   /// Schema 3.
   DateTimeColumn get pinnedAt => dateTime().nullable()();
 
+  /// Connect to this device automatically whenever it can be reached
+  /// (schema 5). A device is in the chat list because the user opened it or
+  /// it sent a message, so this starts on. See docs/transport/discovery.md.
+  BoolColumn get autoConnect => boolean().withDefault(const Constant(true))();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
+}
+
+/// Addresses a device was reached at (schema 5), so it can be reconnected
+/// to when discovery can't see it: on another subnet, or after a restart.
+///
+/// Not tied to [Peers]: a device can be connected to without being in the
+/// chat list. At most five per device are kept (see `PeerAddressRepository`).
+@DataClassName('PeerAddressRow')
+class PeerAddresses extends Table {
+  TextColumn get peerId => text()();
+  TextColumn get host => text()();
+  IntColumn get port => integer()();
+
+  /// `dialed`: this device connected to it there. `incoming`: it connected
+  /// from there (behind NAT that is the router's address).
+  TextColumn get source => text()();
+
+  /// When a connection at this address last completed its handshake.
+  DateTimeColumn get lastSuccessAt => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {peerId, host, port};
 }
 
 /// The identity key each peer used (trust on first use).

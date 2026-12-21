@@ -99,15 +99,89 @@ be "sent" into a dead socket.
 
 ### Auto-reconnect
 
-`setWanted(peerId, wanted: true)` asks the service to keep a peer
-connected. `ChatService` does this while the peer has queued messages
-(see [storage](../data/storage.md#writing-chatservice)). Whenever a wanted
-peer is sighted (every announce counts), and every 5 seconds through a
-timer, the service connects to it if it isn't connected or connecting, at
-most once every 5 seconds (`reconnectInterval`). The timer uses the peer's
-last known address when discovery doesn't currently list it (see
-[discovery](discovery.md#reconnecting)). `peerConnectedStream` then tells `ChatService` to
-flush the outbox.
+Two sets of peers are kept connected:
+
+- **Wanted** (`setWanted(peerId, wanted: true)`): `ChatService` sets this
+  while the peer has queued messages
+  (see [storage](../data/storage.md#writing-chatservice)), and
+  `ConnectionService` during a call. Retried every 5 seconds
+  (`reconnectInterval`).
+- **Auto-connect**: the chat list's peers with auto-connect on, read from
+  the `PeerAddressBook` (`addressBook`, the database in the app). Retried
+  with `ReconnectBackoff`, and at once on a network change, when discovery
+  starts, when the connection drops, and when the peer appears.
+
+Reconnecting starts with discovery and keeps running when the user
+switches discovery off (`stopDiscovery` leaves it alone); `stopServer`
+stops it. See [discovery](discovery.md#reconnecting).
+
+Each attempt tries the discovered address, then addresses other peers
+reported, then the remembered ones (see
+[discovery](discovery.md#reconnecting)), at most once every 5 seconds per
+peer. Every completed handshake saves its address in the address book,
+except an incoming one through NAT.
+
+**NAT and peer exchange** ([protocol 4.9](protocol.md#49-nat-and-peer-exchange)):
+`CONN_INIT` carries the device's own addresses (`addrs`) and `features`.
+An incoming connection from an address not in `addrs` marks the peer in
+`natPeerIds`. Peers with the `peers` feature are sent `peers_want` (the
+devices this one is looking for) and answer with `peers`; reported
+addresses are kept as hints for 10 minutes.
+`connectNow(peerId)` dials at once whatever the backoff and auto-connect
+setting (contact info → **Try now**).
+`peerConnectedStream` then tells `ChatService` to flush the outbox.
+
+### Handshake time limit
+
+A connection whose handshake hasn't finished after 15 seconds
+(`handshakeTimeout`) is closed, whichever side opened it. Without this, a
+device that accepts connections but never answers held each attempt open
+for ever (keepalive only starts after the handshake), and automatic
+retries piled them up. `connectToAddress` reports a typed address after its
+own 10 seconds first.
+
+### Server self-check
+
+A device whose port accepts connections while AirChat doesn't answer looks
+reachable to everyone but fails every handshake. This was seen on an
+Android phone until AirChat was killed and restarted.
+`checkServerNow` connects to the device's own port on `127.0.0.1` and
+expects the greeting (`CONN_INIT`) within 3 seconds:
+
+- Answered: `serverStatus` is `listening`.
+- Not answered: the server socket is closed and opened again (open
+  connections stay), then checked once more; still silent, the status is
+  `notResponding` and the log asks to restart AirChat.
+- The port couldn't be opened (another app has it): `notListening`; each
+  check tries to open it again.
+
+It runs every minute while the server is up (`selfCheckInterval`), after a
+network change, when discovery starts (app start, back from the
+background), and when the user presses **Check** in Settings or opens the
+troubleshooter.
+
+### Connection log
+
+`connectionLog` (`connection_log.dart`) keeps this run's last 300 events in
+memory for [Settings → Connection log](../features/settings.md#connection-log)
+and contact info:
+
+| Event | Logged when |
+|---|---|
+| `connected` | a handshake completes (address, direction, protocol) |
+| `dropped` | an established connection closes |
+| `failed` | an address can't be reached (with the OS's reason), a typed address doesn't answer or accepts without a greeting, a peer is refused (signature, changed key), or a connection closes before its handshake finished |
+| `network` | this device's addresses change |
+| `server` | the port can't be opened, the self-check restarts the server, and the outcome |
+
+A failure repeated by retries (same peer, same text, among the last 20
+entries) is counted on one entry instead of added again. Closing on
+purpose (a refused peer, a duplicate connection, a typed address that
+already timed out) isn't logged as a failed handshake, nor are the
+self-check's own loopback connections.
+
+`connectingPeerIds` lists peers a connection is being opened to, for the
+*Connecting…* status.
 
 ### Duplicate connections
 
@@ -232,6 +306,14 @@ a second real instance (`LanConnectionService()`):
   fake `CallAudio`.
 - `files/`: the chunk cipher (tampering, wrong position, wrong key, the
   worker), the `FILE_CHUNK` format and `PartialStore`.
+- `auto_connect_test.dart` and `reconnect_backoff_test.dart`: see
+  [discovery](discovery.md#testing).
+- `server_health_test.dart`: the self-check passing, restarting a server
+  that accepts without answering (it then serves peers again), a taken port
+  reported then retried; a silent connection closed by the handshake time
+  limit; connected, dropped and failed entries in the log; *Try now*.
+- `test/transport/connection_log_test.dart`: capacity, repeated failures
+  counted, entries per peer, the exported text.
 
 ## Related
 

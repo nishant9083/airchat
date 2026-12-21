@@ -62,6 +62,21 @@ class $PeersTable extends Peers with TableInfo<$PeersTable, PeerRow> {
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _autoConnectMeta = const VerificationMeta(
+    'autoConnect',
+  );
+  @override
+  late final GeneratedColumn<bool> autoConnect = GeneratedColumn<bool>(
+    'auto_connect',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("auto_connect" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -69,6 +84,7 @@ class $PeersTable extends Peers with TableInfo<$PeersTable, PeerRow> {
     lastSeenAt,
     createdAt,
     pinnedAt,
+    autoConnect,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -121,6 +137,15 @@ class $PeersTable extends Peers with TableInfo<$PeersTable, PeerRow> {
         pinnedAt.isAcceptableOrUnknown(data['pinned_at']!, _pinnedAtMeta),
       );
     }
+    if (data.containsKey('auto_connect')) {
+      context.handle(
+        _autoConnectMeta,
+        autoConnect.isAcceptableOrUnknown(
+          data['auto_connect']!,
+          _autoConnectMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -150,6 +175,10 @@ class $PeersTable extends Peers with TableInfo<$PeersTable, PeerRow> {
         DriftSqlType.dateTime,
         data['${effectivePrefix}pinned_at'],
       ),
+      autoConnect: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}auto_connect'],
+      )!,
     );
   }
 
@@ -169,12 +198,18 @@ class PeerRow extends DataClass implements Insertable<PeerRow> {
   /// When the chat was pinned to the top of the list; null when it isn't.
   /// Schema 3.
   final DateTime? pinnedAt;
+
+  /// Connect to this device automatically whenever it can be reached
+  /// (schema 5). A device is in the chat list because the user opened it or
+  /// it sent a message, so this starts on. See docs/transport/discovery.md.
+  final bool autoConnect;
   const PeerRow({
     required this.id,
     required this.displayName,
     required this.lastSeenAt,
     required this.createdAt,
     this.pinnedAt,
+    required this.autoConnect,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -186,6 +221,7 @@ class PeerRow extends DataClass implements Insertable<PeerRow> {
     if (!nullToAbsent || pinnedAt != null) {
       map['pinned_at'] = Variable<DateTime>(pinnedAt);
     }
+    map['auto_connect'] = Variable<bool>(autoConnect);
     return map;
   }
 
@@ -198,6 +234,7 @@ class PeerRow extends DataClass implements Insertable<PeerRow> {
       pinnedAt: pinnedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(pinnedAt),
+      autoConnect: Value(autoConnect),
     );
   }
 
@@ -212,6 +249,7 @@ class PeerRow extends DataClass implements Insertable<PeerRow> {
       lastSeenAt: serializer.fromJson<DateTime>(json['lastSeenAt']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       pinnedAt: serializer.fromJson<DateTime?>(json['pinnedAt']),
+      autoConnect: serializer.fromJson<bool>(json['autoConnect']),
     );
   }
   @override
@@ -223,6 +261,7 @@ class PeerRow extends DataClass implements Insertable<PeerRow> {
       'lastSeenAt': serializer.toJson<DateTime>(lastSeenAt),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'pinnedAt': serializer.toJson<DateTime?>(pinnedAt),
+      'autoConnect': serializer.toJson<bool>(autoConnect),
     };
   }
 
@@ -232,12 +271,14 @@ class PeerRow extends DataClass implements Insertable<PeerRow> {
     DateTime? lastSeenAt,
     DateTime? createdAt,
     Value<DateTime?> pinnedAt = const Value.absent(),
+    bool? autoConnect,
   }) => PeerRow(
     id: id ?? this.id,
     displayName: displayName ?? this.displayName,
     lastSeenAt: lastSeenAt ?? this.lastSeenAt,
     createdAt: createdAt ?? this.createdAt,
     pinnedAt: pinnedAt.present ? pinnedAt.value : this.pinnedAt,
+    autoConnect: autoConnect ?? this.autoConnect,
   );
   PeerRow copyWithCompanion(PeersCompanion data) {
     return PeerRow(
@@ -250,6 +291,9 @@ class PeerRow extends DataClass implements Insertable<PeerRow> {
           : this.lastSeenAt,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       pinnedAt: data.pinnedAt.present ? data.pinnedAt.value : this.pinnedAt,
+      autoConnect: data.autoConnect.present
+          ? data.autoConnect.value
+          : this.autoConnect,
     );
   }
 
@@ -260,14 +304,21 @@ class PeerRow extends DataClass implements Insertable<PeerRow> {
           ..write('displayName: $displayName, ')
           ..write('lastSeenAt: $lastSeenAt, ')
           ..write('createdAt: $createdAt, ')
-          ..write('pinnedAt: $pinnedAt')
+          ..write('pinnedAt: $pinnedAt, ')
+          ..write('autoConnect: $autoConnect')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, displayName, lastSeenAt, createdAt, pinnedAt);
+  int get hashCode => Object.hash(
+    id,
+    displayName,
+    lastSeenAt,
+    createdAt,
+    pinnedAt,
+    autoConnect,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -276,7 +327,8 @@ class PeerRow extends DataClass implements Insertable<PeerRow> {
           other.displayName == this.displayName &&
           other.lastSeenAt == this.lastSeenAt &&
           other.createdAt == this.createdAt &&
-          other.pinnedAt == this.pinnedAt);
+          other.pinnedAt == this.pinnedAt &&
+          other.autoConnect == this.autoConnect);
 }
 
 class PeersCompanion extends UpdateCompanion<PeerRow> {
@@ -285,6 +337,7 @@ class PeersCompanion extends UpdateCompanion<PeerRow> {
   final Value<DateTime> lastSeenAt;
   final Value<DateTime> createdAt;
   final Value<DateTime?> pinnedAt;
+  final Value<bool> autoConnect;
   final Value<int> rowid;
   const PeersCompanion({
     this.id = const Value.absent(),
@@ -292,6 +345,7 @@ class PeersCompanion extends UpdateCompanion<PeerRow> {
     this.lastSeenAt = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.pinnedAt = const Value.absent(),
+    this.autoConnect = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PeersCompanion.insert({
@@ -300,6 +354,7 @@ class PeersCompanion extends UpdateCompanion<PeerRow> {
     required DateTime lastSeenAt,
     this.createdAt = const Value.absent(),
     this.pinnedAt = const Value.absent(),
+    this.autoConnect = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        displayName = Value(displayName),
@@ -310,6 +365,7 @@ class PeersCompanion extends UpdateCompanion<PeerRow> {
     Expression<DateTime>? lastSeenAt,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? pinnedAt,
+    Expression<bool>? autoConnect,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -318,6 +374,7 @@ class PeersCompanion extends UpdateCompanion<PeerRow> {
       if (lastSeenAt != null) 'last_seen_at': lastSeenAt,
       if (createdAt != null) 'created_at': createdAt,
       if (pinnedAt != null) 'pinned_at': pinnedAt,
+      if (autoConnect != null) 'auto_connect': autoConnect,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -328,6 +385,7 @@ class PeersCompanion extends UpdateCompanion<PeerRow> {
     Value<DateTime>? lastSeenAt,
     Value<DateTime>? createdAt,
     Value<DateTime?>? pinnedAt,
+    Value<bool>? autoConnect,
     Value<int>? rowid,
   }) {
     return PeersCompanion(
@@ -336,6 +394,7 @@ class PeersCompanion extends UpdateCompanion<PeerRow> {
       lastSeenAt: lastSeenAt ?? this.lastSeenAt,
       createdAt: createdAt ?? this.createdAt,
       pinnedAt: pinnedAt ?? this.pinnedAt,
+      autoConnect: autoConnect ?? this.autoConnect,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -358,6 +417,9 @@ class PeersCompanion extends UpdateCompanion<PeerRow> {
     if (pinnedAt.present) {
       map['pinned_at'] = Variable<DateTime>(pinnedAt.value);
     }
+    if (autoConnect.present) {
+      map['auto_connect'] = Variable<bool>(autoConnect.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -372,6 +434,7 @@ class PeersCompanion extends UpdateCompanion<PeerRow> {
           ..write('lastSeenAt: $lastSeenAt, ')
           ..write('createdAt: $createdAt, ')
           ..write('pinnedAt: $pinnedAt, ')
+          ..write('autoConnect: $autoConnect, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2276,6 +2339,376 @@ class PendingActionsCompanion extends UpdateCompanion<PendingActionRow> {
   }
 }
 
+class $PeerAddressesTable extends PeerAddresses
+    with TableInfo<$PeerAddressesTable, PeerAddressRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PeerAddressesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _peerIdMeta = const VerificationMeta('peerId');
+  @override
+  late final GeneratedColumn<String> peerId = GeneratedColumn<String>(
+    'peer_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _hostMeta = const VerificationMeta('host');
+  @override
+  late final GeneratedColumn<String> host = GeneratedColumn<String>(
+    'host',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _portMeta = const VerificationMeta('port');
+  @override
+  late final GeneratedColumn<int> port = GeneratedColumn<int>(
+    'port',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+    'source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _lastSuccessAtMeta = const VerificationMeta(
+    'lastSuccessAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> lastSuccessAt =
+      GeneratedColumn<DateTime>(
+        'last_success_at',
+        aliasedName,
+        false,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: true,
+      );
+  @override
+  List<GeneratedColumn> get $columns => [
+    peerId,
+    host,
+    port,
+    source,
+    lastSuccessAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'peer_addresses';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PeerAddressRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('peer_id')) {
+      context.handle(
+        _peerIdMeta,
+        peerId.isAcceptableOrUnknown(data['peer_id']!, _peerIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_peerIdMeta);
+    }
+    if (data.containsKey('host')) {
+      context.handle(
+        _hostMeta,
+        host.isAcceptableOrUnknown(data['host']!, _hostMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_hostMeta);
+    }
+    if (data.containsKey('port')) {
+      context.handle(
+        _portMeta,
+        port.isAcceptableOrUnknown(data['port']!, _portMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_portMeta);
+    }
+    if (data.containsKey('source')) {
+      context.handle(
+        _sourceMeta,
+        source.isAcceptableOrUnknown(data['source']!, _sourceMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceMeta);
+    }
+    if (data.containsKey('last_success_at')) {
+      context.handle(
+        _lastSuccessAtMeta,
+        lastSuccessAt.isAcceptableOrUnknown(
+          data['last_success_at']!,
+          _lastSuccessAtMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_lastSuccessAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {peerId, host, port};
+  @override
+  PeerAddressRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PeerAddressRow(
+      peerId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}peer_id'],
+      )!,
+      host: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}host'],
+      )!,
+      port: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}port'],
+      )!,
+      source: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source'],
+      )!,
+      lastSuccessAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_success_at'],
+      )!,
+    );
+  }
+
+  @override
+  $PeerAddressesTable createAlias(String alias) {
+    return $PeerAddressesTable(attachedDatabase, alias);
+  }
+}
+
+class PeerAddressRow extends DataClass implements Insertable<PeerAddressRow> {
+  final String peerId;
+  final String host;
+  final int port;
+
+  /// `dialed`: this device connected to it there. `incoming`: it connected
+  /// from there (behind NAT that is the router's address).
+  final String source;
+
+  /// When a connection at this address last completed its handshake.
+  final DateTime lastSuccessAt;
+  const PeerAddressRow({
+    required this.peerId,
+    required this.host,
+    required this.port,
+    required this.source,
+    required this.lastSuccessAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['peer_id'] = Variable<String>(peerId);
+    map['host'] = Variable<String>(host);
+    map['port'] = Variable<int>(port);
+    map['source'] = Variable<String>(source);
+    map['last_success_at'] = Variable<DateTime>(lastSuccessAt);
+    return map;
+  }
+
+  PeerAddressesCompanion toCompanion(bool nullToAbsent) {
+    return PeerAddressesCompanion(
+      peerId: Value(peerId),
+      host: Value(host),
+      port: Value(port),
+      source: Value(source),
+      lastSuccessAt: Value(lastSuccessAt),
+    );
+  }
+
+  factory PeerAddressRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PeerAddressRow(
+      peerId: serializer.fromJson<String>(json['peerId']),
+      host: serializer.fromJson<String>(json['host']),
+      port: serializer.fromJson<int>(json['port']),
+      source: serializer.fromJson<String>(json['source']),
+      lastSuccessAt: serializer.fromJson<DateTime>(json['lastSuccessAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'peerId': serializer.toJson<String>(peerId),
+      'host': serializer.toJson<String>(host),
+      'port': serializer.toJson<int>(port),
+      'source': serializer.toJson<String>(source),
+      'lastSuccessAt': serializer.toJson<DateTime>(lastSuccessAt),
+    };
+  }
+
+  PeerAddressRow copyWith({
+    String? peerId,
+    String? host,
+    int? port,
+    String? source,
+    DateTime? lastSuccessAt,
+  }) => PeerAddressRow(
+    peerId: peerId ?? this.peerId,
+    host: host ?? this.host,
+    port: port ?? this.port,
+    source: source ?? this.source,
+    lastSuccessAt: lastSuccessAt ?? this.lastSuccessAt,
+  );
+  PeerAddressRow copyWithCompanion(PeerAddressesCompanion data) {
+    return PeerAddressRow(
+      peerId: data.peerId.present ? data.peerId.value : this.peerId,
+      host: data.host.present ? data.host.value : this.host,
+      port: data.port.present ? data.port.value : this.port,
+      source: data.source.present ? data.source.value : this.source,
+      lastSuccessAt: data.lastSuccessAt.present
+          ? data.lastSuccessAt.value
+          : this.lastSuccessAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PeerAddressRow(')
+          ..write('peerId: $peerId, ')
+          ..write('host: $host, ')
+          ..write('port: $port, ')
+          ..write('source: $source, ')
+          ..write('lastSuccessAt: $lastSuccessAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(peerId, host, port, source, lastSuccessAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PeerAddressRow &&
+          other.peerId == this.peerId &&
+          other.host == this.host &&
+          other.port == this.port &&
+          other.source == this.source &&
+          other.lastSuccessAt == this.lastSuccessAt);
+}
+
+class PeerAddressesCompanion extends UpdateCompanion<PeerAddressRow> {
+  final Value<String> peerId;
+  final Value<String> host;
+  final Value<int> port;
+  final Value<String> source;
+  final Value<DateTime> lastSuccessAt;
+  final Value<int> rowid;
+  const PeerAddressesCompanion({
+    this.peerId = const Value.absent(),
+    this.host = const Value.absent(),
+    this.port = const Value.absent(),
+    this.source = const Value.absent(),
+    this.lastSuccessAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PeerAddressesCompanion.insert({
+    required String peerId,
+    required String host,
+    required int port,
+    required String source,
+    required DateTime lastSuccessAt,
+    this.rowid = const Value.absent(),
+  }) : peerId = Value(peerId),
+       host = Value(host),
+       port = Value(port),
+       source = Value(source),
+       lastSuccessAt = Value(lastSuccessAt);
+  static Insertable<PeerAddressRow> custom({
+    Expression<String>? peerId,
+    Expression<String>? host,
+    Expression<int>? port,
+    Expression<String>? source,
+    Expression<DateTime>? lastSuccessAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (peerId != null) 'peer_id': peerId,
+      if (host != null) 'host': host,
+      if (port != null) 'port': port,
+      if (source != null) 'source': source,
+      if (lastSuccessAt != null) 'last_success_at': lastSuccessAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PeerAddressesCompanion copyWith({
+    Value<String>? peerId,
+    Value<String>? host,
+    Value<int>? port,
+    Value<String>? source,
+    Value<DateTime>? lastSuccessAt,
+    Value<int>? rowid,
+  }) {
+    return PeerAddressesCompanion(
+      peerId: peerId ?? this.peerId,
+      host: host ?? this.host,
+      port: port ?? this.port,
+      source: source ?? this.source,
+      lastSuccessAt: lastSuccessAt ?? this.lastSuccessAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (peerId.present) {
+      map['peer_id'] = Variable<String>(peerId.value);
+    }
+    if (host.present) {
+      map['host'] = Variable<String>(host.value);
+    }
+    if (port.present) {
+      map['port'] = Variable<int>(port.value);
+    }
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (lastSuccessAt.present) {
+      map['last_success_at'] = Variable<DateTime>(lastSuccessAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PeerAddressesCompanion(')
+          ..write('peerId: $peerId, ')
+          ..write('host: $host, ')
+          ..write('port: $port, ')
+          ..write('source: $source, ')
+          ..write('lastSuccessAt: $lastSuccessAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -2283,6 +2716,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $MessagesTable messages = $MessagesTable(this);
   late final $PeerIdentitiesTable peerIdentities = $PeerIdentitiesTable(this);
   late final $PendingActionsTable pendingActions = $PendingActionsTable(this);
+  late final $PeerAddressesTable peerAddresses = $PeerAddressesTable(this);
   late final Index messagesByPeerTime = Index(
     'messages_by_peer_time',
     'CREATE INDEX messages_by_peer_time ON messages (peer_id, created_at)',
@@ -2296,6 +2730,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     messages,
     peerIdentities,
     pendingActions,
+    peerAddresses,
     messagesByPeerTime,
   ];
   @override
@@ -2324,6 +2759,7 @@ typedef $$PeersTableCreateCompanionBuilder =
       required DateTime lastSeenAt,
       Value<DateTime> createdAt,
       Value<DateTime?> pinnedAt,
+      Value<bool> autoConnect,
       Value<int> rowid,
     });
 typedef $$PeersTableUpdateCompanionBuilder =
@@ -2333,6 +2769,7 @@ typedef $$PeersTableUpdateCompanionBuilder =
       Value<DateTime> lastSeenAt,
       Value<DateTime> createdAt,
       Value<DateTime?> pinnedAt,
+      Value<bool> autoConnect,
       Value<int> rowid,
     });
 
@@ -2407,6 +2844,11 @@ class $$PeersTableFilterComposer extends Composer<_$AppDatabase, $PeersTable> {
 
   ColumnFilters<DateTime> get pinnedAt => $composableBuilder(
     column: $table.pinnedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get autoConnect => $composableBuilder(
+    column: $table.autoConnect,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2494,6 +2936,11 @@ class $$PeersTableOrderingComposer
     column: $table.pinnedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get autoConnect => $composableBuilder(
+    column: $table.autoConnect,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$PeersTableAnnotationComposer
@@ -2523,6 +2970,11 @@ class $$PeersTableAnnotationComposer
 
   GeneratedColumn<DateTime> get pinnedAt =>
       $composableBuilder(column: $table.pinnedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get autoConnect => $composableBuilder(
+    column: $table.autoConnect,
+    builder: (column) => column,
+  );
 
   Expression<T> messagesRefs<T extends Object>(
     Expression<T> Function($$MessagesTableAnnotationComposer a) f,
@@ -2608,6 +3060,7 @@ class $$PeersTableTableManager
                 Value<DateTime> lastSeenAt = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime?> pinnedAt = const Value.absent(),
+                Value<bool> autoConnect = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PeersCompanion(
                 id: id,
@@ -2615,6 +3068,7 @@ class $$PeersTableTableManager
                 lastSeenAt: lastSeenAt,
                 createdAt: createdAt,
                 pinnedAt: pinnedAt,
+                autoConnect: autoConnect,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -2624,6 +3078,7 @@ class $$PeersTableTableManager
                 required DateTime lastSeenAt,
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime?> pinnedAt = const Value.absent(),
+                Value<bool> autoConnect = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PeersCompanion.insert(
                 id: id,
@@ -2631,6 +3086,7 @@ class $$PeersTableTableManager
                 lastSeenAt: lastSeenAt,
                 createdAt: createdAt,
                 pinnedAt: pinnedAt,
+                autoConnect: autoConnect,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -3868,6 +4324,217 @@ typedef $$PendingActionsTableProcessedTableManager =
       PendingActionRow,
       PrefetchHooks Function({bool peerId})
     >;
+typedef $$PeerAddressesTableCreateCompanionBuilder =
+    PeerAddressesCompanion Function({
+      required String peerId,
+      required String host,
+      required int port,
+      required String source,
+      required DateTime lastSuccessAt,
+      Value<int> rowid,
+    });
+typedef $$PeerAddressesTableUpdateCompanionBuilder =
+    PeerAddressesCompanion Function({
+      Value<String> peerId,
+      Value<String> host,
+      Value<int> port,
+      Value<String> source,
+      Value<DateTime> lastSuccessAt,
+      Value<int> rowid,
+    });
+
+class $$PeerAddressesTableFilterComposer
+    extends Composer<_$AppDatabase, $PeerAddressesTable> {
+  $$PeerAddressesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get peerId => $composableBuilder(
+    column: $table.peerId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get host => $composableBuilder(
+    column: $table.host,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get port => $composableBuilder(
+    column: $table.port,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastSuccessAt => $composableBuilder(
+    column: $table.lastSuccessAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PeerAddressesTableOrderingComposer
+    extends Composer<_$AppDatabase, $PeerAddressesTable> {
+  $$PeerAddressesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get peerId => $composableBuilder(
+    column: $table.peerId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get host => $composableBuilder(
+    column: $table.host,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get port => $composableBuilder(
+    column: $table.port,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastSuccessAt => $composableBuilder(
+    column: $table.lastSuccessAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PeerAddressesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PeerAddressesTable> {
+  $$PeerAddressesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get peerId =>
+      $composableBuilder(column: $table.peerId, builder: (column) => column);
+
+  GeneratedColumn<String> get host =>
+      $composableBuilder(column: $table.host, builder: (column) => column);
+
+  GeneratedColumn<int> get port =>
+      $composableBuilder(column: $table.port, builder: (column) => column);
+
+  GeneratedColumn<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get lastSuccessAt => $composableBuilder(
+    column: $table.lastSuccessAt,
+    builder: (column) => column,
+  );
+}
+
+class $$PeerAddressesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PeerAddressesTable,
+          PeerAddressRow,
+          $$PeerAddressesTableFilterComposer,
+          $$PeerAddressesTableOrderingComposer,
+          $$PeerAddressesTableAnnotationComposer,
+          $$PeerAddressesTableCreateCompanionBuilder,
+          $$PeerAddressesTableUpdateCompanionBuilder,
+          (
+            PeerAddressRow,
+            BaseReferences<_$AppDatabase, $PeerAddressesTable, PeerAddressRow>,
+          ),
+          PeerAddressRow,
+          PrefetchHooks Function()
+        > {
+  $$PeerAddressesTableTableManager(_$AppDatabase db, $PeerAddressesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PeerAddressesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PeerAddressesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PeerAddressesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> peerId = const Value.absent(),
+                Value<String> host = const Value.absent(),
+                Value<int> port = const Value.absent(),
+                Value<String> source = const Value.absent(),
+                Value<DateTime> lastSuccessAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PeerAddressesCompanion(
+                peerId: peerId,
+                host: host,
+                port: port,
+                source: source,
+                lastSuccessAt: lastSuccessAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String peerId,
+                required String host,
+                required int port,
+                required String source,
+                required DateTime lastSuccessAt,
+                Value<int> rowid = const Value.absent(),
+              }) => PeerAddressesCompanion.insert(
+                peerId: peerId,
+                host: host,
+                port: port,
+                source: source,
+                lastSuccessAt: lastSuccessAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PeerAddressesTable, PeerAddressRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $PeerAddressesTable,
+                    PeerAddressRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PeerAddressesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PeerAddressesTable,
+      PeerAddressRow,
+      $$PeerAddressesTableFilterComposer,
+      $$PeerAddressesTableOrderingComposer,
+      $$PeerAddressesTableAnnotationComposer,
+      $$PeerAddressesTableCreateCompanionBuilder,
+      $$PeerAddressesTableUpdateCompanionBuilder,
+      (
+        PeerAddressRow,
+        BaseReferences<_$AppDatabase, $PeerAddressesTable, PeerAddressRow>,
+      ),
+      PeerAddressRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -3880,4 +4547,6 @@ class $AppDatabaseManager {
       $$PeerIdentitiesTableTableManager(_db, _db.peerIdentities);
   $$PendingActionsTableTableManager get pendingActions =>
       $$PendingActionsTableTableManager(_db, _db.pendingActions);
+  $$PeerAddressesTableTableManager get peerAddresses =>
+      $$PeerAddressesTableTableManager(_db, _db.peerAddresses);
 }

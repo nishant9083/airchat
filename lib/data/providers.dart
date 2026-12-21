@@ -3,6 +3,7 @@ import 'package:airchat/data/chat_service.dart';
 import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/repositories/identity_repository.dart';
 import 'package:airchat/data/repositories/message_repository.dart';
+import 'package:airchat/data/repositories/peer_address_repository.dart';
 import 'package:airchat/data/repositories/peer_repository.dart';
 import 'package:airchat/data/transfer_meter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -92,6 +93,17 @@ final transferRateProvider = StreamProvider.autoDispose
     });
 
 /// One stored peer, or null if we have never talked to them.
+final peerAddressRepositoryProvider = Provider<PeerAddressRepository>(
+  (ref) => PeerAddressRepository(ref.watch(appDatabaseProvider)),
+);
+
+/// Addresses a device was reached at, most recent first (contact info).
+final peerAddressesProvider =
+    StreamProvider.family<List<PeerAddressRow>, String>(
+      (ref, peerId) =>
+          ref.watch(peerAddressRepositoryProvider).watchForPeer(peerId),
+    );
+
 final peerProvider = StreamProvider.family<PeerRow?, String>(
   (ref, id) => ref.watch(peerRepositoryProvider).watch(id),
 );

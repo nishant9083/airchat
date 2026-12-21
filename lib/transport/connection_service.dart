@@ -4,8 +4,11 @@ import 'package:airchat/core/crypto/device_identity.dart';
 import 'package:airchat/core/logging/log.dart';
 import 'package:airchat/core/storage/hive_boxes.dart';
 import 'package:airchat/transport/calls/call_media.dart';
+import 'package:airchat/transport/connection_log.dart';
+import 'package:airchat/transport/lan/discovery/address_range.dart';
 import 'package:airchat/transport/lan/lan_connection_service.dart';
 import 'package:airchat/transport/lan/lan_peer.dart';
+import 'package:airchat/transport/peer_address_book.dart';
 import 'package:airchat/transport/peer_trust.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -96,9 +99,23 @@ class ConnectionService {
       ..trust = trust;
   }
 
+  /// Where peers to connect to automatically, and their remembered
+  /// addresses, are kept. Call before discovery starts.
+  void configureAddressBook(PeerAddressBook book) => lan.addressBook = book;
+
+  /// Whether missing contacts are looked for by probing the blocks they
+  /// were last seen in (Settings → Connection).
+  static bool get searchKnownRanges =>
+      HiveBoxes.settingsBox.get(
+            SettingsKeys.searchKnownRanges,
+            defaultValue: true,
+          )
+          as bool;
+
   /// Starts discovery with the user id, name and port from settings.
   Future<void> startDiscovery() {
     final settings = HiveBoxes.settingsBox;
+    lan.autoProbeEnabled = () => searchKnownRanges;
     return lan.startService(
       userId: settings.get(SettingsKeys.userId) as String,
       name:
@@ -123,6 +140,32 @@ class ConnectionService {
   /// Ids of peers with an open, encrypted connection.
   ValueListenable<Set<String>> get connectedPeerIds => lan.connectedPeerIds;
 
+  /// Ids of peers a connection is being opened to right now.
+  ValueListenable<Set<String>> get connectingPeerIds => lan.connectingPeerIds;
+
+  /// Peers whose last connection came through NAT: only they can connect.
+  ValueListenable<Set<String>> get natPeerIds => lan.natPeerIds;
+
+  /// Recent connection events (Settings → Connection log, contact info).
+  ConnectionLog get connectionLog => lan.connectionLog;
+
+  /// Whether this device can receive connections.
+  ValueListenable<ServerStatus> get serverStatus => lan.serverStatus;
+
+  /// Checks now that other devices can connect to this one, repairing the
+  /// server if it stopped answering. See
+  /// [LanConnectionService.checkServerNow].
+  Future<ServerStatus> checkServerNow() => lan.checkServerNow();
+
+  /// The manual scan running or last run.
+  ValueListenable<ScanProgress?> get scan => lan.scan;
+
+  /// Probes every address of [range] ("Scan network range"). See
+  /// [LanConnectionService.scanRange].
+  Future<void> scanRange(AddressRange range) => lan.scanRange(range);
+
+  void cancelScan() => lan.cancelScan();
+
   /// The display name a discovered peer announces, if it is on the network.
   String? peerName(String userId) =>
       _find(lan.discoveredPeers.value, userId)?.name;
@@ -132,6 +175,10 @@ class ConnectionService {
     final peer = _find(lan.discoveredPeers.value, userId);
     if (peer != null) await lan.connectToPeer(peer);
   }
+
+  /// Tries [userId] now at its discovered and remembered addresses (the
+  /// user pressed *Try now*).
+  void connectNow(String userId) => lan.connectNow(userId);
 
   /// Connects to a device by IP address and port; completes with its
   /// userId. See [LanConnectionService.connectToAddress].

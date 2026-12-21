@@ -669,9 +669,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
         (ref.watch(typingProvider(_peerId)).value ?? false);
     final status = typing
         ? 'typing…'
-        : presence == Presence.offline && peer != null
-        ? formatLastSeen(peer.lastSeenAt)
-        : presence.label;
+        : ref
+              .watch(connectionStateProvider)
+              .statusOf(_peerId, lastSeenAt: peer?.lastSeenAt);
     return AppBar(
       titleSpacing: 0,
       title: InkWell(

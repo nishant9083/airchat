@@ -610,10 +610,28 @@ the speed isn't needed at chat sizes.
 
 ## Contact info
 
-Avatar, name and presence or last seen; the **Security code** row (not
-exchanged yet, not verified, verified, or changed); then the chat's photos
-and videos in a grid and its files in a list, each opening like they do in
-the chat. On large windows it is a third pane beside the chat (tapping the
+Avatar, name and status (connected, on this network, *Connecting…* while
+an attempt runs, or last seen); the **Security code** row (not exchanged
+yet, not verified, verified, or changed); the **Connection** section
+(`contact_connection.dart`); then the chat's photos and videos in a grid
+and its files in a list, each opening like they do in the chat.
+
+**Connection:**
+
+- **Connect automatically** (`peers.auto_connect`, on by default):
+  reconnect to this device by itself whenever it can be reached, also
+  after a network change and on another subnet. Off, AirChat only connects
+  when there is something to send, during a call, or when the user opens
+  it from Nearby. See [discovery](../transport/discovery.md#reconnecting).
+- **Behind a router**, shown when the device's last connection came
+  through NAT: this device can't dial it, it connects here by itself.
+- **Known addresses**: where the device was reached (up to five, latest
+  first, marked when the device connected to us), and **Try now**, which
+  dials them at once whatever the backoff.
+- **Recently**: the last three [connection log](settings.md#connection-log)
+  entries about this device.
+
+The chat header uses the same status line (`ConnectionStateProvider.statusOf`). On large windows it is a third pane beside the chat (tapping the
 name or ⋮ → *Contact info* toggles it); otherwise it opens as its own page
 (`/contact/<peerId>`).
 

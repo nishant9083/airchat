@@ -4,6 +4,7 @@ import 'package:airchat/app/router.dart';
 import 'package:airchat/app/theme/app_theme.dart';
 import 'package:airchat/core/storage/hive_boxes.dart';
 import 'package:airchat/features/settings/settings_screen.dart';
+import 'package:airchat/transport/connection_log.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:airchat/transport/lan/lan_connection_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -127,6 +128,29 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('Asha K'), findsOneWidget);
+  });
+
+  testWidgets('the connection section says whether this device can be '
+      'reached, and opens the log', (tester) async {
+    connection.lan
+      ..tcpPort = 40402
+      ..serverStatus.value = ServerStatus.notResponding;
+    connection.connectionLog.add(
+      ConnectionEvent.failed,
+      'Could not reach Bob at 192.168.0.116:40402 (No route to host)',
+      peerId: 'bob',
+    );
+    await pumpSettings(tester, phone, at: '/settings/connection');
+    expect(find.text('Receiving connections'), findsOneWidget);
+    expect(find.textContaining('Not answering'), findsOneWidget);
+
+    await tester.tap(find.text('Connection log'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Could not reach Bob'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Clear'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nothing yet'), findsOneWidget);
   });
 
   testWidgets('an unknown section goes to the main page', (tester) async {

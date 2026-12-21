@@ -9,6 +9,7 @@ import 'package:airchat/features/home/troubleshoot_page.dart';
 import 'package:airchat/features/onboarding/welcome_page.dart';
 import 'package:airchat/features/qr/contact_code.dart';
 import 'package:airchat/features/qr/scan_page.dart';
+import 'package:airchat/features/settings/connection_log_page.dart';
 import 'package:airchat/features/settings/settings_screen.dart';
 import 'package:airchat/features/share/share_page.dart';
 import 'package:airchat/features/share/shared_content.dart';
@@ -50,6 +51,9 @@ abstract final class AppRoutes {
 
   /// Why other devices may not show up, with live checks.
   static const troubleshoot = '/troubleshoot';
+
+  /// This run's connection events (Settings → Connection).
+  static const connectionLog = '/connection-log';
 
   /// The camera, scanning another device's QR code. Pops with a
   /// [ContactCode].
@@ -121,6 +125,10 @@ GoRouter createRouter({
       builder: (_, _) => const TroubleshootPage(),
     ),
     GoRoute(path: AppRoutes.home, builder: (_, _) => const HomeScreen()),
+    GoRoute(
+      path: AppRoutes.connectionLog,
+      builder: (_, _) => const ConnectionLogPage(),
+    ),
     GoRoute(
       path: AppRoutes.settings,
       builder: (_, _) => const SettingsScreen(),
@@ -218,6 +226,9 @@ extension AppNavigation on BuildContext {
 
   /// The "can't see a device?" helper.
   Future<void> openTroubleshooter() => push(AppRoutes.troubleshoot);
+
+  /// The connection log.
+  Future<void> openConnectionLog() => push(AppRoutes.connectionLog);
 
   /// Everything shared in the chat with [peerId].
   Future<void> openGallery(String peerId) => push(AppRoutes.galleryOf(peerId));

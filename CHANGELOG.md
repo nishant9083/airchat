@@ -169,9 +169,30 @@ calls). Features marked *updated devices* need this version on both sides.
   Linux show their code for a phone to scan.
 - **"Can't see a device?"** helper under Nearby, with live checks of this
   device, things to check on both, and ways to connect directly.
+- **Devices you've talked to reconnect by themselves**, without waiting
+  for you to send something: when they show up, after a Wi-Fi change or
+  drop, and on another subnet of a large network where discovery can't
+  see them, and also with discovery switched off. AirChat remembers the
+  addresses it reached each device at, also across restarts. When both devices moved, one you're connected to
+  can tell each where the other is now. Contact info says when a device
+  is behind a router and has to connect to you.
+- **Scan network range** (Settings → Connection, "Can't see a device?"):
+  find AirChat devices on other parts of a large network by asking a
+  range of addresses, such as `10.20.0.0/22`. AirChat also looks for a
+  contact it can't reach around the address it was last seen at (can be
+  turned off).
+- **See why a device doesn't connect.** Contact info shows whether
+  AirChat reconnects to it by itself (switch it off per contact), the
+  addresses it was reached at with **Try now**, and what happened lately.
+  Settings → Connection has a **connection log** of connections, failed
+  attempts and network changes, to copy into a problem report.
+- **AirChat checks that other devices can reach it.** If it stops
+  answering connections it restarts its server by itself; Settings →
+  Connection and "Can't see a device?" say when this device can't be
+  reached and what to do.
 - Discovery uses every network interface (a VPN or virtual adapter no
   longer hides the Wi-Fi) and follows network changes without restarting
-  the app.
+  the app, including moving to another subnet on the same Wi-Fi.
 - Devices that leave without saying goodbye disappear from the list after
   10 seconds; a connection to a device that vanished (Wi-Fi off, sleep) is
   detected within 45 seconds. A device found two ways is listed once.

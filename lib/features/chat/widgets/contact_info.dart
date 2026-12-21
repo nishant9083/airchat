@@ -5,6 +5,7 @@ import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/providers.dart';
 import 'package:airchat/features/chat/gallery/chat_gallery_page.dart';
 import 'package:airchat/features/chat/open_attachment.dart';
+import 'package:airchat/features/chat/widgets/contact_connection.dart';
 import 'package:airchat/features/chat/widgets/media_tile.dart';
 import 'package:airchat/features/chat/widgets/message_bubble.dart';
 import 'package:airchat/features/chat/widgets/security_code_dialog.dart';
@@ -84,9 +85,7 @@ class ContactInfo extends ConsumerWidget {
                 ),
                 const SizedBox(height: Spacing.xs),
                 Text(
-                  presence == Presence.offline && peer != null
-                      ? formatLastSeen(peer.lastSeenAt)
-                      : presence.label,
+                  conn.statusOf(peerId, lastSeenAt: peer?.lastSeenAt),
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -113,6 +112,9 @@ class ContactInfo extends ConsumerWidget {
                 showSecurityCodeDialog(context, peerId: peerId, name: name),
           ),
         ),
+        const SliverToBoxAdapter(child: Divider()),
+        const _Header(title: 'Connection', count: 0),
+        SliverToBoxAdapter(child: ContactConnection(peerId: peerId)),
         const SliverToBoxAdapter(child: Divider()),
         _Header(title: 'Photos and videos', count: media.length),
         if (media.isEmpty)

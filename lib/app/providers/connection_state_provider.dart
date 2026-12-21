@@ -1,3 +1,4 @@
+import 'package:airchat/shared/format/time_format.dart';
 import 'package:airchat/shared/widgets/peer_avatar.dart';
 import 'package:airchat/transport/connection_service.dart';
 import 'package:airchat/transport/lan/lan_peer.dart';
@@ -15,6 +16,8 @@ class ConnectionStateProvider extends ChangeNotifier {
   ConnectionStateProvider(this._connection) {
     _connection.connectedPeerIds.addListener(notifyListeners);
     _connection.discoveredPeers.addListener(notifyListeners);
+    _connection.connectingPeerIds.addListener(notifyListeners);
+    _connection.natPeerIds.addListener(notifyListeners);
   }
 
   final ConnectionService _connection;
@@ -23,6 +26,8 @@ class ConnectionStateProvider extends ChangeNotifier {
   void dispose() {
     _connection.connectedPeerIds.removeListener(notifyListeners);
     _connection.discoveredPeers.removeListener(notifyListeners);
+    _connection.connectingPeerIds.removeListener(notifyListeners);
+    _connection.natPeerIds.removeListener(notifyListeners);
     super.dispose();
   }
 
@@ -37,6 +42,15 @@ class ConnectionStateProvider extends ChangeNotifier {
   };
 
   List<LanPeer> get connectedPeers => _connection.lan.connectedPeers;
+
+  /// Whether a connection to [peerId] is being opened right now.
+  bool isConnecting(String peerId) =>
+      _connection.connectingPeerIds.value.contains(peerId);
+
+  /// Whether [peerId] last connected through NAT: this device can't dial it,
+  /// it has to connect here.
+  bool isBehindNat(String peerId) =>
+      _connection.natPeerIds.value.contains(peerId);
 
   void setAppState(AppLifecycleState state) {
     appState = state;
@@ -62,5 +76,18 @@ extension PresenceOf on ConnectionStateProvider {
     }
     if (discovered.containsKey(peerId)) return Presence.available;
     return Presence.offline;
+  }
+
+  /// One line about [peerId]'s connection for headers: Connected, On this
+  /// network, Connecting… (an attempt is running) or Last seen ….
+  String statusOf(String peerId, {DateTime? lastSeenAt}) {
+    final presence = presenceOf(peerId);
+    if (presence != Presence.connected && isConnecting(peerId)) {
+      return 'Connecting…';
+    }
+    if (presence == Presence.offline && lastSeenAt != null) {
+      return formatLastSeen(lastSeenAt);
+    }
+    return presence.label;
   }
 }

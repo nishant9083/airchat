@@ -49,6 +49,7 @@ anything changes.
 | `last_seen_at` | datetime | last message, file or call |
 | `created_at` | datetime | default now |
 | `pinned_at` | datetime, nullable | when the chat was pinned to the top of the list; null when it isn't (schema 3). At most `ChatService.maxPinned` (3) are pinned |
+| `auto_connect` | bool, default true | connect to this device by itself whenever it can be reached (schema 5); see [discovery](../transport/discovery.md#reconnecting) |
 
 ### `peer_identities`
 
@@ -95,6 +96,21 @@ were timestamps, so two peers can produce the same id. New ids are
 Messages are ordered by `created_at`, then by insertion order (`rowid`),
 because Drift stores datetimes with one-second precision.
 
+### `peer_addresses`
+
+Addresses devices were reached at, for reconnecting when discovery can't
+see them (schema 5). Not tied to `peers`: a device can be connected to
+without being in the chat list. `PeerAddressRepository` keeps the five
+most recent per device.
+
+| Column | Type | Notes |
+|---|---|---|
+| `peer_id` | text | primary key with `host` and `port` |
+| `host` | text | IP address |
+| `port` | int | the device's TCP server port |
+| `source` | text | `dialed` (this device connected there) or `incoming` (the device connected from there; with NAT, the router's address) |
+| `last_success_at` | datetime | last completed handshake there |
+
 ### `pending_actions`
 
 Reactions, edits and deletions for a peer that is not connected (schema 2).
@@ -126,6 +142,7 @@ The M2 plan listed both. They turned out unnecessary:
 | 2 | M3: reply, edit, delete and reaction columns on `messages`; `pending_actions` |
 | 3 | Pinned chats: `peers.pinned_at` |
 | 4 | Video calls in the call log: `messages.call_video` |
+| 5 | Reconnecting known devices: `peers.auto_connect` (existing chats on), `peer_addresses` |
 
 ### Delivery
 

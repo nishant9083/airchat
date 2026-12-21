@@ -17,11 +17,13 @@ import 'package:airchat/core/storage/storage_paths.dart';
 import 'package:airchat/data/chat_service.dart';
 import 'package:airchat/data/connection_service_transport.dart';
 import 'package:airchat/data/db/app_database.dart';
+import 'package:airchat/data/db_peer_address_book.dart';
 import 'package:airchat/data/db_peer_trust.dart';
 import 'package:airchat/data/legacy/hive_importer.dart';
 import 'package:airchat/data/providers.dart';
 import 'package:airchat/data/repositories/identity_repository.dart';
 import 'package:airchat/data/repositories/message_repository.dart';
+import 'package:airchat/data/repositories/peer_address_repository.dart';
 import 'package:airchat/data/repositories/peer_repository.dart';
 import 'package:airchat/features/chat/media_editor/photo_export.dart';
 import 'package:airchat/features/share/share_inbox.dart';
@@ -89,6 +91,12 @@ Future<ProviderContainer> bootstrap([List<String> args = const []]) async {
         identities: IdentityRepository(db),
         peers: PeerRepository(db),
         messages: MessageRepository(db),
+      ),
+    )
+    ..configureAddressBook(
+      DbPeerAddressBook(
+        peers: PeerRepository(db),
+        addresses: PeerAddressRepository(db),
       ),
     );
 

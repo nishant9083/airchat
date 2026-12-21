@@ -25,7 +25,12 @@ class Announcement {
 /// Every [interval] it sends `{"type":"discovery","userId","name","port"}`
 /// to the broadcast address of **each** network interface, plus the limited
 /// broadcast address `255.255.255.255`. On [stop] it sends `"off"` so others
-/// drop it at once. See `docs/transport/protocol.md`.
+/// drop it at once.
+///
+/// Routers don't pass broadcasts, but they do pass unicast: [probe] sends
+/// `{"type":"probe",...}` to one address, and a device that hears it answers
+/// the sender alone with `{"type":"here",...}` (at most [maxRepliesPerSecond]
+/// answers a second). See `docs/transport/protocol.md`.
 class UdpDiscovery {
   UdpDiscovery({
     this.port = 40401,
@@ -41,6 +46,12 @@ class UdpDiscovery {
   Timer? _timer;
   Announcement? _me;
   List<InternetAddress> _currentTargets = const [];
+
+  /// Answers to probes are capped, so this device can't be used to flood
+  /// another one.
+  static const int maxRepliesPerSecond = 20;
+  int _replies = 0;
+  DateTime _replyWindow = DateTime.fromMillisecondsSinceEpoch(0);
 
   final _sightings = StreamController<PeerSighting>.broadcast();
   final _departures = StreamController<String>.broadcast();
@@ -90,11 +101,23 @@ class UdpDiscovery {
     _socket = null;
   }
 
-  void _send(String type) {
+  /// Sends a probe to [address]. Returns false if discovery isn't running
+  /// or the packet couldn't be sent (no route).
+  bool probe(InternetAddress address) {
     final socket = _socket;
+    final bytes = _packet('probe');
+    if (socket == null || bytes == null) return false;
+    try {
+      return socket.send(bytes, address, port) > 0;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  List<int>? _packet(String type) {
     final me = _me;
-    if (socket == null || me == null) return;
-    final bytes = utf8.encode(
+    if (me == null) return null;
+    return utf8.encode(
       jsonEncode({
         'type': type,
         'userId': me.userId,
@@ -102,6 +125,12 @@ class UdpDiscovery {
         'port': me.tcpPort,
       }),
     );
+  }
+
+  void _send(String type) {
+    final socket = _socket;
+    final bytes = _packet(type);
+    if (socket == null || bytes == null) return;
     for (final target in _currentTargets) {
       try {
         socket.send(bytes, target, port);
@@ -125,8 +154,39 @@ class UdpDiscovery {
         _departures.add(userId);
       case (_, final PeerSighting s):
         _sightings.add(s);
+        if (s.source == SightingSource.probe &&
+            packetType(datagram.data) == 'probe') {
+          _reply(datagram.address, datagram.port);
+        }
       case null:
         break;
+    }
+  }
+
+  void _reply(InternetAddress to, int toPort) {
+    final now = DateTime.now();
+    if (now.difference(_replyWindow) >= const Duration(seconds: 1)) {
+      _replyWindow = now;
+      _replies = 0;
+    }
+    if (++_replies > maxRepliesPerSecond) return;
+    final bytes = _packet('here');
+    if (bytes == null) return;
+    try {
+      _socket?.send(bytes, to, toPort);
+    } catch (e) {
+      log('Answering a probe from ${to.address} failed: $e');
+    }
+  }
+
+  /// The `type` of a discovery datagram, or null if it isn't one.
+  @visibleForTesting
+  static String? packetType(List<int> data) {
+    try {
+      final map = jsonDecode(utf8.decode(data));
+      return map is Map && map['type'] is String ? map['type'] as String : null;
+    } catch (_) {
+      return null;
     }
   }
 
@@ -149,7 +209,7 @@ class UdpDiscovery {
       switch (map['type']) {
         case 'off':
           return (userId, null);
-        case 'discovery':
+        case 'discovery' || 'probe' || 'here':
           final name = map['name'];
           final port = map['port'];
           if (name is! String || port is! int || port <= 0 || port > 65535) {
@@ -162,7 +222,9 @@ class UdpDiscovery {
               name: name,
               host: from,
               port: port,
-              source: SightingSource.broadcast,
+              source: map['type'] == 'discovery'
+                  ? SightingSource.broadcast
+                  : SightingSource.probe,
             ),
           );
       }

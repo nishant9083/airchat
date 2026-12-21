@@ -56,6 +56,21 @@ class PeerRepository {
         PeersCompanion(pinnedAt: Value(pinned ? DateTime.now() : null)),
       );
 
+  /// Ids of the chats whose device is connected to automatically, now and
+  /// after every change.
+  Stream<Set<String>> watchAutoConnectIds() =>
+      (_db.selectOnly(_db.peers)
+            ..addColumns([_db.peers.id])
+            ..where(_db.peers.autoConnect.equals(true)))
+          .watch()
+          .map((rows) => {for (final r in rows) r.read(_db.peers.id)!});
+
+  /// Turns connecting to [id]'s device automatically on or off.
+  Future<void> setAutoConnect(String id, {required bool on}) =>
+      (_db.update(_db.peers)..where((p) => p.id.equals(id))).write(
+        PeersCompanion(autoConnect: Value(on)),
+      );
+
   /// Deletes a peer and, through the foreign key, all their messages.
   Future<void> delete(String id) =>
       (_db.delete(_db.peers)..where((p) => p.id.equals(id))).go();

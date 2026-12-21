@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:airchat/data/db/app_database.dart';
 import 'package:airchat/data/repositories/message_repository.dart';
+import 'package:airchat/data/repositories/peer_address_repository.dart';
 import 'package:airchat/data/repositories/peer_repository.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
@@ -24,7 +25,7 @@ void main() {
   tearDown(() => dir.delete(recursive: true));
 
   /// Writes a schema 2 database with Bob and one message: today's schema
-  /// with the schema 3 and 4 additions taken out again.
+  /// with the schema 3–5 additions taken out again.
   Future<void> writeSchema2() async {
     final db = AppDatabase(NativeDatabase(file));
     await db.customStatement(
@@ -37,12 +38,14 @@ void main() {
     );
     await db.customStatement('ALTER TABLE peers DROP COLUMN pinned_at');
     await db.customStatement('ALTER TABLE messages DROP COLUMN call_video');
+    await db.customStatement('ALTER TABLE peers DROP COLUMN auto_connect');
+    await db.customStatement('DROP TABLE peer_addresses');
     await db.customStatement('PRAGMA user_version = 2');
     await db.close();
   }
 
   /// Writes a schema 1 database with one message: today's schema with the
-  /// schema 2–4 additions taken out again.
+  /// schema 2–5 additions taken out again.
   Future<void> writeSchema1() async {
     final db = AppDatabase(NativeDatabase(file));
     await db.customStatement(
@@ -65,6 +68,8 @@ void main() {
     await db.customStatement('DROP TABLE pending_actions');
     await db.customStatement('ALTER TABLE peers DROP COLUMN pinned_at');
     await db.customStatement('ALTER TABLE messages DROP COLUMN call_video');
+    await db.customStatement('ALTER TABLE peers DROP COLUMN auto_connect');
+    await db.customStatement('DROP TABLE peer_addresses');
     await db.customStatement('PRAGMA user_version = 1');
     await db.close();
   }
@@ -117,6 +122,8 @@ void main() {
       "'Outgoing', 0, 'sent', 1, '01:05')",
     );
     await db.customStatement('ALTER TABLE messages DROP COLUMN call_video');
+    await db.customStatement('ALTER TABLE peers DROP COLUMN auto_connect');
+    await db.customStatement('DROP TABLE peer_addresses');
     await db.customStatement('PRAGMA user_version = 3');
     await db.close();
   }
@@ -128,6 +135,40 @@ void main() {
     final old = (await MessageRepository(db).find('bob', 'c1'))!;
     expect(old.callDuration, '01:05');
     expect(old.callVideo, isFalse);
+    final version = await db.customSelect('PRAGMA user_version').getSingle();
+    expect(version.data.values.single, db.schemaVersion);
+  });
+
+  /// Writes a schema 4 database with Bob: today's schema without the
+  /// schema 5 additions.
+  Future<void> writeSchema4() async {
+    final db = AppDatabase(NativeDatabase(file));
+    await db.customStatement(
+      "INSERT INTO peers (id, display_name, last_seen_at) VALUES ('bob', 'Bob', 0)",
+    );
+    await db.customStatement('ALTER TABLE peers DROP COLUMN auto_connect');
+    await db.customStatement('DROP TABLE peer_addresses');
+    await db.customStatement('PRAGMA user_version = 4');
+    await db.close();
+  }
+
+  test('schema 4 → 5: existing chats auto-connect, addresses can be '
+      'remembered', () async {
+    await writeSchema4();
+    final db = AppDatabase(NativeDatabase(file));
+    addTearDown(db.close);
+    expect((await PeerRepository(db).find('bob'))!.autoConnect, isTrue);
+    expect(await PeerRepository(db).watchAutoConnectIds().first, {'bob'});
+
+    final addresses = PeerAddressRepository(db);
+    expect(await addresses.forPeer('bob'), isEmpty);
+    await addresses.remember(
+      'bob',
+      host: '192.168.1.30',
+      port: 40402,
+      source: 'dialed',
+    );
+    expect((await addresses.forPeer('bob')).single.host, '192.168.1.30');
     final version = await db.customSelect('PRAGMA user_version').getSingle();
     expect(version.data.values.single, db.schemaVersion);
   });
