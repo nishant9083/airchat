@@ -72,6 +72,13 @@ calls). Features marked *updated devices* need this version on both sides.
 - **Tapping a notification opens the chat**, or the call while it still
   rings. On desktop it also brings AirChat back from the tray, and on
   Windows a click starts AirChat if it isn't running.
+- **One notification per chat, like WhatsApp.** New messages from the same
+  person add to their chat's notification instead of piling up as separate
+  ones; an album reads "📷 4 photos" and sounds once. On Android, chats are
+  bundled under "5 messages from 2 chats"; on desktop the chat's
+  notification shows how many messages there are and the newest ones.
+  Photos, videos, voice messages, stickers and files are named as in the
+  chat list.
 
 ### Calls
 - **Encrypted voice calls (WebRTC).** Calls between updated devices use

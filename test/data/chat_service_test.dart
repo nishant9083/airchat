@@ -144,8 +144,8 @@ void main() {
       hooks: ChatHooks(
         isInForeground: () => foreground,
         isChatOpen: (id) => id == openChat,
-        notifyMessage: (peerId, title, body) async =>
-            notified.add('$peerId $title: $body'),
+        notifyMessage: (peerId, sender, notice) async =>
+            notified.add('$peerId $sender: ${notice.line}'),
         notifyIncomingCall: (peerId, name) async =>
             notified.add('call $peerId: $name'),
       ),

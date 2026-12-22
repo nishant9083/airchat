@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:airchat/core/logging/log.dart';
+import 'package:airchat/core/notifications/message_threads.dart';
 import 'package:airchat/core/notifications/windows_toast_activator.dart';
 import 'package:airchat/shared/widgets/airchat_logo.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -197,43 +198,112 @@ class NotificationUtil {
     return true;
   }
 
-  /// A message notification; tapping it opens [target] (usually the chat).
-  static Future<void> showNotification({
-    required int id,
-    required String title,
-    required String body,
-    NotificationTarget target = const NotificationTarget.open(),
+  /// Chats with a notification showing; see [MessageThreads].
+  static final MessageThreads _threads = MessageThreads();
+
+  /// Android groups every chat's notification under this key, with a
+  /// summary once two or more chats have one.
+  static const String _messagesGroup = 'com.airchat.app.MESSAGES';
+
+  static const Person _me = Person(name: 'You', key: 'me');
+
+  /// Shows [notice] from [peerId] ([sender] is their name) in that chat's
+  /// notification, which holds every message since AirChat was last
+  /// opened: one notification per chat, not one per message. Tapping it
+  /// opens the chat.
+  static Future<void> showMessage({
+    required String peerId,
+    required String sender,
+    required Notice notice,
   }) async {
-    const AndroidNotificationDetails androidDetails =
-        AndroidNotificationDetails(
-          'default_channel',
-          'General',
-          channelDescription: 'General notifications',
-          importance: Importance.max,
-          priority: Priority.high,
-          // White silhouette; Android tints it with [color].
-          icon: '@drawable/ic_stat_airchat',
-          playSound: true,
-          color: Brand.blue,
-        );
-    final WindowsNotificationDetails
-    windowsDetails = WindowsNotificationDetails(
-      // images: [
-      //   WindowsImage(WindowsImage.getAssetUri('assets/icon/icon.png'), altText: 'icon'),
-      // ],
+    final (:thread, :alert) = _threads.add(
+      peerId,
+      sender,
+      notice,
+      DateTime.now(),
     );
-    final NotificationDetails details = NotificationDetails(
-      android: androidDetails,
-      windows: windowsDetails,
+    final person = Person(name: thread.name, key: peerId);
+    final android = AndroidNotificationDetails(
+      'default_channel',
+      'General',
+      channelDescription: 'General notifications',
+      importance: Importance.max,
+      priority: Priority.high,
+      // White silhouette; Android tints it with [color].
+      icon: '@drawable/ic_stat_airchat',
+      playSound: true,
+      color: Brand.blue,
+      silent: !alert,
+      category: AndroidNotificationCategory.message,
+      groupKey: _messagesGroup,
+      number: thread.count,
+      when: thread.updatedAt.millisecondsSinceEpoch,
+      styleInformation: MessagingStyleInformation(
+        _me,
+        groupConversation: false,
+        messages: [
+          for (final line in thread.lines)
+            Message(line.text, line.time, person),
+        ],
+      ),
+    );
+    final windows = WindowsNotificationDetails(
+      timestamp: thread.updatedAt,
+      audio: alert ? null : WindowsNotificationAudio.silent(),
+    );
+    final darwin = DarwinNotificationDetails(
+      threadIdentifier: peerId,
+      presentSound: alert,
     );
     await _plugin.show(
-      id: id,
-      title: title,
-      body: body,
-      notificationDetails: details,
-      payload: target.payload,
+      id: thread.notificationId,
+      title: thread.title,
+      body: thread.body,
+      notificationDetails: NotificationDetails(
+        android: android,
+        iOS: darwin,
+        macOS: darwin,
+        windows: windows,
+      ),
+      payload: NotificationTarget.chat(peerId).payload,
     );
     _shownSinceClear = true;
+    if (Platform.isAndroid) await _showSummary();
+  }
+
+  /// The Android group summary, once two or more chats have a
+  /// notification (one alone needs none): collapsed, it reads
+  /// "5 messages from 2 chats" and lists the newest line of each chat.
+  /// Tapping it just opens AirChat.
+  static Future<void> _showSummary() async {
+    final chats = _threads.chats;
+    if (chats.length < 2) return;
+    final android = AndroidNotificationDetails(
+      'default_channel',
+      'General',
+      channelDescription: 'General notifications',
+      importance: Importance.max,
+      priority: Priority.high,
+      icon: '@drawable/ic_stat_airchat',
+      color: Brand.blue,
+      // The chat's own notification already sounded.
+      silent: true,
+      category: AndroidNotificationCategory.message,
+      groupKey: _messagesGroup,
+      setAsGroupSummary: true,
+      groupAlertBehavior: GroupAlertBehavior.children,
+      styleInformation: InboxStyleInformation(
+        [for (final c in chats) '${c.name}: ${c.lines.last.text}'],
+        contentTitle: 'AirChat',
+        summaryText: _threads.summary,
+      ),
+    );
+    await _plugin.show(
+      id: MessageThreads.summaryId,
+      title: 'AirChat',
+      body: _threads.summary,
+      notificationDetails: NotificationDetails(android: android),
+    );
   }
 
   /// An incoming call notification (full-screen on Android); tapping it
@@ -277,6 +347,8 @@ class NotificationUtil {
   /// Clears AirChat's notifications, if any were shown since the last
   /// clear (see [_shownSinceClear]).
   static Future<void> cancelAll() async {
+    // The chats start afresh: the next message shows only itself.
+    _threads.clear();
     if (!_initialized || !_shownSinceClear) return;
     _shownSinceClear = false;
     try {

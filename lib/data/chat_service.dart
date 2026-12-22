@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:airchat/core/logging/log.dart';
+import 'package:airchat/core/notifications/message_threads.dart';
 import 'package:airchat/core/storage/media_folders.dart';
 import 'package:airchat/core/utils/file_names.dart';
 import 'package:airchat/data/db/app_database.dart';
@@ -90,6 +91,28 @@ abstract interface class ChatTransport {
   void setWanted(String peerId, {required bool wanted});
 }
 
+/// How a received file reads in its notification: a voice note, a GIF,
+/// or a photo, video, sticker or file, with its caption (or, for files, the
+/// file name).
+Notice fileNotice(MessageKind kind, {String? fileName, String? caption}) {
+  final name = fileName ?? '';
+  final text = caption == null ? null : plainMessage(caption);
+  return switch (kind) {
+    MessageKind.image when name.toLowerCase().endsWith('.gif') => Notice(
+      NoticeKind.gif,
+      text,
+    ),
+    MessageKind.image => Notice(NoticeKind.photo, text),
+    MessageKind.video => Notice(NoticeKind.video, text),
+    MessageKind.audio when isVoiceNoteName(name) => const Notice(
+      NoticeKind.voice,
+    ),
+    MessageKind.audio => Notice(NoticeKind.audio, text ?? fileName),
+    MessageKind.sticker => const Notice(NoticeKind.sticker),
+    _ => Notice(NoticeKind.file, text ?? fileName),
+  };
+}
+
 /// UI state the service consults, and how it notifies the user. Kept as
 /// callbacks so the data layer does not depend on widgets.
 class ChatHooks {
@@ -105,8 +128,9 @@ class ChatHooks {
   final bool Function(String peerId) isChatOpen;
   final bool Function() isInForeground;
 
-  /// A message or file from [peerId] arrived while in the background.
-  final Future<void> Function(String peerId, String title, String body)
+  /// A message or file from [peerId] ([sender] is their name) arrived
+  /// while in the background.
+  final Future<void> Function(String peerId, String sender, Notice notice)
   notifyMessage;
 
   /// [peerId] is calling while AirChat is in the background.
@@ -119,7 +143,7 @@ class ChatHooks {
 
   static bool _never(String _) => false;
   static bool _always() => true;
-  static Future<void> _noNotify(String _, String _, String _) async {}
+  static Future<void> _noNotify(String _, String _, Notice _) async {}
   static Future<void> _noCall(String _, String _) async {}
   static Future<void> _noMedia(String _, MessageKind _) async {}
 }
@@ -279,7 +303,7 @@ class ChatService {
         await hooks.notifyMessage(
           peerId,
           name ?? 'New message',
-          plainMessage(text),
+          Notice.text(plainMessage(text)),
         );
       }
     }
@@ -400,10 +424,11 @@ class ChatService {
       await hooks.notifyMessage(
         peerId,
         name ?? 'New file',
-        switch (cleanCaption(event['caption'])) {
-          final c? => plainMessage(c),
-          _ => fileName ?? 'File',
-        },
+        fileNotice(
+          kind,
+          fileName: fileName,
+          caption: cleanCaption(event['caption']),
+        ),
       );
     }
   }

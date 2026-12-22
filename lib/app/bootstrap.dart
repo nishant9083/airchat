@@ -138,7 +138,7 @@ Future<ProviderContainer> bootstrap([List<String> args = const []]) async {
         kind: kind.name,
         visible: MediaLibrary.visibleSetting,
       ),
-      notifyMessage: (peerId, title, body) async {
+      notifyMessage: (peerId, sender, notice) async {
         final enabled =
             HiveBoxes.settingsBox.get(
                   SettingsKeys.messageNotifications,
@@ -146,11 +146,10 @@ Future<ProviderContainer> bootstrap([List<String> args = const []]) async {
                 )
                 as bool;
         if (!enabled) return;
-        await NotificationUtil.showNotification(
-          id: _notificationId(),
-          title: title,
-          body: body,
-          target: NotificationTarget.chat(peerId),
+        await NotificationUtil.showMessage(
+          peerId: peerId,
+          sender: sender,
+          notice: notice,
         );
       },
       notifyIncomingCall: (peerId, name) => NotificationUtil.showIncomingCall(

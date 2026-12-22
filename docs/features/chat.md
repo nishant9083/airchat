@@ -643,6 +643,41 @@ the background, and only if **Message notifications** is on in
 `connectionStateProvider.inChatUserId`; messages arriving there while the
 app is in the foreground are marked read straight away.
 
+**One notification per chat**, as in WhatsApp. `MessageThreads`
+(`lib/core/notifications/message_threads.dart`) keeps, for each chat with a
+notification showing, its messages since AirChat was last opened, and
+`NotificationUtil.showMessage` shows that chat's notification again with
+all of them: same id every time (`MessageThreads.idFor`, an FNV-1a hash of
+the peer id, so it also matches after a restart), so it replaces the one
+before instead of adding another.
+
+- **Lines.** Each message is a line, named like the chat list does
+  (`fileNotice`): the text; `📷 Photo` / `🎥 Video` / `👾 GIF` with the
+  caption if any; `🎤 Voice message`; `🎵` or `📄` with the file name;
+  `💟 Sticker`. Photos and videos without a caption that come one after
+  another (an album) share one line: `📷 4 photos and 1 video`. The newest
+  8 lines are kept; the count covers every message.
+- **Android.** A MessagingStyle notification per chat (the lines stack
+  under the sender's name), category *message*, all in one group. Once two
+  or more chats have one, a group summary is added: InboxStyle, "5
+  messages from 2 chats", one line per chat; tapping it just opens AirChat.
+- **Windows, Linux.** The same notification id replaces the toast (Windows
+  tag, Linux `replaces_id`). Title is the name, with "· 3 messages" once
+  there are more than one; the body is the newest 3 lines.
+- **iOS, macOS.** As desktop, plus `threadIdentifier` = peer id so the
+  system stacks a chat's notifications.
+- **Sound once per burst.** After a chat's notification sounds, updates to
+  it within 3 seconds (`MessageThreads.quietFor`) are silent, so a 10-photo
+  album sounds once. Another chat sounds on its own.
+- **Clearing.** Returning to AirChat clears all of its notifications
+  (`NotificationUtil.cancelAll`) and forgets the chats, so the next message
+  starts a fresh notification. A notification swiped away is not noticed:
+  the chat's next message shows it again with the earlier lines, as unread
+  messages still are.
+
+Edits and deletions from the sender don't change a notification that is
+already showing.
+
 **Tapping a notification** brings AirChat to the front (on desktop, also
 out of the tray) and opens what it is about. The payload says what:
 `chat=<peerId>` for messages and files, `call=<peerId>` for incoming calls
