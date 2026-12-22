@@ -520,6 +520,48 @@ class MessageRepository {
                 );
           });
 
+  /// Starts an incoming file over when the sender offers it again after it
+  /// was cancelled or failed: back to in progress from zero, with the new
+  /// offer's file details. Returns whether a row was restarted. A running,
+  /// paused or finished transfer, an outgoing message or a deleted one is
+  /// left alone.
+  Future<bool> restartIncoming(
+    String peerId,
+    String id, {
+    String? fileName,
+    String? filePath,
+    int? fileSize,
+  }) async {
+    final count =
+        await (_db.update(_db.messages)..where(
+              (m) =>
+                  m.peerId.equals(peerId) &
+                  m.id.equals(id) &
+                  m.outgoing.equals(false) &
+                  m.deletedAt.isNull() &
+                  m.transferState.isInValues(const [
+                    TransferState.canceled,
+                    TransferState.failed,
+                  ]),
+            ))
+            .write(
+              MessagesCompanion(
+                transferState: const Value(TransferState.inProgress),
+                transferProgress: const Value(0),
+                fileName: fileName == null
+                    ? const Value.absent()
+                    : Value(fileName),
+                filePath: filePath == null
+                    ? const Value.absent()
+                    : Value(filePath),
+                fileSize: fileSize == null
+                    ? const Value.absent()
+                    : Value(fileSize),
+              ),
+            );
+    return count > 0;
+  }
+
   /// The size of the file attached to message [id], in any chat.
   Future<int?> fileSizeOf(String id) async {
     final q = _db.selectOnly(_db.messages)

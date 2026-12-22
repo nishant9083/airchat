@@ -572,6 +572,11 @@ or still waiting to be sent:
   *Cancelled · Tap to send again*, and is not retried on reconnect.
 - **Cancelling a download** deletes what was received; the sender sees the
   transfer as cancelled.
+- **Sending it again** (after a cancel by either side, or a failure) reuses
+  the same message on both devices: the receiver's cancelled or failed
+  bubble starts over from 0% and finishes like a new file
+  (`MessageRepository.restartIncoming`). A finished, running or deleted
+  message is left as it is.
 - A device on AirChat 1.0/1.1 isn't told; the transfer just stops here.
 
 ## Voice notes and the gallery
@@ -727,7 +732,8 @@ Before the first v2 connection there is no key yet, and the dialog says so.
   native media library, so they are checked on a device.
 - `test/data/transfer_meter_test.dart`, `test/shared/media/waveform_test.dart`:
   speed/time-left maths and WAV waveform reading.
-- `test/data/chat_service_test.dart` (cancelling transfers),
+- `test/data/chat_service_test.dart` (cancelling transfers, sending a
+  cancelled or failed file again),
   `test/transport/lan/file_transfer_v2_test.dart` (cancel by either side,
   cancel while queued).
 

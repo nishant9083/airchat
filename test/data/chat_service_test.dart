@@ -707,6 +707,68 @@ void main() {
       expect(after.delivery, DeliveryStatus.failed);
     });
 
+    Future<void> progress(String id, double? fraction, int status) async {
+      transport.progress.add({
+        'id': id,
+        'progress': ?fraction,
+        'status': status,
+      });
+      await Future<void>.delayed(Duration.zero);
+      await service.idle;
+    }
+
+    test('a file sent again after the receiver cancelled it arrives', () async {
+      await incoming('f4');
+      await service.cancelTransfer('bob', 'f4');
+      expect(
+        (await repo.find('bob', 'f4'))!.transferState,
+        TransferState.canceled,
+      );
+
+      // The sender sends it again, under the same id.
+      final again = await incoming('f4');
+      expect(again.transferState, TransferState.inProgress);
+      expect(again.transferProgress, 0);
+
+      await progress('f4', 0.5, TransferStatus.inProgress);
+      expect((await repo.find('bob', 'f4'))!.transferProgress, 0.5);
+      await progress('f4', 1.0, TransferStatus.success);
+      expect(
+        (await repo.find('bob', 'f4'))!.transferState,
+        TransferState.completed,
+      );
+    });
+
+    test('a file sent again after the sender cancelled it arrives', () async {
+      await incoming('f5');
+      await progress('f5', null, TransferStatus.canceled);
+      expect(
+        (await repo.find('bob', 'f5'))!.transferState,
+        TransferState.canceled,
+      );
+
+      await incoming('f5');
+      await progress('f5', 1.0, TransferStatus.success);
+      expect(
+        (await repo.find('bob', 'f5'))!.transferState,
+        TransferState.completed,
+      );
+    });
+
+    test('a file sent again after it failed starts over', () async {
+      await incoming('f6');
+      await progress('f6', null, TransferStatus.failed);
+      final again = await incoming('f6');
+      expect(again.transferState, TransferState.inProgress);
+    });
+
+    test('an offer for a finished file leaves it finished', () async {
+      await incoming('f7');
+      await progress('f7', 1.0, TransferStatus.success);
+      final again = await incoming('f7');
+      expect(again.transferState, TransferState.completed);
+    });
+
     test('a finished transfer cannot be cancelled', () async {
       await incoming('f2');
       transport.progress.add({

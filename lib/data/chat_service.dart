@@ -402,10 +402,24 @@ class ChatService {
     };
 
     await _peers.recordSeen(peerId, displayName: name);
+    final id = '${event['timestamp'] ?? newMessageId()}';
+    // Sent again after it was cancelled or failed: the same message starts
+    // over, so its progress and completion are shown again.
+    final restarted = await _messages.restartIncoming(
+      peerId,
+      id,
+      fileName: fileName,
+      filePath: event['filePath'] as String?,
+      fileSize: event['fileSize'] as int?,
+    );
+    if (restarted) {
+      _canceled.remove(id);
+      _lastProgressSave.remove(id);
+    }
     await _messages.insert(
       MessagesCompanion.insert(
         peerId: peerId,
-        id: '${event['timestamp'] ?? newMessageId()}',
+        id: id,
         outgoing: false,
         kind: kind,
         body: Value(cleanCaption(event['caption']) ?? ''),
