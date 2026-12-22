@@ -513,7 +513,9 @@ What makes it quick:
 
 Long-press a message (or right-click it on desktop) to select it; while
 selecting, taps add or remove messages and **Back** or the close button
-ends selection. The app bar then offers:
+ends selection. Selecting works anywhere across the message's row, but
+opening it (a photo, a file, calling back) answers only taps on the bubble
+itself: the empty space beside it does nothing. The app bar then offers:
 
 | Action | When | What it does |
 |---|---|---|

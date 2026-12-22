@@ -946,6 +946,7 @@ class _MessageList extends StatelessWidget {
           SingleEntry() => MessageBubble(
             msg: msg,
             selected: selected.containsKey(msg.id) || highlighted,
+            selecting: selecting,
             onTap: () => onTap(msg),
             onLongPress: () => onLongPress(msg),
             onRetry: msg.outgoing ? () => onRetry(msg) : null,

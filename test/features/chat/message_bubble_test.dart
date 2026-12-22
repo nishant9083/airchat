@@ -286,6 +286,61 @@ void main() {
     expect((taps, longPresses), (1, 1));
   });
 
+  group('the row beside the bubble', () {
+    // Full width, so the row is much wider than its bubble.
+    Future<void> pumpRow(WidgetTester tester, Widget bubble) =>
+        tester.pumpWidget(
+          MaterialApp(
+            theme: AirChatTheme.light(),
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.topCenter,
+                child: SizedBox(width: 800, child: bubble),
+              ),
+            ),
+          ),
+        );
+
+    // An outgoing bubble sits on the right: its row's far left is empty.
+    Offset besideBubble(WidgetTester tester) =>
+        tester.getTopLeft(find.byType(MessageBubble)) + const Offset(30, 12);
+
+    testWidgets('does not open the message', (tester) async {
+      var taps = 0;
+      var longPresses = 0;
+      await pumpRow(
+        tester,
+        MessageBubble(
+          msg: msg(body: 'hello there'),
+          onTap: () => taps++,
+          onLongPress: () => longPresses++,
+        ),
+      );
+      await tester.tapAt(besideBubble(tester));
+      expect(taps, 0);
+      await tester.tap(find.text('hello there'));
+      expect(taps, 1);
+      // Long-press still selects from anywhere on the row.
+      await tester.longPressAt(besideBubble(tester));
+      expect(longPresses, 1);
+    });
+
+    testWidgets('toggles the selection while selecting', (tester) async {
+      var taps = 0;
+      await pumpRow(
+        tester,
+        MessageBubble(
+          msg: msg(body: 'hello there'),
+          selecting: true,
+          onTap: () => taps++,
+        ),
+      );
+      await tester.tapAt(besideBubble(tester));
+      await tester.tap(find.text('hello there'));
+      expect(taps, 2);
+    });
+  });
+
   test('chat list previews', () {
     expect(previewOf(null).$2, 'No messages yet');
     expect(previewOf(msg(body: 'yo')), (null, 'yo'));

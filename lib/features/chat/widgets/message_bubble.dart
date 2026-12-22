@@ -45,6 +45,7 @@ class MessageBubble extends StatelessWidget {
     super.key,
     required this.msg,
     this.selected = false,
+    this.selecting = false,
     this.onTap,
     this.onLongPress,
     this.onRetry,
@@ -56,6 +57,10 @@ class MessageBubble extends StatelessWidget {
 
   final MessageRow msg;
   final bool selected;
+
+  /// Messages are being selected: [onTap] (which then toggles the
+  /// selection) answers taps anywhere on the row, not only on the bubble.
+  final bool selecting;
 
   /// Where the bubble sits in a run of messages from the same side: decides
   /// the gap above it, its corners and whether it has a tail.
@@ -103,8 +108,10 @@ class MessageBubble extends StatelessWidget {
       color: selected
           ? scheme.primaryContainer.withValues(alpha: 0.5)
           : Colors.transparent,
+      // The whole row selects: long-press or right-click anywhere on it,
+      // and while selecting a tap anywhere on it toggles the message.
       child: InkWell(
-        onTap: onTap,
+        onTap: selecting ? onTap : null,
         onLongPress: onLongPress,
         // Right-click selects too, like a long press.
         onSecondaryTap: onLongPress,
@@ -125,44 +132,51 @@ class MessageBubble extends StatelessWidget {
                   constraints: BoxConstraints(
                     maxWidth: (constraints.maxWidth * 0.8).clamp(0, 520),
                   ),
-                  child: bigEmoji != null
-                      ? _BigEmoji(text: msg.body, count: bigEmoji)
-                      : sticker
-                      ? _Sticker(msg: msg)
-                      : DecoratedBox(
-                          decoration: ShapeDecoration(
-                            color: bg,
-                            shape: BubbleShape(
-                              outgoing: me,
-                              position: position,
+                  // Opening (a photo, a file, calling back) answers only
+                  // taps on the bubble itself, not on the empty row beside
+                  // it.
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: selecting ? null : onTap,
+                    child: bigEmoji != null
+                        ? _BigEmoji(text: msg.body, count: bigEmoji)
+                        : sticker
+                        ? _Sticker(msg: msg)
+                        : DecoratedBox(
+                            decoration: ShapeDecoration(
+                              color: bg,
+                              shape: BubbleShape(
+                                outgoing: me,
+                                position: position,
+                              ),
+                            ),
+                            child: DefaultTextStyle.merge(
+                              style: TextStyle(color: fg),
+                              child: IconTheme.merge(
+                                data: IconThemeData(color: fg),
+                                child: msg.deletedAt != null
+                                    ? _Deleted(msg: msg, foreground: fg)
+                                    : Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          if (msg.replyToId case final id?)
+                                            ReplyQuote(
+                                              peerId: msg.peerId,
+                                              id: id,
+                                              foreground: fg,
+                                              onTap: onQuoteTap == null
+                                                  ? null
+                                                  : () => onQuoteTap!(id),
+                                            ),
+                                          _Content(msg: msg, foreground: fg),
+                                        ],
+                                      ),
+                              ),
                             ),
                           ),
-                          child: DefaultTextStyle.merge(
-                            style: TextStyle(color: fg),
-                            child: IconTheme.merge(
-                              data: IconThemeData(color: fg),
-                              child: msg.deletedAt != null
-                                  ? _Deleted(msg: msg, foreground: fg)
-                                  : Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        if (msg.replyToId case final id?)
-                                          ReplyQuote(
-                                            peerId: msg.peerId,
-                                            id: id,
-                                            foreground: fg,
-                                            onTap: onQuoteTap == null
-                                                ? null
-                                                : () => onQuoteTap!(id),
-                                          ),
-                                        _Content(msg: msg, foreground: fg),
-                                      ],
-                                    ),
-                            ),
-                          ),
-                        ),
+                  ),
                 ),
                 // Big emoji and stickers have no bubble to hold the time.
                 if (bigEmoji != null || sticker)
