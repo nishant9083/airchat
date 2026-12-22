@@ -1105,9 +1105,15 @@ class _ArrivingMessageState extends State<_ArrivingMessage>
     return SizeTransition(
       sizeFactor: _curve,
       alignment: Alignment.topCenter,
-      child: FadeTransition(
-        opacity: _curve,
-        child: SlideTransition(position: slide, child: widget.child),
+      // SizeTransition aligns its child with loose constraints: the row
+      // would shrink to the bubble and sit in the middle until the
+      // animation ends, then jump to its side. Keep it full width.
+      child: SizedBox(
+        width: double.infinity,
+        child: FadeTransition(
+          opacity: _curve,
+          child: SlideTransition(position: slide, child: widget.child),
+        ),
       ),
     );
   }
