@@ -366,6 +366,62 @@ void main() {
     );
   });
 
+  test('pings and messages during a big transfer keep the connection', () async {
+    // Fresh devices that ping constantly, so keep-alive frames and messages
+    // land while the sender is waiting for a chunk to flush. Writing to a
+    // socket mid-flush used to throw, and the answer to a ping closed the
+    // connection over and over.
+    final carol = await device('carol')
+      ..keepAliveInterval = const Duration(milliseconds: 5);
+    final dave = await device('dave')
+      ..keepAliveInterval = const Duration(milliseconds: 5);
+    addTearDown(carol.stopServer);
+    addTearDown(dave.stopServer);
+    await carol.connectToAddress('127.0.0.1', dave.tcpPort);
+    await waitForConnected(dave, 'carol');
+    await waitForConnected(carol, 'dave');
+    var drops = 0;
+    void watch() {
+      if (!carol.connectedPeerIds.value.contains('dave')) drops++;
+    }
+
+    carol.connectedPeerIds.addListener(watch);
+    addTearDown(() => carol.connectedPeerIds.removeListener(watch));
+    final davePeer = LanPeer(
+      userId: 'dave',
+      name: 'dave',
+      ip: '127.0.0.1',
+      port: dave.tcpPort,
+    );
+    final messages = <String>[];
+    final got = dave.messageEventStream.listen(
+      (m) => messages.add(m['message'] as String),
+    );
+    addTearDown(got.cancel);
+
+    final file = await randomFile('big.bin', 100 * 64 * 1024);
+    final done = dave.fileTransferProgressStream.firstWhere(
+      (e) =>
+          e['id'] == 'big' &&
+          (e['status'] == TransferStatus.success ||
+              e['status'] == TransferStatus.failed),
+    );
+    final sending = carol.sendFile('big', davePeer, file.path);
+    for (var i = 0; i < 20; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 2));
+      await carol.sendMessage('t$i', davePeer, 'hi $i', null);
+    }
+    await sending;
+    final result = await done;
+    expect(result['status'], TransferStatus.success);
+    expect(
+      await File(result['filePath'] as String).readAsBytes(),
+      await file.readAsBytes(),
+    );
+    await waitUntil(() => messages.length == 20, 'messages missing');
+    expect(drops, 0);
+  });
+
   test('a v1 peer still gets the old whole-file format', () async {
     final v1 = LanConnectionService()
       ..userId = 'carol'

@@ -123,7 +123,7 @@ extension _FileTransferV2 on LanConnectionService {
           ).encode(),
         );
         // Bounded memory, and progress reflects what was actually sent.
-        await conn.socket.flush();
+        await conn.flush();
         final sent = last ? size : (index + 1) * chunkSize;
         _emitProgress(
           key,

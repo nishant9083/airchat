@@ -97,6 +97,16 @@ for 45 s (`keepAliveTimeout`). TCP alone can take many minutes to notice a
 peer that vanished (Wi-Fi off, phone asleep), and until then messages would
 be "sent" into a dead socket.
 
+**Writing while a file is sending.** A Dart socket refuses writes while a
+`flush()` is pending ("StreamSink is bound to a stream"), and a file
+transfer is almost always waiting in one. So every write goes through
+`_PeerConnection.sendFrame`, which holds frames during a flush, and
+`_PeerConnection.flush`, which sends the held frames and flushes again
+until none are left. Writing straight to `socket` or calling
+`socket.flush()` would bring back the old bug: the answer to a `PING`
+threw mid-transfer and closed the connection, every 15 s, for as long as
+a big file was sending.
+
 ### Auto-reconnect
 
 Two sets of peers are kept connected:
@@ -220,7 +230,7 @@ at once would mix their data. The connection's protocol picks the format.
    Its offset says where to start (0, or where an earlier attempt stopped).
    `done` means the receiver already has the file.
 2. Read 64 KiB, seal it on the connection's `ChunkCipherWorker`, send a
-   `FILE_CHUNK`, await `socket.flush()`, and repeat. Only one chunk is in
+   `FILE_CHUNK`, await `conn.flush()`, and repeat. Only one chunk is in
    memory at a time.
 3. Wait up to 60 s for the receiver's `FILE_ACCEPT` with `done`. Only then
    is the transfer a success.
@@ -231,7 +241,7 @@ at once would mix their data. The connection's protocol picks the format.
 
 **v1** (`_transmitFile`): the whole file is read and encrypted as **one**
 AES-GCM message (on a background isolate above 2 MiB). Then `FILE_HEADER`,
-64 KiB `FILE_DATA` frames, and `FILE_END`, awaiting `socket.flush()` after
+64 KiB `FILE_DATA` frames, and `FILE_END`, awaiting `conn.flush()` after
 each frame.
 
 ### Receiving files

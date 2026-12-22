@@ -1805,11 +1805,11 @@ class LanConnectionService implements BaseConnectionService {
         );
         // Wait for the OS to accept the data so we don't queue the whole file
         // in memory and so progress reflects what was actually sent.
-        await conn.socket.flush();
+        await conn.flush();
         _emitProgress(key, id, end / cipher.length, TransferStatus.inProgress);
       }
       conn.sendFrame(FrameType.fileEnd, const []);
-      await conn.socket.flush();
+      await conn.flush();
       _emitProgress(key, id, 1.0, TransferStatus.success, force: true);
     } on TransferCanceled {
       _emitProgress(key, id, null, TransferStatus.canceled, force: true);
@@ -2016,8 +2016,41 @@ class _PeerConnection {
     }
   }
 
-  void sendFrame(int type, List<int> payload) =>
-      socket.add(encodeFrame(type, payload));
+  /// The flush in progress, if any. While it runs the socket refuses
+  /// writes ("StreamSink is bound to a stream"), so frames wait in
+  /// [_held] and go out as soon as it ends.
+  Future<void>? _flushing;
+  final List<List<int>> _held = [];
+
+  /// Writes a frame. Safe to call at any time, also while a file transfer
+  /// is waiting in [flush]: a ping, its answer or a message sent then used
+  /// to throw, and that closed the connection mid-transfer.
+  void sendFrame(int type, List<int> payload) {
+    final bytes = encodeFrame(type, payload);
+    if (_flushing != null) {
+      _held.add(bytes);
+    } else {
+      socket.add(bytes);
+    }
+  }
+
+  /// Waits until everything written so far, held frames included, is
+  /// handed to the OS. Only one flush runs; callers share it.
+  Future<void> flush() => _flushing ??= _flushAll();
+
+  Future<void> _flushAll() async {
+    try {
+      do {
+        for (final bytes in _held) {
+          socket.add(bytes);
+        }
+        _held.clear();
+        await socket.flush();
+      } while (_held.isNotEmpty);
+    } finally {
+      _flushing = null;
+    }
+  }
 
   LanPeer asPeer() => LanPeer(
     userId: peerId!,
