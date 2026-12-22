@@ -2002,7 +2002,14 @@ class _PeerConnection {
 
   /// The isolate that seals and opens file chunks, started on first use.
   Future<ChunkCipherWorker> cipherWorker() => _cipherWorker ??= () async {
-    return ChunkCipherWorker.start(await crypto!.exportKeyBytes());
+    final worker = await ChunkCipherWorker.start(
+      await crypto!.exportKeyBytes(),
+    );
+    log(
+      'File chunks with $peerId: '
+      '${worker.isNative ? 'native AES-GCM (BoringSSL)' : 'pure-Dart AES-GCM'}',
+    );
+    return worker;
   }();
 
   Future<void> closeCipherWorker() async {

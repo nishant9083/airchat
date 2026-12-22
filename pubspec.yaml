@@ -70,6 +70,7 @@ dependencies:
   emoji_picker_flutter: ^5.0.0
   characters: ^1.4.1
   gal: ^3.0.2
+  webcrypto: ^0.6.4
 
 dev_dependencies:
   flutter_test:

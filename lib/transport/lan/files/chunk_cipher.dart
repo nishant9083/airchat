@@ -4,6 +4,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:webcrypto/webcrypto.dart' as wc;
 
 /// Encryption of one file chunk (protocol v2).
 ///
@@ -14,6 +15,10 @@ import 'package:cryptography/cryptography.dart';
 /// `docs/transport/protocol.md#46-file-transfer-v2`.
 ///
 /// Sealed chunk layout: `nonce (12) ‖ ciphertext ‖ mac (16)`.
+///
+/// This is the pure-Dart implementation (`package:cryptography`): the
+/// reference, and the fallback when [NativeChunkCipher] can't load. Both
+/// produce and accept exactly the same bytes.
 abstract final class ChunkCipher {
   static final AesGcm _aes = AesGcm.with256bits();
 
@@ -78,11 +83,111 @@ abstract final class ChunkCipher {
   }
 }
 
+/// [ChunkCipher] on BoringSSL (`package:webcrypto`), which uses the CPU's
+/// AES instructions: many times faster than the pure-Dart code, which
+/// capped transfers at a few MB/s on phones. Same algorithm, same layout,
+/// so it talks to devices that still use the Dart code.
+final class NativeChunkCipher {
+  NativeChunkCipher._(this._key);
+
+  final wc.AesGcmSecretKey _key;
+
+  /// The native cipher for [keyBytes], or null if BoringSSL isn't
+  /// available on this device or build. Before it's used, one chunk is
+  /// sealed natively and opened with [ChunkCipher], and the other way
+  /// round, so a library that misbehaves is never used either.
+  static Future<NativeChunkCipher?> tryCreate(List<int> keyBytes) async {
+    try {
+      final native = NativeChunkCipher._(
+        await wc.AesGcmSecretKey.importRawKey(keyBytes),
+      );
+      final key = SecretKey(keyBytes);
+      final probe = Uint8List.fromList(List.generate(100, (i) => i));
+      const id = 'self-check';
+      final a = await native.seal(probe, fileId: id, index: 1, last: true);
+      final b = await ChunkCipher.seal(
+        key,
+        probe,
+        fileId: id,
+        index: 1,
+        last: true,
+      );
+      final viaDart = await ChunkCipher.open(
+        key,
+        a,
+        fileId: id,
+        index: 1,
+        last: true,
+      );
+      final viaNative = await native.open(b, fileId: id, index: 1, last: true);
+      if (!_same(viaDart, probe) || !_same(viaNative, probe)) return null;
+      return native;
+    } catch (_) {
+      // Missing library (unsupported platform, test without native
+      // assets) or any other failure: the Dart code takes over.
+      return null;
+    }
+  }
+
+  static bool _same(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  Future<Uint8List> seal(
+    Uint8List plain, {
+    required String fileId,
+    required int index,
+    required bool last,
+  }) async {
+    final nonce = Uint8List(ChunkCipher.nonceLength);
+    wc.fillRandomBytes(nonce);
+    // BoringSSL returns ciphertext ‖ mac: prefixed with the nonce, that is
+    // the sealed chunk layout.
+    final body = await _key.encryptBytes(
+      plain,
+      nonce,
+      additionalData: ChunkCipher.aad(fileId, index, last: last),
+      tagLength: ChunkCipher.macLength * 8,
+    );
+    return Uint8List(nonce.length + body.length)
+      ..setAll(0, nonce)
+      ..setAll(nonce.length, body);
+  }
+
+  /// Throws if the chunk was modified, belongs to another file or
+  /// position, or was encrypted under another key.
+  Future<Uint8List> open(
+    Uint8List sealed, {
+    required String fileId,
+    required int index,
+    required bool last,
+  }) async {
+    if (sealed.length < ChunkCipher.overhead) {
+      throw const FormatException('Chunk too short');
+    }
+    return _key.decryptBytes(
+      Uint8List.sublistView(sealed, ChunkCipher.nonceLength),
+      Uint8List.sublistView(sealed, 0, ChunkCipher.nonceLength),
+      additionalData: ChunkCipher.aad(fileId, index, last: last),
+      tagLength: ChunkCipher.macLength * 8,
+    );
+  }
+}
+
 /// Runs [ChunkCipher] on a background isolate, so encrypting a large file
 /// doesn't block the UI. One worker per connection; requests are answered
 /// in order.
 class ChunkCipherWorker {
-  ChunkCipherWorker._(this._isolate, this._send, this._replies);
+  ChunkCipherWorker._(
+    this._isolate,
+    this._send,
+    this._replies, {
+    required this.isNative,
+  });
 
   final Isolate _isolate;
   final SendPort _send;
@@ -91,16 +196,32 @@ class ChunkCipherWorker {
   int _next = 0;
   bool _closed = false;
 
-  static Future<ChunkCipherWorker> start(List<int> keyBytes) async {
+  /// True when chunks are encrypted by BoringSSL ([NativeChunkCipher]),
+  /// false when by the pure-Dart fallback.
+  final bool isNative;
+
+  /// Starts a worker for [keyBytes]. It uses [NativeChunkCipher] when it
+  /// loads, else [ChunkCipher]; [allowNative] false forces the Dart code
+  /// (tests).
+  static Future<ChunkCipherWorker> start(
+    List<int> keyBytes, {
+    bool allowNative = true,
+  }) async {
     final replies = ReceivePort();
     final isolate = await Isolate.spawn(_main, (
       replies.sendPort,
       Uint8List.fromList(keyBytes),
+      allowNative,
     ), debugName: 'airchat-chunk-cipher');
     final it = StreamIterator<Object?>(replies);
     await it.moveNext();
-    final send = it.current! as SendPort;
-    final worker = ChunkCipherWorker._(isolate, send, replies);
+    final (send, native) = it.current! as (SendPort, bool);
+    final worker = ChunkCipherWorker._(
+      isolate,
+      send,
+      replies,
+      isNative: native,
+    );
     unawaited(worker._listen(it));
     return worker;
   }
@@ -165,17 +286,34 @@ class ChunkCipherWorker {
     _pending.clear();
   }
 
-  static Future<void> _main((SendPort, Uint8List) args) async {
-    final (reply, keyBytes) = args;
+  static Future<void> _main((SendPort, Uint8List, bool) args) async {
+    final (reply, keyBytes, allowNative) = args;
     final key = SecretKey(keyBytes);
+    final native = allowNative
+        ? await NativeChunkCipher.tryCreate(keyBytes)
+        : null;
     final requests = ReceivePort();
-    reply.send(requests.sendPort);
+    reply.send((requests.sendPort, native != null));
     await for (final msg in requests) {
       final (seq, seal, data, fileId, index, last) =
           msg as (int, bool, TransferableTypedData, String, int, bool);
       try {
         final bytes = data.materialize().asUint8List();
-        final out = seal
+        final out = native != null
+            ? seal
+                  ? await native.seal(
+                      bytes,
+                      fileId: fileId,
+                      index: index,
+                      last: last,
+                    )
+                  : await native.open(
+                      bytes,
+                      fileId: fileId,
+                      index: index,
+                      last: last,
+                    )
+            : seal
             ? await ChunkCipher.seal(
                 key,
                 bytes,

@@ -112,6 +112,87 @@ void main() {
     );
   });
 
+  group('native (BoringSSL)', () {
+    late NativeChunkCipher native;
+
+    setUp(() async {
+      final loaded = await NativeChunkCipher.tryCreate(await key.extractBytes());
+      // Native assets are part of every app and test build on the supported
+      // platforms; null here means the fallback would be used everywhere.
+      expect(loaded, isNotNull, reason: 'BoringSSL did not load');
+      native = loaded!;
+    });
+
+    test('opens what the Dart code sealed, and the other way round', () async {
+      final fromDart = await seal(id: 'x', index: 7, last: true);
+      expect(
+        await native.open(fromDart, fileId: 'x', index: 7, last: true),
+        plain,
+      );
+      final fromNative = await native.seal(
+        plain,
+        fileId: 'x',
+        index: 7,
+        last: true,
+      );
+      expect(fromNative.length, plain.length + ChunkCipher.overhead);
+      expect(
+        await ChunkCipher.open(
+          key,
+          fromNative,
+          fileId: 'x',
+          index: 7,
+          last: true,
+        ),
+        plain,
+      );
+    });
+
+    test('two seals of the same chunk differ (fresh nonce)', () async {
+      final a = await native.seal(plain, fileId: 'f', index: 0, last: false);
+      final b = await native.seal(plain, fileId: 'f', index: 0, last: false);
+      expect(a, isNot(b));
+    });
+
+    test('rejects a moved, truncated or modified chunk', () async {
+      final sealed = await seal();
+      for (final (id, index, last) in [
+        ('f1', 4, false),
+        ('f2', 3, false),
+        ('f1', 3, true),
+      ]) {
+        await expectLater(
+          native.open(sealed, fileId: id, index: index, last: last),
+          throwsA(anything),
+        );
+      }
+      sealed[20] ^= 1;
+      await expectLater(
+        native.open(sealed, fileId: 'f1', index: 3, last: false),
+        throwsA(anything),
+      );
+      expect(
+        native.open(Uint8List(10), fileId: 'f', index: 0, last: true),
+        throwsFormatException,
+      );
+    });
+
+    test('the worker uses it, and can be told not to', () async {
+      final bytes = await key.extractBytes();
+      final fast = await ChunkCipherWorker.start(bytes);
+      addTearDown(fast.close);
+      final slow = await ChunkCipherWorker.start(bytes, allowNative: false);
+      addTearDown(slow.close);
+      expect(fast.isNative, isTrue);
+      expect(slow.isNative, isFalse);
+      final sealed = await fast.seal(plain, fileId: 'w', index: 0, last: true);
+      expect(
+        await slow.open(sealed, fileId: 'w', index: 0, last: true),
+        plain,
+      );
+    });
+  });
+
   group('FileChunk frame', () {
     test('encodes and decodes', () {
       final chunk = FileChunk(

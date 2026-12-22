@@ -126,6 +126,10 @@ calls). Features marked *updated devices* need this version on both sides.
   devices).
 - **Transfer speed, time left and cancel** on every file transfer, in
   either direction.
+- **Much faster file transfers on phones.** File encryption now uses the
+  phone's or computer's built-in AES hardware instead of slower app code,
+  so transfers are limited by Wi-Fi rather than the CPU. Works with
+  devices that don't have this version yet.
 - **Failed attachments can be retried** with a tap.
 - **Send several at once.** A new attach sheet with tabs for Gallery,
   Files, Audio, Recent and Clipboard. Pick things in any tab (numbers show

@@ -20,7 +20,7 @@ The exact bytes on the wire are specified in [protocol.md](protocol.md).
 | `_PeerConnection` | same file | One socket plus its crypto session, incoming files, outgoing file queue and chunk worker |
 | `_IncomingFile` | same file | A v1 file being received: temp file, output path, byte count |
 | `_FileTransferV2` / `_IncomingFileV2` | `transport/lan/file_transfer_v2.dart` (part of the service) | v2 file transfer: offer, accept, chunks, resume |
-| `ChunkCipher` / `ChunkCipherWorker` | `transport/lan/files/chunk_cipher.dart` | Seals and opens 64 KiB chunks, on a background isolate |
+| `ChunkCipher` / `ChunkCipherWorker` | `transport/lan/files/chunk_cipher.dart` | Seals and opens 64 KiB chunks, on a background isolate; native AES-GCM (`NativeChunkCipher`, BoringSSL) with the pure-Dart code as fallback |
 | `FileChunk` | `transport/lan/files/file_frames.dart` | The binary `FILE_CHUNK` payload |
 | `PartialStore` | `transport/lan/files/partial_store.dart` | Unfinished downloads in `.partial/`, for resume |
 | `FrameDecoder` / `encodeFrame` | `transport/lan/frame_codec.dart` | Splits the TCP byte stream into frames, and builds frames |
@@ -238,6 +238,19 @@ at once would mix their data. The connection's protocol picks the format.
    `paused` and `sendFile` throws `TransferInterrupted`. `ChatService`
    keeps it queued and sends it again on the next connection, which resumes
    it.
+
+**Chunk encryption backend.** The worker seals and opens chunks with
+`NativeChunkCipher`: AES-256-GCM from BoringSSL (`package:webcrypto`,
+which bundles a prebuilt, hash-checked library through Dart native
+assets), using the CPU's AES instructions. When it starts it seals a
+chunk natively and opens it with the pure-Dart `ChunkCipher`, and the
+other way round; if the library is missing or the check fails, the
+worker uses `ChunkCipher` (`package:cryptography`) instead. Both write
+the same layout, so either side can use either. The log says which one a
+connection uses (`File chunks with <peer>: native AES-GCM`). Measured
+through the worker on a laptop: about 13 MB/s in Dart, 180–200 MB/s
+native. On phones the Dart code alone held transfers to a few MB/s;
+native, Wi-Fi is the limit.
 
 **v1** (`_transmitFile`): the whole file is read and encrypted as **one**
 AES-GCM message (on a background isolate above 2 MiB). Then `FILE_HEADER`,

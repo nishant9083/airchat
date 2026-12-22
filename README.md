@@ -77,7 +77,7 @@ Everything about how AirChat works and how to work on it is in
 | UI | Flutter, `material_ui` |
 | State | Riverpod |
 | Networking | `dart:io`: UDP broadcast discovery, TCP messaging |
-| Encryption | `cryptography`: X25519, HKDF-SHA256, AES-256-GCM |
+| Encryption | `cryptography`: X25519, HKDF-SHA256, AES-256-GCM; `webcrypto` (BoringSSL) for file chunks |
 | Storage | SQLite via Drift (chat history), `hive_ce` (settings) |
 | Media | `media_kit`, `just_audio`, `record` |
 
